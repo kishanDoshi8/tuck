@@ -124,7 +124,7 @@ In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act a
 3. Segments may be skipped: `postgres.pw` matches `postgres.local.password`.
 4. Free-text terms also match aliases, notes, type names and non-secret values (for example, part of an IP address or a port).
 
-**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. Ties break by most recently used. The `nucleo` crate handles fuzzy scoring within these tiers.
+**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. Ties break by most recently used. The `nucleo` crate handles fuzzy scoring within these tiers.
 
 **Abbreviation table (v1 defaults, user-editable)**
 
