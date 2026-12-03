@@ -21,8 +21,11 @@ CI runs the same three commands on Windows and Linux.
 ## Ground rules
 
 - **Fake data only.** Never put real credentials, hostnames, IPs or vault files in code,
-  tests, issues or screenshots. Use `example.com`, `192.0.2.x`, `2001:db8::`,
-  `fake-password-123`. Vault tests create temporary files with a fake master password.
+  tests, issues or screenshots. Use `example.com`, `203.0.113.x` / `192.0.2.x` /
+  `2001:db8::` (documentation ranges), keys like `stripe.test.secret_key` or
+  `postgres.local.password`, and values like `fake-password-123`. Fake tokens must not
+  match real formats (`ghp_…`, `sk_live_…`, `AKIA…`), or secret scanners will flag them.
+  Vault tests create temporary files with a fake master password.
 - **No custom crypto, no network code.** Encryption is KeePass KDBX 4 via the `keepass` crate.
 - **Dependencies:** open an issue before adding one. Every dependency is code that
   can read your secrets.
@@ -34,8 +37,9 @@ CI runs the same three commands on Windows and Linux.
 - Small pull requests, one topic each, with tests.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org):
   `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `build:`, `ci:`, `chore:`.
-- If your change alters behaviour described in [docs/SPEC.md](docs/SPEC.md), update the
-  spec in the same PR.
+- [docs/SPEC.md](docs/SPEC.md) is the source of truth. If your change alters behaviour
+  it describes, update the spec in the same PR.
+- Good first issues will include export to `.env` / Postman (see the spec's scope table).
 
 ## Design decisions (ADRs)
 

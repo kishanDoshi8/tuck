@@ -8,17 +8,23 @@ Guidance for Claude Code (and humans) working in this repository.
 credentials, IDs, commands and links developers need rarely but urgently: save in
 two seconds, find in three, months later.
 
-- **Save:** copy a value, press a hotkey, type a dotted key like `tra.sandbox.ip`
-  (modifiers: `*` / `!` secret on/off, `@2h` expiry), Enter.
-- **Find:** hotkey opens a popup; per-segment fuzzy search (`odoo.pw` finds
-  `odoo.live.password`), type filters like `ip:`, abbreviation table.
+- **Save:** copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
+  (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
+  expiry after it), Enter. JSON and `.env` values split into child items.
+- **Find:** hotkey opens a popup; per-segment fuzzy search (`postgres.pw` finds
+  `postgres.local.password`), filters like `ip:`, `*`, `@`, and an abbreviation table.
 - **Storage:** KeePass KDBX 4 via the `keepass` crate. No custom crypto.
 - **Clipboard hygiene:** exclude values from Win+V history and cloud sync,
   auto-clear, auto-type.
 - **Platform:** Windows first, macOS later. No cloud, sync or mobile.
 
-The spec lives in [docs/SPEC.md](docs/SPEC.md). Decisions live in
-[docs/decisions/](docs/decisions/). Status: pre-alpha, not audited.
+**[docs/SPEC.md](docs/SPEC.md) is the source of truth** for keys, grammar, detection,
+search, and the security model. Read the relevant section before working on a module.
+Decisions live in [docs/decisions/](docs/decisions/). Status: pre-alpha, not audited.
+
+Keys read as `topic.context.field`: `github.work.token`, `postgres.local.password`,
+`aws.dev.access_key_id`, `acme.staging.client_id`. Lowercase letters, digits, `_`, `-`;
+`:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar.
 
 ## Workspace layout
 
@@ -45,7 +51,7 @@ cargo test -p tuck-core -- --ignored                     # run the exercise test
 cargo test -p tuck-core key::                            # tests in one module
 cargo fmt --all                                          # format
 cargo clippy --workspace --all-targets -- -D warnings    # lint, same as CI
-cargo run -p tuck-cli -- parse "tra.sandbox.ip*@2h"      # try the core by hand
+cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"   # try the core by hand
 ```
 
 ## Coding conventions
@@ -86,8 +92,11 @@ project. Act as a mentor:
 - Never read, print or create real credentials. Do not open `*.kdbx`, `.env*` or
   anything under a `private/` folder (also denied in `.claude/settings.json`; the deny
   rules cover Claude's file tools, so do not work around them with shell commands).
-- All test data must be obviously fake: `example.com`, `192.0.2.x` / `2001:db8::`
-  (documentation ranges), `tra.sandbox.ip`, passwords like `fake-password-123`.
+- All test data must be obviously fake: `example.com`, `203.0.113.x` / `192.0.2.x` /
+  `2001:db8::` (documentation ranges), keys like `stripe.test.secret_key`, passwords like
+  `fake-password-123`. Fake tokens must not match real formats (`ghp_…`, `sk_live_…`,
+  `AKIA…` with realistic characters), or secret scanners and GitHub push protection
+  will flag them.
 - Tests that need a vault create it in a temp dir with a fake master password.
 - No custom cryptography. Encryption comes from KDBX 4 via the `keepass` crate.
 - No network code anywhere in the project.
@@ -95,11 +104,14 @@ project. Act as a mentor:
   (see the hand-written `Debug` for `store::Entry`).
 - **Ask before adding any dependency** other than clap, serde, serde_json, anyhow,
   thiserror and keepass. Say what it is for and what the alternative without it is.
+  The spec names `nucleo` (fuzzy scoring) and `zeroize` (memory wiping); still ask
+  when the time comes to add them.
 
 ## Docs rule
 
 When a design decision changes, update [docs/SPEC.md](docs/SPEC.md) in the same
-change. For significant decisions, add an ADR in `docs/decisions/NNNN-title.md`
+change, and keep the examples in README.md, the module docs and the tests consistent
+with it. If code and spec disagree, point it out rather than silently picking one. For significant decisions, add an ADR in `docs/decisions/NNNN-title.md`
 (copy the format of 0001).
 
 ## Claude Code hooks (`.claude/settings.json`)

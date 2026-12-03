@@ -13,10 +13,13 @@ part of the project and the hardest to review.
 ## Decision
 
 Store all entries in a single KeePass **KDBX 4** file, read and written with the
-[`keepass`](https://crates.io/crates/keepass) crate. No custom cryptography: key
-derivation (Argon2) and encryption (AES-256 / ChaCha20) are whatever KDBX 4 specifies.
-tuck-specific data (kind, expiry, secret flag) goes into standard KDBX fields or custom
-string fields, so the file stays a valid KeePass database.
+[`keepass`](https://crates.io/crates/keepass) crate. No custom cryptography: new vaults
+use KDBX 4's Argon2id key derivation and ChaCha20 encryption.
+
+Mapping (see docs/SPEC.md, "Security model"): each item is one KDBX entry with
+title = dotted key, password = value, type and aliases in custom string fields, and
+expiry in the native KDBX expiry field. The file stays a valid KeePass database.
+Writes are atomic (temp file, then rename).
 
 ## Alternatives considered
 

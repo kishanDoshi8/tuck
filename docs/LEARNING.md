@@ -10,11 +10,14 @@ the previous one.
 
 | Step | Module | Rust concepts you will meet | Reading |
 |---|---|---|---|
-| 1 | `key.rs` | `String` vs `&str`, `Vec`, `Result`, enums, `split`, iterators, `?` | Rust Book ch. 4, 6, 8, 9 |
-| 2 | `parse.rs` | string slicing, `strip_suffix`, `Option` combinators, `#[from]` error conversion, `Duration` | ch. 6, 9, 13 |
-| 3 | `detect.rs` | `std::net::IpAddr` + `FromStr`, `match` guards, `char` methods | ch. 18, std docs for `str` and `char` |
-| 4 | `search.rs` | iterator adapters (`zip`, `all`, `any`, `peekable`), borrowing in closures | ch. 13 |
-| 5 | `store.rs` | external crates, traits, file I/O, error mapping, temp-file tests | ch. 10, 11, 12 |
+| 1 | `key.rs` | `String` vs `&str`, `Vec`, `Result`, enums, `split`, `char` methods, iterators, `?` | Rust Book ch. 4, 6, 8, 9 |
+| 2 | `parse.rs` | `strip_prefix` / `strip_suffix`, `split_once`, enums with data (`Expiry`), `#[from]` error conversion, `Duration` | ch. 6, 9, 13 |
+| 3 | `detect.rs` | `IpAddr` / `SocketAddr` + `FromStr`, early returns, ordering detectors by priority | ch. 18, std docs for `str`, `char`, `std::net` |
+| 4 | `search.rs` | iterator adapters (`all`, `any`, `position`), borrowing in closures, then a lookup table (`HashMap`) for abbreviations | ch. 8, 13 |
+| 5 | `store.rs` | external crates, traits, file I/O, atomic writes, error mapping, temp-file tests | ch. 10, 11, 12 |
+
+Each step's rules are in the matching section of [SPEC.md](SPEC.md): "Naming keys",
+"Inline modifiers", "Type detection", "Searching", "Security model".
 
 To start an exercise: delete its `#[ignore = ...]` line, run
 `cargo test -p tuck-core <module>::`, and make it pass.
