@@ -1,0 +1,56 @@
+# Workspace root. This is a "virtual manifest": it has no [package] of its own,
+# it only groups the crates under crates/ so they share one target/ dir,
+# one Cargo.lock, and the settings below. (Think: a Maven parent POM or a
+# .sln with Directory.Build.props.)
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The Tauri app will be added here later, e.g. "app/src-tauri".
+
+# Shared package metadata. Crates opt in with `edition.workspace = true` etc.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+# repository = "https://github.com/OWNER/REPO"  # set once the repo is pushed
+
+# One place for dependency versions. Crates opt in with `foo.workspace = true`.
+# Policy: ask before adding anything beyond clap, serde, serde_json,
+# anyhow, thiserror and keepass (see CLAUDE.md).
+[workspace.dependencies]
+tuck-core = { path = "crates/tuck-core" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+thiserror = "2"
+
+# Lints shared by every crate (each crate has `[lints] workspace = true`).
+# CI runs clippy with `-D warnings`, so every "warn" here fails CI.
+[workspace.lints.rust]
+unsafe_code = "forbid"                  # no `unsafe` blocks anywhere
+missing_debug_implementations = "warn"  # pub types should be printable with {:?}
+
+[workspace.lints.clippy]
+# Hand-picked lints from clippy's "pedantic" group: each one teaches an idiom.
+# (Not the whole group: much of it is noise while learning.)
+needless_pass_by_value = "warn"             # take &str/&T when you don't need ownership
+redundant_closure_for_method_calls = "warn" # .map(|s| s.len()) -> .map(str::len)
+manual_let_else = "warn"                    # use `let Some(x) = .. else { return .. };`
+semicolon_if_nothing_returned = "warn"      # make "returns ()" explicit
+implicit_clone = "warn"                     # say .clone() instead of hiding it in .to_owned()
+cloned_instead_of_copied = "warn"           # .copied() for Copy types is cheaper and clearer
+explicit_iter_loop = "warn"                 # `for x in &v` instead of `for x in v.iter()`
+map_unwrap_or = "warn"                      # .map(f).unwrap_or(d) -> .map_or(d, f)
+match_same_arms = "warn"                    # merge identical match arms with `|`
+uninlined_format_args = "warn"              # format!("{name}") instead of format!("{}", name)
+unnecessary_wraps = "warn"                  # don't return Result/Option that can't fail
+trivially_copy_pass_by_ref = "warn"         # pass small Copy types by value
+inefficient_to_string = "warn"              # avoid double-indirection to_string calls
+if_not_else = "warn"                        # `if !x {a} else {b}` -> `if x {b} else {a}`
+
+# From clippy's "restriction" group: in app code, handle errors instead of
+# panicking. Allowed inside tests (see clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"

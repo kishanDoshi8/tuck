@@ -1,0 +1,4 @@
+# Configuration for lints enabled in [workspace.lints.clippy] (Cargo.toml).
+# Tests may use unwrap/expect: a panic there is just a failed test.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

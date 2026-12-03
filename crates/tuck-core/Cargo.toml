@@ -1,0 +1,15 @@
+[package]
+name = "tuck-core"
+description = "Core logic: keys, save-input parsing, type detection, search, storage. No UI or OS code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+# keepass: added when work on src/store.rs begins (see docs/decisions/0001-use-kdbx.md).
+
+[lints]
+workspace = true

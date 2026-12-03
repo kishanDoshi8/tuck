@@ -1,0 +1,16 @@
+[package]
+name = "tuck-cli"
+description = "Throwaway CLI for poking at tuck-core while there is no app yet."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tuck-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true
