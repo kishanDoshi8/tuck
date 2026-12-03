@@ -1,0 +1,8 @@
+# rustup reads this file and uses (installing if needed) this toolchain for
+# every cargo command in this folder, locally and in CI.
+# "stable" tracks the latest stable release. To freeze a version, use e.g.
+# channel = "1.100.1".
+[toolchain]
+channel = "stable"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

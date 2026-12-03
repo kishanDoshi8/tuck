@@ -1,0 +1,6 @@
+# Only stable rustfmt options, so `cargo fmt` works without nightly.
+# Everything else uses rustfmt defaults (100-column lines, 4-space indent).
+edition = "2024"
+newline_style = "Unix"           # LF everywhere, matches .gitattributes
+use_field_init_shorthand = true  # Point { x: x } -> Point { x }
+use_try_shorthand = true         # try!(x) -> x?
