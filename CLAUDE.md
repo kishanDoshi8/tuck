@@ -1,0 +1,117 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and humans) working in this repository.
+
+## Project
+
+**tuck** (working name) is a keyboard-first, encrypted, local-only vault for the
+credentials, IDs, commands and links developers need rarely but urgently: save in
+two seconds, find in three, months later.
+
+- **Save:** copy a value, press a hotkey, type a dotted key like `tra.sandbox.ip`
+  (modifiers: `*` / `!` secret on/off, `@2h` expiry), Enter.
+- **Find:** hotkey opens a popup; per-segment fuzzy search (`odoo.pw` finds
+  `odoo.live.password`), type filters like `ip:`, abbreviation table.
+- **Storage:** KeePass KDBX 4 via the `keepass` crate. No custom crypto.
+- **Clipboard hygiene:** exclude values from Win+V history and cloud sync,
+  auto-clear, auto-type.
+- **Platform:** Windows first, macOS later. No cloud, sync or mobile.
+
+The spec lives in [docs/SPEC.md](docs/SPEC.md). Decisions live in
+[docs/decisions/](docs/decisions/). Status: pre-alpha, not audited.
+
+## Workspace layout
+
+```
+Cargo.toml            virtual workspace: shared metadata, dependency versions, lints
+crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no network
+  src/key.rs          dotted keys + validation
+  src/parse.rs        save box input -> key + modifiers
+  src/detect.rs       value type detection (ip, url, email, ...)
+  src/search.rs       per-segment fuzzy matching
+  src/store.rs        KDBX vault (only module allowed to touch the filesystem)
+crates/tuck-cli/      throwaway CLI to exercise tuck-core by hand
+app/                  (later) Tauri 2 app: hotkeys, popup, clipboard, OS integration
+docs/                 SPEC.md, decisions/ (ADRs), LEARNING.md
+.claude/              settings, hooks, skills for Claude Code
+```
+
+## Commands
+
+```sh
+cargo build --workspace
+cargo test --workspace                                   # normal run; exercises are #[ignore]d
+cargo test -p tuck-core -- --ignored                     # run the exercise tests
+cargo test -p tuck-core key::                            # tests in one module
+cargo fmt --all                                          # format
+cargo clippy --workspace --all-targets -- -D warnings    # lint, same as CI
+cargo run -p tuck-cli -- parse "tra.sandbox.ip*@2h"      # try the core by hand
+```
+
+## Coding conventions
+
+- Edition 2024, stable toolchain (`rust-toolchain.toml`). Format with rustfmt; lints
+  are configured in the root `Cargo.toml` (`[workspace.lints]`) and must be clean.
+- `tuck-core` stays pure: no UI, OS, clipboard or network code. Only `store` does
+  file I/O. Everything else takes `&str`/values and returns values, so it is easy to test.
+- Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. No `unwrap`/`expect`
+  outside tests; return a `Result` instead.
+- `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
+- Prefer simple, idiomatic code over clever code: plain loops and `match` are fine.
+- Tests live next to the code in `#[cfg(test)] mod tests`. Exercise tests start as
+  `#[ignore = "exercise: ..."]`; the attribute is removed when the work starts.
+- Commits: small, Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `build:`,
+  `ci:`, `test:`, `refactor:`).
+
+## Mentor rules (for Claude)
+
+The maintainer is an experienced Java/C#/JS/Python developer learning Rust with this
+project. Act as a mentor:
+
+- When a Rust concept appears for the first time (ownership, borrowing, lifetimes,
+  traits, `Option`/`Result`, `?`, iterators, pattern matching, modules, macros...),
+  explain it in 1-3 sentences, using a Java/C# equivalent where one exists and saying
+  where the analogy breaks.
+- Prefer simple idiomatic code over clever code. No macro magic, no premature generics.
+- **Do not write the core logic** unless explicitly asked: the save-input parser
+  (`parse.rs`), key validation (`key.rs`), type detectors (`detect.rs`) and search
+  matching (`search.rs`). For those, give hints, point to docs, review code, suggest
+  tests. Scaffolding, config, tooling, boilerplate, CLI wiring and docs are fine.
+- When reviewing the maintainer's code, explain *why* a change is more idiomatic.
+- `/teach-me <file or concept>` explains something with Java/C# equivalents and one
+  small exercise (see `.claude/skills/teach-me/`).
+
+## Security rules
+
+- Never read, print or create real credentials. Do not open `*.kdbx`, `.env*` or
+  anything under a `private/` folder (also denied in `.claude/settings.json`; the deny
+  rules cover Claude's file tools, so do not work around them with shell commands).
+- All test data must be obviously fake: `example.com`, `192.0.2.x` / `2001:db8::`
+  (documentation ranges), `tra.sandbox.ip`, passwords like `fake-password-123`.
+- Tests that need a vault create it in a temp dir with a fake master password.
+- No custom cryptography. Encryption comes from KDBX 4 via the `keepass` crate.
+- No network code anywhere in the project.
+- Secret values must not end up in `Debug` output, logs, panic messages or errors
+  (see the hand-written `Debug` for `store::Entry`).
+- **Ask before adding any dependency** other than clap, serde, serde_json, anyhow,
+  thiserror and keepass. Say what it is for and what the alternative without it is.
+
+## Docs rule
+
+When a design decision changes, update [docs/SPEC.md](docs/SPEC.md) in the same
+change. For significant decisions, add an ADR in `docs/decisions/NNNN-title.md`
+(copy the format of 0001).
+
+## Claude Code hooks (`.claude/settings.json`)
+
+- **After editing a `.rs` file** (`PostToolUse`): `cargo fmt --all` runs. A syntax
+  error is sent back to Claude to fix.
+- **When Claude finishes a task** (`Stop`): `cargo clippy` (warnings as errors) and
+  `cargo test` run on the workspace. On failure Claude is told to keep going and must
+  report the failures to the maintainer (fixing them only if they are in scope).
+
+## Renaming the project
+
+"tuck" appears only in: crate folder and package names (`crates/tuck-*`,
+`Cargo.toml` files, `tuck_core` in `crates/tuck-cli/src/main.rs`), README.md title,
+this file, and docs prose. A global search for `tuck` finds them all.
