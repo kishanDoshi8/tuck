@@ -1,9 +1,11 @@
 //! Throwaway CLI for trying tuck-core by hand. Not the real app.
 //!
 //! Examples (use fake data only):
-//!   cargo run -p tuck-cli -- parse "tra.sandbox.ip*@2h"
-//!   cargo run -p tuck-cli -- detect 192.0.2.10
-//!   cargo run -p tuck-cli -- search odoo.pw odoo.live.password tra.sandbox.ip
+//!   cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"
+//!   cargo run -p tuck-cli -- detect 203.0.113.10:5432
+//!   cargo run -p tuck-cli -- search stripe.sec stripe.test.secret_key github.work.token
+//!
+//! The real CLI (`tuck find stripe.sec`) is planned for later; see docs/SPEC.md.
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -23,9 +25,9 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Parse save box input, e.g. `tra.sandbox.ip*@2h`
+    /// Parse save box input, e.g. `*acme.staging.access_token @2h`
     Parse { input: String },
-    /// Detect the kind of a value, e.g. `192.0.2.10`
+    /// Detect the kind of a value, e.g. `203.0.113.10:5432`
     Detect { value: String },
     /// Show which keys match a search query
     Search {

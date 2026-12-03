@@ -1,13 +1,18 @@
-//! Per-segment fuzzy search: `odoo.pw` finds `odoo.live.password`.
+//! Per-segment fuzzy search (docs/SPEC.md, "Searching").
 //!
-//! How query segments map onto key segments (in order? may skip key
-//! segments? prefix or subsequence match?), ranking, type filters like
-//! `ip:` and the abbreviation table are spec decisions for docs/SPEC.md.
-//! Start with a yes/no [`matches`]; add scoring once that works.
+//! Matching rules from the spec:
+//! 1. Split the query and each key into segments on `.`.
+//! 2. Each query segment must match a key segment, in order, by prefix, by
+//!    the abbreviation table, or by subsequence (`pw` matches `password`).
+//! 3. Key segments may be skipped: `postgres.pw` matches `postgres.local.password`.
+//!
+//! Start with a yes/no [`matches`] on keys only. Filters (`ip:`, `*`, `@`),
+//! aliases, notes and ranking come later. The spec names the `nucleo` crate
+//! for fuzzy scoring within ranking tiers: ask before adding it.
 
 use crate::key::Key;
 
-/// Returns `true` if `query` matches `key`.
+/// Returns `true` if every segment of `query` matches a segment of `key`, in order.
 pub fn matches(query: &str, key: &Key) -> bool {
     todo!("does {query:?} match {key}?")
 }
@@ -22,19 +27,31 @@ mod tests {
 
     #[test]
     #[ignore = "exercise: implement matches (needs Key::parse)"]
-    fn query_segments_can_skip_key_segments() {
-        assert!(matches("odoo.pw", &key("odoo.live.password")));
-    }
-
-    #[test]
-    #[ignore = "exercise: implement matches (needs Key::parse)"]
     fn full_key_matches_itself() {
-        assert!(matches("tra.sandbox.ip", &key("tra.sandbox.ip")));
+        assert!(matches(
+            "stripe.test.secret_key",
+            &key("stripe.test.secret_key")
+        ));
     }
 
     #[test]
     #[ignore = "exercise: implement matches (needs Key::parse)"]
-    fn unrelated_key_does_not_match() {
-        assert!(!matches("odoo.pw", &key("tra.sandbox.ip")));
+    fn prefix_segments_can_skip_key_segments() {
+        assert!(matches("stripe.sec", &key("stripe.test.secret_key")));
+        assert!(matches("stripe.sec", &key("stripe.live.secret_key")));
+        assert!(matches("google.em", &key("google.personal.email")));
+    }
+
+    #[test]
+    #[ignore = "exercise: implement matches (needs Key::parse)"]
+    fn subsequence_matches_a_segment() {
+        assert!(matches("postgres.pw", &key("postgres.local.password")));
+    }
+
+    #[test]
+    #[ignore = "exercise: implement matches (needs Key::parse)"]
+    fn segments_must_match_in_order() {
+        assert!(!matches("postgres.pw", &key("github.work.token")));
+        assert!(!matches("token.github", &key("github.work.token")));
     }
 }

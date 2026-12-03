@@ -2,11 +2,13 @@
 //! a clipboard, a hotkey or an OS.
 //!
 //! Modules (each one is a stub for you to implement):
-//! - [`key`]: dotted keys like `tra.sandbox.ip` and their validation
+//! - [`key`]: dotted keys like `stripe.test.secret_key` and their validation
 //! - [`parse`]: the save box input, key plus modifiers (`*`, `!`, `@2h`)
-//! - [`detect`]: guess what a value is (IP, URL, email, ...)
-//! - [`search`]: per-segment fuzzy matching (`odoo.pw` finds `odoo.live.password`)
+//! - [`detect`]: guess what a value is (JWT, connection string, IP, URL, ...)
+//! - [`search`]: per-segment fuzzy matching (`postgres.pw` finds `postgres.local.password`)
 //! - [`store`]: the encrypted KDBX vault
+//!
+//! docs/SPEC.md is the source of truth for the rules each module implements.
 //!
 //! The example tests are marked `#[ignore]`. List them with
 //! `cargo test -p tuck-core -- --ignored`, and delete the `#[ignore]` line
