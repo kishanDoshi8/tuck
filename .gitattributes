@@ -1,0 +1,14 @@
+# Store text with LF line endings in the repo and in working copies, so
+# `cargo fmt --check` gives the same answer on Windows and Linux CI.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never touch.
+*.kdbx binary
+*.png binary
+*.ico binary
+*.icns binary

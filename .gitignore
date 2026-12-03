@@ -1,0 +1,28 @@
+# --- Rust build output ---
+/target/
+**/target/
+
+# --- Secrets and vaults: never commit these ---
+# KeePass databases (real or test). Tests must create vaults in a temp dir.
+*.kdbx
+*.kdbx.bak
+# Environment files
+.env
+.env.*
+# Anything you keep for yourself locally
+private/
+
+# --- Future Tauri app (app/) ---
+node_modules/
+dist/
+
+# --- Claude Code: personal overrides stay local ---
+.claude/settings.local.json
+
+# --- Editors / OS ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
