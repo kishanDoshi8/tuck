@@ -95,11 +95,15 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 
 **Modifier placement.** `*` and `!` may go directly before or after the key (`*acme.prod.tax_id` or `acme.prod.tax_id*`), never inside it. Using both on one key is rejected. In search, a leading or trailing `*` filters secrets; it is never a wildcard.
 
+**Spaces.** Spaces around modifiers are optional and ignored: `acme.prod.cert@2027-03-31`, `acme.prod.cert @2027-03-31` and `* acme.prod.tax_id` are all valid. A space inside the key is an error, never silently removed (`acme.prod tax` is rejected, not saved as `acme.prodtax`).
+
+**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed.
+
 **Expiry behavior.** Expired items are marked stale: dimmed in results and listed by the `@` filter. They are never deleted automatically unless the user opts in per item, because neighbors like the token URL and client ID are still needed to get a new token.
 
 ## Searching
 
-The retrieve hotkey opens a single search box. A query is free text plus optional filters, in any order, separated by spaces.
+The retrieve hotkey opens a single search box. A query is free text plus optional filters, in any order, separated by spaces. Because terms and filters combine, `ip:10.` and `ip: 10.` mean the same thing (IP items matching `10.`).
 
 **Query grammar**
 
