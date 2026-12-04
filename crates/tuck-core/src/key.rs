@@ -29,7 +29,23 @@ impl Key {
     /// # Errors
     /// Returns a [`KeyError`] if `input` breaks a key rule.
     pub fn parse(input: &str) -> Result<Self, KeyError> {
-        todo!("validate {input:?} and split it into segments")
+        // check for empty input
+        if input.is_empty() {
+            return Err(KeyError::Empty);
+        }
+        // check for empty segments (two dots in a row, or a dot at the start or end)
+        if input.starts_with('.') || input.ends_with('.') || input.contains("..") {
+            return Err(KeyError::EmptySegment);
+        }
+        // check for invalid characters
+        for c in input.chars() {
+            if !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_' && c != '-' && c != '.' {
+                return Err(KeyError::InvalidChar(c));
+            }
+        }
+
+        let segments: Vec<String> = input.split('.').map(|s: &str| s.to_string()).collect();
+        Ok(Key { segments })
     }
 
     /// The segments in order, e.g. `["postgres", "local", "password"]`.
@@ -62,7 +78,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "exercise: implement Key::parse"]
     fn splits_a_dotted_key_into_segments() {
         let key = Key::parse("stripe.test.secret_key").unwrap();
         assert_eq!(key.segments(), &["stripe", "test", "secret_key"]);
@@ -70,13 +85,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "exercise: implement Key::parse"]
     fn rejects_an_empty_key() {
         assert_eq!(Key::parse(""), Err(KeyError::Empty));
     }
 
     #[test]
-    #[ignore = "exercise: implement Key::parse"]
     fn rejects_empty_segments() {
         assert_eq!(Key::parse("github..token"), Err(KeyError::EmptySegment));
         assert_eq!(Key::parse(".github"), Err(KeyError::EmptySegment));
@@ -84,7 +97,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "exercise: implement Key::parse"]
     fn rejects_uppercase_and_reserved_characters() {
         assert_eq!(Key::parse("GitHub.token"), Err(KeyError::InvalidChar('G')));
         assert_eq!(Key::parse("aws.dev:key"), Err(KeyError::InvalidChar(':')));
