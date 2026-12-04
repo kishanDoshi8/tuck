@@ -24,6 +24,7 @@ publish = false
 tuck-core = { path = "crates/tuck-core" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
 
 # Lints shared by every crate (each crate has `[lints] workspace = true`).

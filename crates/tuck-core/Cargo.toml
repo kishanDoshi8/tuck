@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde_json.workspace = true
 thiserror.workspace = true
 # keepass: added when work on src/store.rs begins (see docs/decisions/0001-use-kdbx.md).
 

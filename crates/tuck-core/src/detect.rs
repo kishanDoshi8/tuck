@@ -1,21 +1,26 @@
 //! Type detection (docs/SPEC.md, "Type detection (v1)").
 //!
 //! Deterministic and local: parsers first, heuristics second. Detectors run
-//! in the order of [`ValueKind`]'s variants and the first match wins, so a
-//! JWT is never reported as a secret or text.
+//! in the order of the [`DETECTORS`] table, which follows the spec's table,
+//! and the first match wins. So a JWT is never reported as a secret, and
+//! `postgres://...` is a connection string, not a URL.
 //!
-//! Start simple (string checks, `std::net::IpAddr` / `SocketAddr` parsing).
-//! Ask before pulling in a crate such as `regex`, `url` or `base64`.
+//! Uses only `std` plus `serde_json` (for `json:` and the JWT header). The
+//! small base64url decoder below avoids a `base64` dependency; it decodes,
+//! it does not encrypt anything.
 //!
 //! Test data must look plausible but be obviously fake, and must not match
 //! real token formats (`ghp_…`, `sk_live_…`, `AKIA…` followed by realistic
 //! characters): GitHub push protection and secret scanners would flag them.
 
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+
 /// The kinds of value the detector knows. The spec calls this the item's
 /// "type"; `type` is a Rust keyword, hence "kind".
 ///
-/// Variant order = detection priority. `Copy` makes this behave like a
-/// Java/C# enum value: assigning copies it, nothing is moved.
+/// `Copy` makes this behave like a Java/C# enum value: assigning copies it,
+/// nothing is moved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueKind {
     /// `jwt:` three base64url parts, header has `alg`. Secret by default.
@@ -44,27 +49,395 @@ pub enum ValueKind {
     Text,
 }
 
+impl ValueKind {
+    /// The search filter for this kind, without the colon: `ip` for `ip:`.
+    pub fn filter_name(self) -> &'static str {
+        match self {
+            Self::Jwt => "jwt",
+            Self::PemKey => "key",
+            Self::ConnectionString => "conn",
+            Self::Url => "url",
+            Self::Ip => "ip",
+            Self::Email => "email",
+            Self::Uuid => "uuid",
+            Self::Json => "json",
+            Self::EnvLines => "env",
+            Self::Command => "cmd",
+            Self::Secret => "secret",
+            Self::Text => "text",
+        }
+    }
+
+    /// Whether a value of this kind is masked unless the user says otherwise
+    /// (`!`). The key-name rule (`pw`, `token`, ...) lives with the abbreviation
+    /// table, not here.
+    pub fn is_secret_by_default(self) -> bool {
+        matches!(
+            self,
+            Self::Jwt | Self::PemKey | Self::ConnectionString | Self::Secret
+        )
+    }
+}
+
+/// A detector: a plain function from text to "does it match?".
+/// `fn(&str) -> bool` is a function pointer, like `Func<string, bool>` in C#
+/// or `Predicate<String>` in Java (but it can't capture variables).
+type Detector = fn(&str) -> bool;
+
+/// Detectors in priority order (the spec's table). The first match wins.
+const DETECTORS: [(ValueKind, Detector); 11] = [
+    (ValueKind::Jwt, is_jwt),
+    (ValueKind::PemKey, is_pem_key),
+    (ValueKind::ConnectionString, is_connection_string),
+    (ValueKind::Url, is_url),
+    (ValueKind::Ip, is_ip),
+    (ValueKind::Email, is_email),
+    (ValueKind::Uuid, is_uuid),
+    (ValueKind::Json, is_json),
+    (ValueKind::EnvLines, is_env_lines),
+    (ValueKind::Command, is_command),
+    (ValueKind::Secret, is_secret),
+];
+
 /// Detects the kind of `value`. Falls back to [`ValueKind::Text`].
+///
+/// Surrounding whitespace is ignored for detection (a copied value often
+/// ends with a newline); the stored value is never changed.
 pub fn detect(value: &str) -> ValueKind {
-    todo!("detect the kind of {value:?}")
+    let value = value.trim();
+    if value.is_empty() {
+        return ValueKind::Text;
+    }
+    DETECTORS
+        .iter()
+        .find(|(_, matches)| matches(value))
+        .map_or(ValueKind::Text, |(kind, _)| *kind)
+}
+
+// ---- Detectors, in table order -------------------------------------------
+
+/// Three base64url parts; the first decodes to a JSON object with `alg`.
+fn is_jwt(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('.').collect();
+    let [header, payload, _signature] = parts.as_slice() else {
+        return false;
+    };
+    if payload.is_empty() {
+        return false;
+    }
+    let Some(header_bytes) = base64url_decode(header) else {
+        return false;
+    };
+    // `serde_json::Value` is a dynamic JSON tree, like `JsonNode` in Java/C#.
+    serde_json::from_slice::<serde_json::Value>(&header_bytes)
+        .is_ok_and(|json| json.get("alg").is_some())
+}
+
+/// `-----BEGIN ... KEY-----` ... `-----END ...`. Certificates are not keys.
+fn is_pem_key(value: &str) -> bool {
+    let first_line = value.lines().next().unwrap_or_default();
+    first_line.starts_with("-----BEGIN ")
+        && first_line.ends_with("KEY-----")
+        && value.contains("-----END ")
+}
+
+/// A database/broker URI (`postgres://...`, `jdbc:...`) or
+/// `Server=...;Password=...` style pairs.
+fn is_connection_string(value: &str) -> bool {
+    const SCHEMES: [&str; 13] = [
+        "postgres",
+        "postgresql",
+        "mysql",
+        "mariadb",
+        "mongodb",
+        "mongodb+srv",
+        "redis",
+        "rediss",
+        "amqp",
+        "amqps",
+        "mssql",
+        "sqlserver",
+        "oracle",
+    ];
+    const HOST_KEYS: [&str; 6] = [
+        "server",
+        "data source",
+        "host",
+        "hostname",
+        "address",
+        "addr",
+    ];
+
+    if has_whitespace(value) {
+        // Key=value pairs may contain spaces ("Data Source"), URIs may not.
+        let pairs: Vec<&str> = value.split(';').filter(|p| !p.trim().is_empty()).collect();
+        return looks_like_pairs(&pairs, &HOST_KEYS);
+    }
+    if value.to_ascii_lowercase().starts_with("jdbc:") {
+        return true;
+    }
+    if let Some((scheme, _)) = value.split_once("://") {
+        return SCHEMES.contains(&scheme.to_ascii_lowercase().as_str());
+    }
+    let pairs: Vec<&str> = value.split(';').filter(|p| !p.is_empty()).collect();
+    looks_like_pairs(&pairs, &HOST_KEYS)
+}
+
+/// At least two `key=value` pairs, one of them naming a host.
+fn looks_like_pairs(pairs: &[&str], host_keys: &[&str]) -> bool {
+    pairs.len() >= 2
+        && pairs.iter().all(|p| p.contains('='))
+        && pairs.iter().any(|p| {
+            let key = p.split('=').next().unwrap_or_default();
+            host_keys.contains(&key.trim().to_ascii_lowercase().as_str())
+        })
+}
+
+fn is_url(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"));
+    // `is_some_and`: "is Some, and the value inside passes this test".
+    rest.is_some_and(|rest| !rest.is_empty() && !has_whitespace(rest))
+}
+
+/// IPv4 or IPv6, with or without a port (`[2001:db8::1]:8080`).
+fn is_ip(value: &str) -> bool {
+    value.parse::<IpAddr>().is_ok() || value.parse::<SocketAddr>().is_ok()
+}
+
+/// Simple address syntax: one `@`, no spaces, and a dot in the domain.
+/// Deliberately loose: the goal is a type badge, not RFC 5322 validation.
+fn is_email(value: &str) -> bool {
+    if has_whitespace(value) {
+        return false;
+    }
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains("..")
+}
+
+/// 8-4-4-4-12 hex digits.
+fn is_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
+}
+
+/// A JSON object or array (not a bare `"string"` or `42`).
+fn is_json(value: &str) -> bool {
+    (value.starts_with('{') || value.starts_with('['))
+        && serde_json::from_str::<serde_json::Value>(value).is_ok()
+}
+
+/// Every non-empty, non-comment line is `NAME=value` (optionally `export NAME=value`).
+fn is_env_lines(value: &str) -> bool {
+    let mut lines = value
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .peekable();
+    // `peek` looks at the next item without consuming it: "is there at least one?"
+    lines.peek().is_some() && lines.all(is_env_line)
+}
+
+fn is_env_line(line: &str) -> bool {
+    let line = line.strip_prefix("export ").unwrap_or(line);
+    let Some((name, _value)) = line.split_once('=') else {
+        return false;
+    };
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Starts with a known binary, or has at least two words and a `-flag`.
+fn is_command(value: &str) -> bool {
+    const BINARIES: [&str; 33] = [
+        "ssh",
+        "scp",
+        "sftp",
+        "rsync",
+        "curl",
+        "wget",
+        "docker",
+        "docker-compose",
+        "podman",
+        "kubectl",
+        "helm",
+        "git",
+        "psql",
+        "mysql",
+        "mongosh",
+        "redis-cli",
+        "sqlcmd",
+        "npm",
+        "npx",
+        "yarn",
+        "pnpm",
+        "pip",
+        "python",
+        "node",
+        "cargo",
+        "dotnet",
+        "az",
+        "aws",
+        "gcloud",
+        "terraform",
+        "ansible",
+        "sudo",
+        "make",
+    ];
+    let words: Vec<&str> = value.split_whitespace().collect();
+    let Some(first) = words.first() else {
+        return false;
+    };
+    if BINARIES.contains(first) {
+        return true;
+    }
+    words.len() >= 2 && words.iter().skip(1).any(|w| is_flag(w))
+}
+
+/// `-d`, `--force`, `--name=x`; not `-5`.
+fn is_flag(word: &str) -> bool {
+    let name = word.strip_prefix("--").or_else(|| word.strip_prefix('-'));
+    name.is_some_and(|n| n.starts_with(|c: char| c.is_ascii_alphabetic()))
+}
+
+/// A known token prefix, or a long, random-looking string.
+fn is_secret(value: &str) -> bool {
+    // Starting list; the spec suggests growing it from gitleaks rules.
+    const PREFIXES: [&str; 16] = [
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+        "sk_live_",
+        "sk_test_",
+        "rk_live_",
+        "rk_test_",
+        "xoxb-",
+        "xoxp-",
+        "npm_",
+        "AKIA",
+        "AIza",
+    ];
+    if has_whitespace(value) {
+        return false;
+    }
+    if PREFIXES
+        .iter()
+        .any(|p| value.starts_with(p) && value.len() >= p.len() + 8)
+    {
+        return true;
+    }
+    value.chars().count() >= 20 && has_mixed_classes(value) && shannon_entropy(value) >= 3.5
+}
+
+// ---- Helpers ---------------------------------------------------------------
+
+fn has_whitespace(s: &str) -> bool {
+    s.chars().any(char::is_whitespace)
+}
+
+/// At least two of: lowercase, uppercase, digit. Rules out long plain words.
+fn has_mixed_classes(s: &str) -> bool {
+    let lower = s.chars().any(|c| c.is_ascii_lowercase());
+    let upper = s.chars().any(|c| c.is_ascii_uppercase());
+    let digit = s.chars().any(|c| c.is_ascii_digit());
+    [lower, upper, digit]
+        .iter()
+        .filter(|&&present| present)
+        .count()
+        >= 2
+}
+
+/// Shannon entropy in bits per character: how unpredictable the characters are.
+/// English words score about 2.5-3.3; random tokens about 4-6.
+fn shannon_entropy(s: &str) -> f64 {
+    let mut counts: HashMap<char, u32> = HashMap::new();
+    for c in s.chars() {
+        // `entry(...).or_insert(0)` is `getOrDefault` + `put` in one step.
+        *counts.entry(c).or_insert(0) += 1;
+    }
+    let len = f64::from(u32::try_from(s.chars().count()).unwrap_or(u32::MAX));
+    counts
+        .values()
+        .map(|&n| {
+            let p = f64::from(n) / len;
+            -p * p.log2()
+        })
+        .sum()
+}
+
+/// Decodes base64url (`A-Z a-z 0-9 - _`, padding optional). `None` if any
+/// other character appears.
+fn base64url_decode(input: &str) -> Option<Vec<u8>> {
+    let input = input.trim_end_matches('=');
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buffer: u32 = 0;
+    let mut bits = 0;
+    for byte in input.bytes() {
+        let sextet = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return None,
+        };
+        // Each character carries 6 bits; emit a byte whenever 8 are collected.
+        buffer = (buffer << 6) | u32::from(sextet);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((buffer >> bits) & 0xFF).ok()?);
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A fake JWT assembled at runtime so no complete token literal sits in
+    /// the source for scanners to flag. Header: {"alg":"HS256","typ":"JWT"},
+    /// payload: {"sub":"fake-user"}, signature: not real.
+    fn fake_jwt() -> String {
+        [
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+            "eyJzdWIiOiJmYWtlLXVzZXIifQ",
+            "fake-signature",
+        ]
+        .join(".")
+    }
+
     #[test]
-    #[ignore = "exercise: implement detect"]
     fn detects_ip_addresses_with_and_without_port() {
         // 203.0.113.0/24 and 2001:db8::/32 are reserved for documentation.
         assert_eq!(detect("203.0.113.10"), ValueKind::Ip);
         assert_eq!(detect("203.0.113.10:5432"), ValueKind::Ip);
         assert_eq!(detect("[2001:db8::1]:8080"), ValueKind::Ip);
         assert_eq!(detect("127.0.0.1:5432"), ValueKind::Ip);
+        assert_eq!(detect("2001:db8::1"), ValueKind::Ip);
     }
 
     #[test]
-    #[ignore = "exercise: implement detect"]
     fn detects_urls_emails_and_uuids() {
         assert_eq!(detect("https://example.com/login"), ValueKind::Url);
         assert_eq!(detect("dev@example.com"), ValueKind::Email);
@@ -75,25 +448,97 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "exercise: implement detect"]
     fn connection_string_wins_over_url() {
         assert_eq!(
             detect("postgres://app:fake-password@localhost:5432/app"),
             ValueKind::ConnectionString
         );
+        assert_eq!(
+            detect("Server=localhost;Database=app;User Id=app;Password=fake-password;"),
+            ValueKind::ConnectionString
+        );
+        assert_eq!(
+            detect("jdbc:postgresql://localhost:5432/app"),
+            ValueKind::ConnectionString
+        );
     }
 
     #[test]
-    #[ignore = "exercise: implement detect"]
     fn detects_commands() {
         assert_eq!(detect("ssh deploy@203.0.113.10"), ValueKind::Command);
         assert_eq!(detect("docker compose up -d"), ValueKind::Command);
+        assert_eq!(detect("mytool --verbose run"), ValueKind::Command);
     }
 
     #[test]
-    #[ignore = "exercise: implement detect"]
+    fn detects_jwt_before_anything_else() {
+        assert_eq!(detect(&fake_jwt()), ValueKind::Jwt);
+    }
+
+    #[test]
+    fn detects_pem_keys_but_not_certificates() {
+        let key = "-----BEGIN PRIVATE KEY-----\nFAKE\n-----END PRIVATE KEY-----";
+        assert_eq!(detect(key), ValueKind::PemKey);
+
+        let cert = "-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----";
+        assert_ne!(detect(cert), ValueKind::PemKey);
+    }
+
+    #[test]
+    fn detects_json_and_env_lines() {
+        assert_eq!(
+            detect(r#"{"client_id": "fake-id", "client_secret": "fake-secret"}"#),
+            ValueKind::Json
+        );
+        assert_eq!(detect("[1, 2, 3]"), ValueKind::Json);
+        assert_eq!(
+            detect("# local\nCLIENT_ID=fake-id\nexport CLIENT_SECRET=fake-secret\n"),
+            ValueKind::EnvLines
+        );
+    }
+
+    #[test]
+    fn detects_secrets_by_prefix_and_entropy() {
+        // Underscores keep these from matching real token formats.
+        assert_eq!(detect("ghp_fake_token_for_tests"), ValueKind::Secret);
+        assert_eq!(detect("sk_test_fake_value_for_tests"), ValueKind::Secret);
+        // Random characters typed for this test; not a credential.
+        assert_eq!(detect("q8Zr2LmX9vTn4KpW7sYb3HcJ6dFg"), ValueKind::Secret);
+    }
+
+    #[test]
+    fn near_misses_are_not_misdetected() {
+        assert_eq!(detect("example.com"), ValueKind::Text); // URL without scheme
+        assert_eq!(detect("not-an-email@"), ValueKind::Text);
+        assert_eq!(detect("dev@localhost"), ValueKind::Text); // no dot in domain
+        // Too short for a UUID. (Random-looking hex, so it may well be a secret.)
+        assert_ne!(detect("123e4567-e89b-12d3-a456"), ValueKind::Uuid);
+        assert_eq!(detect("{not json"), ValueKind::Text);
+        assert_eq!(detect("internationalization"), ValueKind::Text); // long but a word
+        assert_eq!(detect("ghp_"), ValueKind::Text); // prefix alone
+        assert_eq!(detect("a.b.c"), ValueKind::Text); // three parts, not a JWT
+        assert_eq!(detect("price -5 today"), ValueKind::Text); // -5 is not a flag
+    }
+
+    #[test]
     fn falls_back_to_text() {
         assert_eq!(detect("hello world"), ValueKind::Text);
         assert_eq!(detect("order 1234"), ValueKind::Text);
+        assert_eq!(detect("   "), ValueKind::Text);
+    }
+
+    #[test]
+    fn ignores_surrounding_whitespace() {
+        assert_eq!(detect("  203.0.113.10\n"), ValueKind::Ip);
+    }
+
+    #[test]
+    fn filter_names_and_secret_defaults_follow_the_spec() {
+        assert_eq!(ValueKind::PemKey.filter_name(), "key");
+        assert_eq!(ValueKind::Command.filter_name(), "cmd");
+        assert!(ValueKind::Jwt.is_secret_by_default());
+        assert!(ValueKind::ConnectionString.is_secret_by_default());
+        assert!(!ValueKind::Url.is_secret_by_default());
+        assert!(!ValueKind::Json.is_secret_by_default());
     }
 }
