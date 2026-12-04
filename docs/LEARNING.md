@@ -36,3 +36,29 @@ Useful references: [The Rust Book](https://doc.rust-lang.org/book/),
 - **Where it appears in this repo:**
 - **Exercise / what I did:**
 -->
+
+### 2026-12-04: Function pointers and a priority table
+- **Java/C# equivalent:** strategy pattern; `List<Map.Entry<Kind, Predicate<String>>>` / `Func<string, bool>`.
+- **Where the analogy breaks:** a `fn(&str) -> bool` pointer cannot capture variables (that needs a closure, `Box<dyn Fn>`). A `const` array is built at compile time, no allocation.
+- **Where it appears in this repo:** `DETECTORS` in `crates/tuck-core/src/detect.rs`; `detect` walks it with `.iter().find(...)`.
+- **Exercise / what I did:** started `detect` (IP via `IpAddr` / `SocketAddr`); exercise: add `ValueKind::from_filter_name` reusing `filter_name()`.
+
+### 2026-12-04: `let ... else` and slice patterns
+- **Java/C# equivalent:** a guard clause (`if (parts.Length != 3) return false;`) followed by indexing.
+- **Where the analogy breaks:** the length check and the naming are one step (`let [a, b, c] = parts.as_slice() else { return false; };`), so an index can't go out of range. The `else` block must leave the function.
+- **Where it appears in this repo:** `is_jwt`, `is_email`, `is_env_line` in `detect.rs`.
+- **Exercise / what I did:**
+
+### 2026-12-04: `Option` helpers instead of null checks
+- **Java/C# equivalent:** `a ?? b` → `or_else`; `x != null && test(x)` → `is_some_and`; `Optional.map(f).orElse(d)` → `map_or`.
+- **Where the analogy breaks:** there is no null; the compiler forces handling `None` before using the value. `?` on an `Option` returns `None` early.
+- **Where it appears in this repo:** `detect` (`map_or`), `is_url` / `is_flag` (`or_else`, `is_some_and`), `parse_duration` in `parse.rs` (`?` on `Option`).
+- **Exercise / what I did:**
+
+### 2026-12-04: Bytes vs characters in strings
+- **Java/C# equivalent:** `String.length()` counts UTF-16 units; it rarely surprises anyone.
+- **Where the analogy breaks:** Rust strings are UTF-8 bytes. `s.len()` counts bytes (`"é".len() == 2`), `s.chars().count()` counts characters, and slicing `&s[..n]` panics if `n` falls inside a character.
+- **Where it appears in this repo:** `parse_duration` (`len_utf8`), the secret length rule (`chars().count()`), `is_uuid` (ASCII, so bytes == chars).
+- **Exercise / what I did:**
+
+**Tips from detect.rs:** order is behaviour, so write the near-miss test first; heuristics misfire by design (`!` overrides; a git hash shown masked is the safe failure); prefer `try_from`/`from` over `as` for number conversions, since `as` silently truncates.
