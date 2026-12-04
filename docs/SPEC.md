@@ -64,7 +64,7 @@ Tips:
 - Use common field names (`password`, `token`, `email`, `client_id`). The abbreviation table knows them, so `stripe.sec` or `postgres.pw` finds them later.
 - You don't need to remember exact keys. Search also matches partial segments, types, aliases and notes.
 
-**Key rules.** Lowercase letters, digits, `_` and `-` within a segment; segments joined by `.`. The characters `:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar and never appear in keys.
+**Key rules.** ASCII letters, digits, `_` and `-` within a segment; segments joined by `.`. Case is kept as typed for readability (`GitHub.work.token`), but search and uniqueness ignore case: `github.work.token` finds it, and saving `github.work.token` next to it counts as the same key (overwrite or rename). The characters `:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar and never appear in keys.
 
 **Structured values.** Saving a JSON object or `.env`-style lines under a key such as `acme.staging` keeps the original value at `acme.staging` and creates one child item per top-level field (`acme.staging.client_id`, `acme.staging.client_secret`, `acme.staging.token_url`). Nested objects flatten one level (`acme.staging.auth.token`). Arrays stay inside the parent value. Children stay linked to the parent: editing either one updates the other.
 

@@ -23,7 +23,8 @@ search, and the security model. Read the relevant section before working on a mo
 Decisions live in [docs/decisions/](docs/decisions/). Status: pre-alpha, not audited.
 
 Keys read as `topic.context.field`: `github.work.token`, `postgres.local.password`,
-`aws.dev.access_key_id`, `acme.staging.client_id`. Lowercase letters, digits, `_`, `-`;
+`aws.dev.access_key_id`, `acme.staging.client_id`. ASCII letters (case kept, but
+search and uniqueness ignore case), digits, `_`, `-`;
 `:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar.
 
 ## Workspace layout

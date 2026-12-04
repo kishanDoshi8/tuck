@@ -5,7 +5,8 @@
 //!
 //! Key rules from the spec:
 //! - segments are joined by `.` and none may be empty
-//! - a segment holds lowercase letters, digits, `_` and `-`
+//! - a segment holds ASCII letters, digits, `_` and `-`; case is kept as typed
+//!   (`GitHub.work.token`) but search and uniqueness ignore case
 //! - `:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar and
 //!   never appear in keys
 
@@ -29,22 +30,24 @@ impl Key {
     /// # Errors
     /// Returns a [`KeyError`] if `input` breaks a key rule.
     pub fn parse(input: &str) -> Result<Self, KeyError> {
-        // check for empty input
         if input.is_empty() {
             return Err(KeyError::Empty);
         }
-        // check for empty segments (two dots in a row, or a dot at the start or end)
-        if input.starts_with('.') || input.ends_with('.') || input.contains("..") {
-            return Err(KeyError::EmptySegment);
-        }
-        // check for invalid characters
-        for c in input.chars() {
-            if !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_' && c != '-' && c != '.' {
+
+        // Split first, then validate each segment. An empty segment is exactly
+        // the "two dots in a row, or a dot at the start or end" case.
+        let mut segments = Vec::new();
+        for segment in input.split('.') {
+            if segment.is_empty() {
+                return Err(KeyError::EmptySegment);
+            }
+            // `find` returns the first char failing the check: Some(c) or None.
+            if let Some(c) = segment.chars().find(|&c| !is_key_char(c)) {
                 return Err(KeyError::InvalidChar(c));
             }
+            segments.push(segment.to_string());
         }
 
-        let segments: Vec<String> = input.split('.').map(|s: &str| s.to_string()).collect();
         Ok(Key { segments })
     }
 
@@ -52,6 +55,12 @@ impl Key {
     pub fn segments(&self) -> &[String] {
         &self.segments
     }
+}
+
+/// Characters allowed inside a segment: ASCII letters (either case), digits, `_`, `-`.
+/// `matches!` checks a value against a pattern, like a `switch` that returns a bool.
+fn is_key_char(c: char) -> bool {
+    matches!(c, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-')
 }
 
 /// Lets you write `println!("{key}")` and `key.to_string()`.
@@ -69,7 +78,7 @@ pub enum KeyError {
     Empty,
     #[error("key has an empty segment (two dots in a row, or a dot at the start or end)")]
     EmptySegment,
-    #[error("invalid character {0:?} in key (use lowercase letters, digits, '_' and '-')")]
+    #[error("invalid character {0:?} in key (use letters, digits, '_' and '-')")]
     InvalidChar(char),
 }
 
@@ -97,9 +106,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_uppercase_and_reserved_characters() {
-        assert_eq!(Key::parse("GitHub.token"), Err(KeyError::InvalidChar('G')));
+    fn keeps_uppercase_as_typed() {
+        let key = Key::parse("GitHub.work.API_token").unwrap();
+        assert_eq!(key.segments(), &["GitHub", "work", "API_token"]);
+        assert_eq!(key.to_string(), "GitHub.work.API_token");
+    }
+
+    #[test]
+    fn rejects_reserved_and_non_ascii_characters() {
         assert_eq!(Key::parse("aws.dev:key"), Err(KeyError::InvalidChar(':')));
         assert_eq!(Key::parse("acme.prod tax"), Err(KeyError::InvalidChar(' ')));
+        assert_eq!(Key::parse("*acme.prod"), Err(KeyError::InvalidChar('*')));
+        assert_eq!(Key::parse("café.wifi"), Err(KeyError::InvalidChar('é')));
     }
 }

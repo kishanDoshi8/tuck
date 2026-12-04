@@ -50,6 +50,13 @@ mod tests {
 
     #[test]
     #[ignore = "exercise: implement matches (needs Key::parse)"]
+    fn matching_ignores_case() {
+        assert!(matches("github.tok", &key("GitHub.work.API_token")));
+        assert!(matches("GITHUB.TOK", &key("github.work.token")));
+    }
+
+    #[test]
+    #[ignore = "exercise: implement matches (needs Key::parse)"]
     fn segments_must_match_in_order() {
         assert!(!matches("postgres.pw", &key("github.work.token")));
         assert!(!matches("token.github", &key("github.work.token")));
