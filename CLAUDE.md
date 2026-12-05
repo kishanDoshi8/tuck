@@ -56,6 +56,7 @@ cargo test -p tuck-core key::                            # tests in one module
 cargo fmt --all                                          # format
 cargo clippy --workspace --all-targets -- -D warnings    # lint, same as CI
 cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"   # try the core by hand
+cargo run -p tuck-cli -- vault --help                    # try a fake vault (password read from stdin)
 ```
 
 ## Coding conventions

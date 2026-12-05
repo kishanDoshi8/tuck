@@ -55,3 +55,8 @@ if_not_else = "warn"                        # `if !x {a} else {b}` -> `if x {b} 
 # panicking. Allowed inside tests (see clippy.toml).
 unwrap_used = "warn"
 expect_used = "warn"
+
+# Argon2 is unusably slow without optimizations (seconds per unlock with the
+# default 64 MiB cost), so optimize it even in debug builds.
+[profile.dev.package.rust-argon2]
+opt-level = 3
