@@ -76,10 +76,10 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 
 1. Copy the value in any app (Ctrl+C).
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
-3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`
+3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it.
 4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it; further Tabs reach type, note, aliases and expiry.
 5. If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
-6. If the key already exists, the popup shows the old value and asks to overwrite or rename.
+6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and note.
 
 To enter a value by hand, press Tab and type over the selected text. Typed values never touch the clipboard.
 
@@ -194,7 +194,7 @@ Each result row shows the key, with the characters the query matched in bold (ty
 - Clear the clipboard after 30 seconds (configurable), only if it still holds the copied value.
 - Update the item's `last_used_at` for ranking.
 
-**Clipboard history on save.** Quick save reads a value the user has already copied, so Win+V history may hold it before the app sees it. After saving, the app clears the clipboard and removes the matching entry from Win+V history using the WinRT `Clipboard.DeleteItemFromHistory` API (to be verified from a desktop app). Values copied from password managers that set the exclusion formats never reach history. Short values can also be typed into the popup by hand.
+**Clipboard history on save.** Quick save reads a value the user has already copied, so Win+V history may hold it before the app sees it. After saving, the app clears the clipboard and removes the matching entry from Win+V history using the WinRT `Clipboard.DeleteItemFromHistory` API (to be verified from a desktop app). The WinRT clipboard class refuses calls from a multithreaded (MTA) thread, which is what Rust threads and Tauri command threads are by default, so the call needs a thread initialized as single-threaded (STA). Until then the save succeeds, the clipboard is cleared and the status line says the history entry could not be removed. Values copied from password managers that set the exclusion formats never reach history. Short values can also be typed into the popup by hand.
 
 ## Management window
 
@@ -274,6 +274,6 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 Still open:
 
-- [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). The prototype uses Ctrl+Alt+K; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
+- [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). The prototype uses Ctrl+Alt+K to find and Ctrl+Alt+Shift+K to save; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
 - [ ] Final project name, before the public v0.1 release.
-- [ ] Spike: can a Tauri app call `GetHistoryItemsAsync` and `DeleteItemFromHistory` reliably, and must the popup be in the foreground?
+- [ ] Spike: can a Tauri app call `GetHistoryItemsAsync` and `DeleteItemFromHistory` reliably, and must the popup be in the foreground? First finding: the calls fail on an MTA thread (`0x8000001D`); they need an STA thread (`RoInitialize`, an `unsafe` Win32 call).

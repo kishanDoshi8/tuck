@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getStatus, hide, type Status } from "./api";
+import { getStatus, hide, type Mode, type Status } from "./api";
 import { PasswordForm } from "./PasswordForm";
+import { SaveView } from "./SaveView";
 import { SearchView } from "./SearchView";
 
 export function App() {
@@ -15,7 +16,7 @@ export function App() {
 
   useEffect(() => {
     refresh();
-    const unlisten = listen("popup-shown", () => {
+    const unlisten = listen<Mode>("popup-shown", () => {
       refresh();
       setOpenCount((n) => n + 1);
     });
@@ -47,8 +48,10 @@ export function App() {
           config.json and restart.
         </p>
       )}
-      {status.state === "unlocked" ? (
-        <SearchView key={openCount} onLocked={refresh} />
+      {status.state === "unlocked" && status.mode === "save" ? (
+        <SaveView key={`save-${openCount}`} />
+      ) : status.state === "unlocked" ? (
+        <SearchView key={`find-${openCount}`} onLocked={refresh} />
       ) : (
         <PasswordForm
           key={`${status.state}-${openCount}`}

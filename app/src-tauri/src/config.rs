@@ -14,12 +14,17 @@ const FILE_NAME: &str = "config.json";
 /// spec. Ctrl+Alt+Space was tried first and is often taken (it was on the
 /// maintainer's machine).
 const DEFAULT_HOTKEY: &str = "Ctrl+Alt+K";
+/// The find hotkey plus Shift.
+const DEFAULT_SAVE_HOTKEY: &str = "Ctrl+Alt+Shift+K";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub vault_path: PathBuf,
+    /// Opens the popup to find an item.
     pub hotkey: String,
+    /// Opens the popup to save the clipboard.
+    pub save_hotkey: String,
 }
 
 impl Default for Config {
@@ -27,6 +32,7 @@ impl Default for Config {
         Self {
             vault_path: PathBuf::from("vault.kdbx"),
             hotkey: DEFAULT_HOTKEY.to_string(),
+            save_hotkey: DEFAULT_SAVE_HOTKEY.to_string(),
         }
     }
 }

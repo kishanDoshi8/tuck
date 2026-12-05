@@ -1,15 +1,19 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
 // The frontend receives keys, metadata and one-line previews of non-secret
-// values. A secret value arrives only through reveal().
+// values. A secret value arrives only through reveal(), and the save box
+// works with the clipboard text the user is about to save.
 import { invoke } from "@tauri-apps/api/core";
 
 export type VaultState = "noVault" | "locked" | "unlocked";
+export type Mode = "find" | "save";
 
 export interface Status {
   state: VaultState;
   vaultPath: string;
   hotkey: string;
+  saveHotkey: string;
   hotkeyError: string | null;
+  mode: Mode;
 }
 
 export interface ItemSummary {
@@ -39,4 +43,47 @@ export const hide = () => invoke<void>("hide");
 /** Tauri rejects with the Rust error string. */
 export function errorText(error: unknown): string {
   return typeof error === "string" ? error : String(error);
+}
+
+export interface ExistingItem {
+  key: string;
+  /** null for secrets, which are shown masked. */
+  preview: string | null;
+}
+
+/** Live feedback for the save box. */
+export interface SaveCheck {
+  key: string | null;
+  error: string | null;
+  kind: string;
+  secret: boolean;
+  expiry: string | null;
+  expiryDate: [number, number, number] | null;
+  existing: ExistingItem | null;
+  suggestions: string[];
+}
+
+export interface SaveOutcome {
+  key: string;
+  clipboardNote: string | null;
+}
+
+export const clipboardText = () => invoke<string | null>("clipboard_text");
+export const checkSave = (input: string, value: string) =>
+  invoke<SaveCheck>("check_save", { input, value });
+export const saveItem = (args: {
+  input: string;
+  value: string;
+  overwrite: boolean;
+  fromClipboard: boolean;
+  utcOffsetSeconds: number;
+}) => invoke<SaveOutcome>("save_item", args);
+
+/**
+ * Seconds east of UTC for the end of an expiry date (or now). The browser
+ * knows the local time zone rules, including daylight saving on that date.
+ */
+export function utcOffsetSeconds(date: [number, number, number] | null): number {
+  const at = date ? new Date(date[0], date[1] - 1, date[2], 23, 59, 59) : new Date();
+  return -at.getTimezoneOffset() * 60;
 }

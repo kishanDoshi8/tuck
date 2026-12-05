@@ -34,3 +34,13 @@ export function LockIcon() {
     </svg>
   );
 }
+
+export function SaveIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 4v12" />
+      <path d="m7 11 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
+  );
+}

@@ -16,6 +16,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use thiserror::Error;
 
+use crate::abbrev::Abbreviations;
+use crate::detect::ValueKind;
 use crate::key::{Key, KeyError};
 
 /// The result of parsing the save box input.
@@ -46,6 +48,17 @@ pub struct Date {
     pub year: u16,
     pub month: u8,
     pub day: u8,
+}
+
+impl SaveRequest {
+    /// Whether the saved item will be secret (docs/SPEC.md, "Type detection",
+    /// Priority): a typed `*` or `!` wins; otherwise the value's type or a
+    /// secret-named key segment makes it secret.
+    pub fn is_secret(&self, kind: ValueKind, abbreviations: &Abbreviations) -> bool {
+        self.secret.unwrap_or_else(|| {
+            kind.is_secret_by_default() || abbreviations.is_secret_name(&self.key)
+        })
+    }
 }
 
 impl Expiry {
@@ -402,5 +415,24 @@ mod tests {
             expiry.resolve(UNIX_EPOCH, 2 * 3_600),
             end_utc - Duration::from_secs(2 * 3_600)
         );
+    }
+
+    fn secret_for(input: &str, kind: ValueKind) -> bool {
+        parse_save_input(input)
+            .unwrap()
+            .is_secret(kind, &Abbreviations::default())
+    }
+
+    #[test]
+    fn secret_comes_from_type_or_key_name() {
+        assert!(secret_for("stripe.test.api", ValueKind::Jwt));
+        assert!(secret_for("postgres.local.password", ValueKind::Text));
+        assert!(!secret_for("postgres.local.host", ValueKind::Ip));
+    }
+
+    #[test]
+    fn markers_override_secret_detection() {
+        assert!(secret_for("*postgres.local.host", ValueKind::Ip));
+        assert!(!secret_for("!postgres.local.password", ValueKind::Text));
     }
 }

@@ -5,13 +5,15 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use std::sync::{Mutex, MutexGuard};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
+use tuck_core::detect::detect;
 use tuck_core::key::Key;
+use tuck_core::parse::{Expiry, parse_save_input};
 use tuck_core::search::match_positions;
-use tuck_core::store::Vault;
+use tuck_core::store::{Entry, Vault};
 use zeroize::Zeroizing;
 
 use crate::autotype::{self, TargetWindow};
@@ -31,6 +33,16 @@ pub struct AppState {
     /// The window that had focus when the hotkey opened the popup, for
     /// auto-type. `None` when the popup was opened from the tray.
     pub previous_window: Mutex<Option<TargetWindow>>,
+    /// What the popup is open for.
+    pub mode: Mutex<Mode>,
+}
+
+/// What the popup is open for: finding an item or saving the clipboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    Find,
+    Save,
 }
 
 impl AppState {
@@ -48,7 +60,9 @@ pub struct Status {
     state: &'static str,
     vault_path: String,
     hotkey: String,
+    save_hotkey: String,
     hotkey_error: Option<String>,
+    mode: Mode,
 }
 
 /// What the popup shows for one item. Secret values are never included.
@@ -79,7 +93,9 @@ pub fn status(state: State<'_, AppState>) -> Result<Status, String> {
         state: state_name,
         vault_path: state.config.vault_path.display().to_string(),
         hotkey: state.config.hotkey.clone(),
+        save_hotkey: state.config.save_hotkey.clone(),
         hotkey_error: state.hotkey_error.clone(),
+        mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
     })
 }
 
@@ -225,6 +241,204 @@ pub fn hide(app: AppHandle) {
     crate::hide_popup(&app);
 }
 
+/// How many parent keys the save box suggests.
+const MAX_SUGGESTIONS: usize = 5;
+
+/// The clipboard text, for the save box. `None` if it holds no text.
+#[tauri::command]
+pub fn clipboard_text() -> Option<String> {
+    clipboard::read_text()
+}
+
+/// Live feedback for the save box as the user types (docs/SPEC.md, "Saving").
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveCheck {
+    /// The key that would be saved, if the input is valid.
+    key: Option<String>,
+    /// Why the input is not valid yet; `None` while it is empty.
+    error: Option<String>,
+    kind: &'static str,
+    secret: bool,
+    /// E.g. "in 2h" or "end of 2027-03-31".
+    expiry: Option<String>,
+    /// `[year, month, day]` of an `@date` expiry, so the frontend can supply
+    /// the local UTC offset for that date (it knows the time zone rules).
+    expiry_date: Option<[u16; 3]>,
+    /// The item already saved under this key, if any.
+    existing: Option<ExistingItem>,
+    /// Existing parent keys that continue what was typed, e.g. `stripe.test.`.
+    suggestions: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingItem {
+    key: String,
+    /// `None` for secrets, which are shown masked.
+    preview: Option<String>,
+}
+
+#[tauri::command]
+pub fn check_save(
+    state: State<'_, AppState>,
+    input: &str,
+    value: &str,
+) -> Result<SaveCheck, String> {
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or("the vault is locked")?;
+    let abbreviations = vault.abbreviations().map_err(|e| e.to_string())?;
+    let kind = detect(value);
+    let suggestions = parent_suggestions(&vault.keys(), typed_key(input));
+
+    let mut check = SaveCheck {
+        key: None,
+        error: None,
+        kind: kind.filter_name(),
+        secret: kind.is_secret_by_default(),
+        expiry: None,
+        expiry_date: None,
+        existing: None,
+        suggestions,
+    };
+    if input.trim().is_empty() {
+        return Ok(check);
+    }
+    match parse_save_input(input) {
+        Ok(request) => {
+            check.secret = request.is_secret(kind, &abbreviations);
+            check.expiry = request.expiry.map(describe_expiry);
+            check.expiry_date = match request.expiry {
+                Some(Expiry::On(date)) => {
+                    Some([date.year, u16::from(date.month), u16::from(date.day)])
+                }
+                _ => None,
+            };
+            check.existing = vault.get(&request.key).map(|entry| ExistingItem {
+                key: entry.key.to_string(),
+                preview: (!entry.secret).then(|| preview(&entry.value)),
+            });
+            check.key = Some(request.key.to_string());
+        }
+        Err(error) => check.error = Some(error.to_string()),
+    }
+    Ok(check)
+}
+
+/// Result of a save, for the status line.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveOutcome {
+    key: String,
+    /// What happened to the clipboard copy, when the value came from it.
+    clipboard_note: Option<String>,
+}
+
+/// Saves `value` under the key and modifiers in `input`. `overwrite` must be
+/// set to replace an existing item (its aliases and note are kept).
+/// `from_clipboard` clears the clipboard and its Win+V history entry after
+/// saving. Async: encrypting the vault takes about half a second. The
+/// frontend closes the popup after showing the outcome.
+#[tauri::command]
+pub async fn save_item(
+    state: State<'_, AppState>,
+    input: String,
+    value: String,
+    overwrite: bool,
+    from_clipboard: bool,
+    utc_offset_seconds: i32,
+) -> Result<SaveOutcome, String> {
+    let value = Zeroizing::new(value);
+    if value.trim().is_empty() {
+        return Err(String::from("the value is empty"));
+    }
+    let request = parse_save_input(&input).map_err(|e| e.to_string())?;
+    {
+        let mut guard = state.vault()?;
+        let vault = guard.as_mut().ok_or("the vault is locked")?;
+        let abbreviations = vault.abbreviations().map_err(|e| e.to_string())?;
+        let kind = detect(&value);
+        let mut entry = Entry::new(
+            request.key.clone(),
+            &value,
+            kind,
+            request.is_secret(kind, &abbreviations),
+        );
+        entry.expires_at = request
+            .expiry
+            .map(|expiry| expiry.resolve(SystemTime::now(), utc_offset_seconds));
+
+        match vault.get(&request.key) {
+            Some(_) if !overwrite => {
+                return Err(format!("{} already exists", request.key));
+            }
+            Some(old) => {
+                entry.aliases.clone_from(&old.aliases);
+                entry.note.clone_from(&old.note);
+                vault.update(&entry).map_err(|e| e.to_string())?;
+            }
+            None => vault.insert(&entry).map_err(|e| e.to_string())?,
+        }
+        vault.save().map_err(|e| e.to_string())?;
+    }
+
+    let clipboard_note = from_clipboard.then(|| clipboard::forget(&value));
+    Ok(SaveOutcome {
+        key: request.key.to_string(),
+        clipboard_note,
+    })
+}
+
+/// The key part of save box input: without `*`/`!` and anything from `@`.
+fn typed_key(input: &str) -> &str {
+    let before_expiry = input.split('@').next().unwrap_or_default();
+    before_expiry.trim().trim_matches(['*', '!']).trim()
+}
+
+/// Parent keys (`stripe.`, `stripe.test.`) of existing items that start with
+/// `typed` and are longer than it, shortest first.
+fn parent_suggestions(keys: &[Key], typed: &str) -> Vec<String> {
+    if typed.is_empty() {
+        return Vec::new();
+    }
+    let mut parents: Vec<String> = Vec::new();
+    for key in keys {
+        let segments = key.segments();
+        for depth in 1..segments.len() {
+            let parent = format!("{}.", segments[..depth].join("."));
+            let continues = parent.len() > typed.len()
+                && parent
+                    .get(..typed.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(typed));
+            if continues && !parents.iter().any(|p| p.eq_ignore_ascii_case(&parent)) {
+                parents.push(parent);
+            }
+        }
+    }
+    parents.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    parents.truncate(MAX_SUGGESTIONS);
+    parents
+}
+
+fn describe_expiry(expiry: Expiry) -> String {
+    match expiry {
+        Expiry::After(duration) => format!("in {}", describe_duration(duration)),
+        Expiry::On(date) => format!("end of {:04}-{:02}-{:02}", date.year, date.month, date.day),
+    }
+}
+
+/// `7200 s` -> `2h`: the largest unit that divides the duration exactly,
+/// matching how `@` durations are typed.
+fn describe_duration(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    for (unit, size) in [("w", 604_800), ("d", 86_400), ("h", 3_600), ("m", 60)] {
+        if seconds >= size && seconds.is_multiple_of(size) {
+            return format!("{}{unit}", seconds / size);
+        }
+    }
+    format!("{seconds}s")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,5 +461,38 @@ DB_PORT=5432"
         let shown = preview(&long);
         assert_eq!(shown.chars().count(), PREVIEW_CHARS + 1);
         assert!(shown.ends_with('…'));
+    }
+
+    fn keys(list: &[&str]) -> Vec<Key> {
+        list.iter().map(|k| Key::parse(k).unwrap()).collect()
+    }
+
+    #[test]
+    fn typed_key_drops_modifiers() {
+        assert_eq!(typed_key("*acme.staging.token @2h"), "acme.staging.token");
+        assert_eq!(typed_key(" stripe.te"), "stripe.te");
+    }
+
+    #[test]
+    fn suggestions_are_parents_that_continue_the_input() {
+        let existing = keys(&[
+            "stripe.test.secret_key",
+            "stripe.live.secret_key",
+            "github.work.token",
+        ]);
+        assert_eq!(
+            parent_suggestions(&existing, "str"),
+            ["stripe.", "stripe.live.", "stripe.test."]
+        );
+        assert_eq!(parent_suggestions(&existing, "Stripe.T"), ["stripe.test."]);
+        assert!(parent_suggestions(&existing, "stripe.test.").is_empty());
+        assert!(parent_suggestions(&existing, "").is_empty());
+    }
+
+    #[test]
+    fn durations_use_the_largest_exact_unit() {
+        assert_eq!(describe_duration(Duration::from_secs(7_200)), "2h");
+        assert_eq!(describe_duration(Duration::from_secs(1_209_600)), "2w");
+        assert_eq!(describe_duration(Duration::from_secs(5_400)), "90m");
     }
 }

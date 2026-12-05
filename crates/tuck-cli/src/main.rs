@@ -153,11 +153,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             let mut vault = open(&path)?;
             let abbreviations = vault.abbreviations()?;
             let kind = detect(&value);
-            // Explicit `*` / `!` wins; otherwise the type or the key name decides
-            // (docs/SPEC.md, "Saving").
-            let secret = request.secret.unwrap_or_else(|| {
-                kind.is_secret_by_default() || abbreviations.is_secret_name(&request.key)
-            });
+            let secret = request.is_secret(kind, &abbreviations);
             let mut entry = Entry::new(request.key, &value, kind, secret);
             // The spec says local time; this CLI passes UTC (offset 0) because
             // finding the local offset needs a time-zone crate.

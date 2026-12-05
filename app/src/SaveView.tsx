@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  checkSave,
+  clipboardText,
+  errorText,
+  hide,
+  saveItem,
+  utcOffsetSeconds,
+  type SaveCheck,
+} from "./api";
+import { Hint, Kbd, SaveIcon } from "./Kbd";
+
+/** How long the "Saved" line stays before the popup closes. */
+const DONE_MS = 900;
+const MASK = "••••••••••••";
+const PLAIN_KIND = "text";
+
+/**
+ * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
+ * user types a key with optional modifiers and presses Enter.
+ */
+export function SaveView() {
+  const [input, setInput] = useState("");
+  const [value, setValue] = useState("");
+  // True while the value is the untouched clipboard text: only then is the
+  // clipboard cleared after saving. Typed values never touch the clipboard.
+  const [fromClipboard, setFromClipboard] = useState(false);
+  const [editingValue, setEditingValue] = useState(false);
+  const [check, setCheck] = useState<SaveCheck | null>(null);
+  const [suggestion, setSuggestion] = useState(0);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const keyRef = useRef<HTMLInputElement>(null);
+  const valueRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    clipboardText().then(
+      (text) => {
+        setValue(text ?? "");
+        setFromClipboard(text !== null);
+      },
+      (e) => setError(errorText(e)),
+    );
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    checkSave(input, value).then(
+      (result) => {
+        if (current) {
+          setCheck(result);
+          setSuggestion(0);
+        }
+      },
+      (e) => {
+        if (current) setError(errorText(e));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [input, value]);
+
+  useEffect(() => {
+    if (editingValue) {
+      valueRef.current?.focus();
+      valueRef.current?.select();
+    } else {
+      keyRef.current?.focus();
+    }
+  }, [editingValue]);
+
+  async function save(overwrite: boolean) {
+    if (busy || !check) return;
+    if (!value.trim()) {
+      setError("The value is empty. Press Tab to type one.");
+      return;
+    }
+    if (!check.key) {
+      setError(check.error ?? "Type a key, e.g. stripe.test.secret_key");
+      return;
+    }
+    if (check.existing && !overwrite) {
+      setError(`${check.existing.key} already exists. Ctrl+Enter replaces it.`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const outcome = await saveItem({
+        input,
+        value,
+        overwrite,
+        fromClipboard,
+        utcOffsetSeconds: utcOffsetSeconds(check.expiryDate),
+      });
+      setValue("");
+      const note = outcome.clipboardNote ? ` · ${outcome.clipboardNote}` : "";
+      setDone(`Saved ${outcome.key}${note}`);
+      setTimeout(() => void hide(), DONE_MS);
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  function acceptSuggestion() {
+    const choice = check?.suggestions[suggestion];
+    if (!choice) return false;
+    const marker = input.trimStart().match(/^[*!]\s*/)?.[0] ?? "";
+    setInput(marker + choice);
+    return true;
+  }
+
+  function onKeyKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const suggestions = check?.suggestions ?? [];
+    const caretAtEnd = event.currentTarget.selectionStart === input.length;
+    if (event.key === "Tab" && !event.shiftKey) {
+      event.preventDefault();
+      setEditingValue(true);
+    } else if (event.key === "ArrowDown" && suggestions.length > 0) {
+      event.preventDefault();
+      setSuggestion((i) => Math.min(i + 1, suggestions.length - 1));
+    } else if (event.key === "ArrowUp" && suggestions.length > 0) {
+      event.preventDefault();
+      setSuggestion((i) => Math.max(i - 1, 0));
+    } else if (event.key === "ArrowRight" && caretAtEnd && suggestions.length > 0) {
+      if (acceptSuggestion()) event.preventDefault();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      void save(event.ctrlKey);
+    }
+  }
+
+  function onValueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      setEditingValue(false);
+    } else if (event.key === "Enter" && !event.shiftKey) {
+      // Shift+Enter adds a line break; Enter saves, as in the key field.
+      event.preventDefault();
+      void save(event.ctrlKey);
+    }
+  }
+
+  const secret = check?.secret ?? false;
+  const firstLine = value.split(/\r?\n/)[0] ?? "";
+  const shownValue = secret ? MASK : firstLine + (value.includes("\n") ? " …" : "");
+  const suggestions = check?.suggestions ?? [];
+  const message = done || error || (input.trim() ? check?.error : "") || "";
+
+  return (
+    <section className="palette">
+      <div className="search-bar">
+        <SaveIcon />
+        <input
+          ref={keyRef}
+          placeholder="Save as… e.g. stripe.test.secret_key, *acme.prod.token @2h"
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setError("");
+          }}
+          onKeyDown={onKeyKeyDown}
+          onFocus={() => setEditingValue(false)}
+          spellCheck={false}
+          disabled={busy}
+        />
+      </div>
+
+      {suggestions.length > 0 && !editingValue && (
+        <ul className="suggestions">
+          {suggestions.map((parent, index) => (
+            <li
+              key={parent}
+              className={index === suggestion ? "selected" : undefined}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setSuggestion(index);
+                setInput(parent);
+              }}
+            >
+              <span className="key">{parent}</span>
+              {index === suggestion && <Kbd>→</Kbd>}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="save-body">
+        <div className="field-label">
+          Value
+          {fromClipboard && <span className="field-source">from clipboard</span>}
+        </div>
+        {editingValue ? (
+          <textarea
+            ref={valueRef}
+            className="value-editor"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setFromClipboard(false);
+            }}
+            onKeyDown={onValueKeyDown}
+            spellCheck={false}
+            rows={4}
+          />
+        ) : (
+          <div
+            className={value ? "value-preview" : "value-preview empty"}
+            onClick={() => setEditingValue(true)}
+          >
+            {value ? (
+              <span className={secret ? "preview masked" : "preview"}>{shownValue}</span>
+            ) : (
+              <span className="preview">Clipboard has no text. Press Tab to type a value.</span>
+            )}
+          </div>
+        )}
+
+        <div className="chips">
+          {check && check.kind !== PLAIN_KIND && <span className="badge">{check.kind}</span>}
+          {secret && <span className="badge">secret</span>}
+          {check?.expiry && <span className="badge">expires {check.expiry}</span>}
+        </div>
+
+        {check?.existing && (
+          <div className="existing">
+            <span className="field-label">Replaces</span>
+            <span className="key">{check.existing.key}</span>
+            <span className="preview masked-if-null">{check.existing.preview ?? MASK}</span>
+          </div>
+        )}
+      </div>
+
+      {message && (
+        <p className={error || (!done && check?.error) ? "status status-error" : "status"}>
+          {message}
+        </p>
+      )}
+
+      <footer className="legend">
+        <Hint keys={["↵"]} label="save" />
+        {check?.existing && <Hint keys={["Ctrl", "↵"]} label="replace" />}
+        <Hint keys={["Tab"]} label={editingValue ? "back to key" : "edit value"} />
+        {suggestions.length > 0 && !editingValue && <Hint keys={["→"]} label="complete" />}
+        <Hint keys={["Esc"]} label="close" />
+      </footer>
+    </section>
+  );
+}
