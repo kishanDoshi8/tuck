@@ -9,11 +9,13 @@
 //! `_` or `-`: `secret` is a word in `secret_key`, `key` is not a word in
 //! `keyboard`. Comparison ignores ASCII case.
 
+use serde::{Deserialize, Serialize};
+
 use crate::key::Key;
 use crate::tables::{self, AbbreviationRow};
 
 /// One row of the table, with owned strings so it can come from user settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Abbreviation {
     /// What the user types, e.g. `pw`.
     pub shorts: Vec<String>,

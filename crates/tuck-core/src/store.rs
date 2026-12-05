@@ -1,21 +1,117 @@
 //! The encrypted vault (docs/SPEC.md, "Data model" and "Security model").
 //!
-//! Plan (see docs/decisions/0001-use-kdbx.md):
-//! - one KeePass KDBX 4 file (Argon2id + ChaCha20) via the `keepass` crate;
-//!   no custom crypto
-//! - each item is a KDBX entry: title = key, password = value, kind and
-//!   aliases in custom fields, expiry in the native KDBX expiry field
-//! - writes are atomic: write a temp file, then rename it over the vault
-//! - decrypted values wiped from memory with `zeroize`
+//! One KeePass KDBX 4 file, read and written with the `keepass` crate; no
+//! custom crypto (docs/decisions/0001-use-kdbx.md). New vaults use Argon2id
+//! and ChaCha20.
 //!
-//! Not implemented yet; neither dependency is added. Tests must use temporary
-//! vaults with fake data, never a real `.kdbx`.
+//! - Items live in a group named [`GROUP_NAME`] at the top of the file. Each is
+//!   one KDBX entry: title = key, password = value (protected), Notes = note,
+//!   type, secret flag and aliases in custom fields, expiry in the native
+//!   expiry field, last use in the native access time and usage count.
+//! - Entries outside that group, and titles that are not valid keys, are left
+//!   alone and survive a save, so the file can be shared with KeePassXC.
+//! - Settings that belong to the data (the abbreviation table) are stored in
+//!   the file's custom data, encrypted with everything else.
+//! - [`Vault::save`] writes a temp file and renames it over the vault, keeps
+//!   [`BACKUP_COUNT`] rolling backups, and refuses to overwrite a file that
+//!   changed on disk since it was opened.
+//!
+//! This is the only module in `tuck-core` that touches the filesystem.
 
 use std::fmt;
-use std::time::SystemTime;
+use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::detect::ValueKind;
+use keepass::config::{DatabaseConfig, KdfConfig, OuterCipherConfig};
+use keepass::db::{
+    CustomDataItem, CustomDataValue, DatabaseOpenError, DatabaseSaveError, EntryId, GroupId, Times,
+    fields,
+};
+use keepass::error::DatabaseKeyError;
+use keepass::{Database, DatabaseKey};
+use zeroize::Zeroizing;
+
+use crate::abbrev::Abbreviations;
+use crate::detect::{ValueKind, detect};
 use crate::key::Key;
+
+/// Name of the KDBX group that holds tuck's items.
+pub const GROUP_NAME: &str = "tuck";
+
+/// How many old versions of the vault file [`Vault::save`] keeps next to it.
+pub const BACKUP_COUNT: usize = 5;
+
+const FIELD_TYPE: &str = "tuck.type";
+const FIELD_SECRET: &str = "tuck.secret";
+const FIELD_ALIASES: &str = "tuck.aliases";
+const SETTING_ABBREVIATIONS: &str = "tuck.abbreviations";
+
+/// Argon2id cost for new vaults.
+#[derive(Debug, Clone, Copy)]
+struct KdfParams {
+    iterations: u64,
+    /// In bytes, as KDBX stores it.
+    memory: u64,
+    parallelism: u32,
+}
+
+/// Close to KeePassXC's defaults for new databases: 64 MiB makes each
+/// password guess expensive on GPUs while unlocking stays under a second on a
+/// typical laptop.
+const KDF_DEFAULT: KdfParams = KdfParams {
+    iterations: 10,
+    memory: 64 * 1024 * 1024,
+    parallelism: 2,
+};
+
+/// Errors from opening, changing or saving a vault. Messages may contain keys
+/// and paths, never values or passwords.
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    /// The master password does not open this file (or its header was altered).
+    #[error("wrong master password, or the vault file was modified")]
+    WrongPassword,
+    /// [`Vault::create`] would overwrite an existing file.
+    #[error("a file already exists at {}", .0.display())]
+    AlreadyExists(PathBuf),
+    /// The file was changed (or deleted) by something else since it was
+    /// opened or last saved; saving would lose those changes.
+    #[error("the vault file changed on disk since it was opened; reopen it before saving")]
+    ChangedOnDisk,
+    /// An item with this key exists already (keys are unique ignoring case).
+    #[error("an item named {0} already exists")]
+    Duplicate(String),
+    /// No item with this key.
+    #[error("no item named {0}")]
+    NotFound(String),
+    /// The in-memory database lost a group or entry it just had. A bug.
+    #[error("vault structure is inconsistent")]
+    Inconsistent,
+    /// The file is not a readable KDBX database.
+    #[error("cannot read vault: {0}")]
+    Open(#[source] DatabaseOpenError),
+    /// Encrypting or serializing the database failed.
+    #[error("cannot write vault: {0}")]
+    Save(#[from] DatabaseSaveError),
+    /// Settings stored in the vault are not valid JSON for their type.
+    #[error("invalid settings in vault: {0}")]
+    Settings(#[from] serde_json::Error),
+    /// Reading, writing or renaming a file failed.
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+impl From<DatabaseOpenError> for StoreError {
+    fn from(error: DatabaseOpenError) -> Self {
+        match error {
+            DatabaseOpenError::Key(DatabaseKeyError::IncorrectKey) => Self::WrongPassword,
+            other => Self::Open(other),
+        }
+    }
+}
 
 /// One saved item: exactly one value under one dotted key.
 ///
@@ -24,9 +120,11 @@ use crate::key::Key;
 /// messages.
 #[derive(Clone)]
 pub struct Entry {
+    /// Unique, ignoring case.
     pub key: Key,
-    /// Stored exactly as saved.
-    pub value: String,
+    /// Stored exactly as saved. Wiped from memory when dropped.
+    pub value: Zeroizing<String>,
+    /// Detected type, or the user's override.
     pub kind: ValueKind,
     /// Masked in the UI.
     pub secret: bool,
@@ -34,10 +132,33 @@ pub struct Entry {
     pub expires_at: Option<SystemTime>,
     /// Extra names search should match, e.g. `db`, `pg`.
     pub aliases: Vec<String>,
+    /// Free text, searchable.
     pub note: Option<String>,
+    /// When the item was first saved.
     pub created_at: SystemTime,
+    /// When the item was last changed.
     pub updated_at: SystemTime,
+    /// When the value was last copied or typed; `None` if never.
     pub last_used_at: Option<SystemTime>,
+}
+
+impl Entry {
+    /// A new item with no expiry, aliases or note, created now.
+    pub fn new(key: Key, value: &str, kind: ValueKind, secret: bool) -> Self {
+        let now = now();
+        Self {
+            key,
+            value: Zeroizing::new(value.to_string()),
+            kind,
+            secret,
+            expires_at: None,
+            aliases: Vec::new(),
+            note: None,
+            created_at: now,
+            updated_at: now,
+            last_used_at: None,
+        }
+    }
 }
 
 impl fmt::Debug for Entry {
@@ -54,5 +175,767 @@ impl fmt::Debug for Entry {
             .field("updated_at", &self.updated_at)
             .field("last_used_at", &self.last_used_at)
             .finish()
+    }
+}
+
+/// An open, decrypted vault. Changes stay in memory until [`Vault::save`].
+pub struct Vault {
+    path: PathBuf,
+    db: Database,
+    /// Kept so `save` can re-encrypt without asking again. Wiped on drop by
+    /// `DatabaseKey` itself.
+    key: DatabaseKey,
+    /// Hash of the file bytes as last read or written (`None`: no file yet),
+    /// used to notice edits by other programs. Not a security check.
+    file_fingerprint: Option<u64>,
+}
+
+impl fmt::Debug for Vault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Vault")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Vault {
+    /// Creates a new, empty vault file at `path`, encrypted with
+    /// `master_password`.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::AlreadyExists`] if `path` exists; I/O or encryption
+    /// errors while writing.
+    pub fn create(path: &Path, master_password: &str) -> Result<Self, StoreError> {
+        Self::create_with(path, master_password, KDF_DEFAULT)
+    }
+
+    fn create_with(path: &Path, master_password: &str, kdf: KdfParams) -> Result<Self, StoreError> {
+        if path.exists() {
+            return Err(StoreError::AlreadyExists(path.to_path_buf()));
+        }
+        let mut db = Database::with_config(new_vault_config(kdf));
+        db.root_mut().name = String::from("Root");
+        db.root_mut().add_group().name = String::from(GROUP_NAME);
+
+        let mut vault = Self {
+            path: path.to_path_buf(),
+            db,
+            key: DatabaseKey::new().with_password(master_password),
+            file_fingerprint: None,
+        };
+        vault.save()?;
+        Ok(vault)
+    }
+
+    /// Opens and decrypts the vault file at `path`.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::WrongPassword`] if the password does not match;
+    /// [`StoreError::Open`] if the file is not a KDBX database; I/O errors.
+    pub fn open(path: &Path, master_password: &str) -> Result<Self, StoreError> {
+        let bytes = fs::read(path)?;
+        let key = DatabaseKey::new().with_password(master_password);
+        let db = Database::parse(&bytes, key.clone())?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            db,
+            key,
+            file_fingerprint: Some(fingerprint(&bytes)),
+        })
+    }
+
+    /// The vault file's location.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Keys of all items, in file order. Entries whose title is not a valid
+    /// key (e.g. added in KeePassXC) are skipped.
+    pub fn keys(&self) -> Vec<Key> {
+        let Some(group) = self.group_id().and_then(|id| self.db.group(id)) else {
+            return Vec::new();
+        };
+        group
+            .entries()
+            .filter_map(|e| e.get_title().and_then(|title| Key::parse(title).ok()))
+            .collect()
+    }
+
+    /// All items, with values. Prefer [`Vault::keys`] and [`Vault::get`] when
+    /// values are not needed, so fewer secrets are copied around.
+    pub fn entries(&self) -> Vec<Entry> {
+        let Some(group) = self.group_id().and_then(|id| self.db.group(id)) else {
+            return Vec::new();
+        };
+        group.entries().filter_map(|e| read_entry(&e)).collect()
+    }
+
+    /// The item saved under `key` (ignoring case), if any.
+    pub fn get(&self, key: &Key) -> Option<Entry> {
+        let id = self.find(key)?;
+        let found = self.db.entry(id)?;
+        read_entry(&found)
+    }
+
+    /// Adds a new item.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Duplicate`] if an item with the same key (ignoring case)
+    /// exists.
+    pub fn insert(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.find(&entry.key).is_some() {
+            return Err(StoreError::Duplicate(entry.key.to_string()));
+        }
+        let group_id = self.group_id_or_create();
+        let mut group = self
+            .db
+            .group_mut(group_id)
+            .ok_or(StoreError::Inconsistent)?;
+        let mut target = group.add_entry();
+        write_entry(&mut target, entry);
+        Ok(())
+    }
+
+    /// Replaces the item with the same key (ignoring case; the stored key
+    /// takes `entry.key`'s spelling). Keeps the original creation time and
+    /// sets the modification time to now.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no item has this key.
+    pub fn update(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        let mut target = self.entry_mut(&entry.key)?;
+        let created = target.times.creation;
+        write_entry(&mut target, entry);
+        target.times.creation = created;
+        target.times.last_modification = Some(Times::now());
+        Ok(())
+    }
+
+    /// Deletes the item. It is recorded as deleted in the file, so a KeePass
+    /// merge does not bring it back.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no item has this key.
+    pub fn remove(&mut self, key: &Key) -> Result<(), StoreError> {
+        let mut target = self.entry_mut(key)?;
+        target.track_changes().remove();
+        Ok(())
+    }
+
+    /// Records that the item's value was just copied or typed (for ranking).
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no item has this key.
+    pub fn mark_used(&mut self, key: &Key) -> Result<(), StoreError> {
+        let mut target = self.entry_mut(key)?;
+        target.times.last_access = Some(Times::now());
+        target.times.usage_count = Some(target.times.usage_count.unwrap_or(0).saturating_add(1));
+        Ok(())
+    }
+
+    /// The abbreviation table stored in the vault, or the built-in defaults
+    /// if none has been saved.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Settings`] if the stored table is not valid.
+    pub fn abbreviations(&self) -> Result<Abbreviations, StoreError> {
+        let stored = self
+            .db
+            .meta
+            .custom_data
+            .get(SETTING_ABBREVIATIONS)
+            .and_then(|item| item.value.as_ref());
+        match stored {
+            Some(CustomDataValue::String(json)) => {
+                Ok(Abbreviations::new(serde_json::from_str(json)?))
+            }
+            _ => Ok(Abbreviations::default()),
+        }
+    }
+
+    /// Stores `table` in the vault (saved with the next [`Vault::save`]).
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Settings`] if the table cannot be serialized.
+    pub fn set_abbreviations(&mut self, table: &Abbreviations) -> Result<(), StoreError> {
+        let json = serde_json::to_string(table.rows())?;
+        self.db.meta.custom_data.insert(
+            SETTING_ABBREVIATIONS.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(json)),
+                last_modification_time: Some(Times::now()),
+            },
+        );
+        Ok(())
+    }
+
+    /// Encrypts the vault and writes it to disk atomically: the new file is
+    /// written next to the vault and renamed over it, after the previous
+    /// version is copied to `<name>.backup-1.<ext>` (older backups shift up to
+    /// [`BACKUP_COUNT`]).
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::ChangedOnDisk`] if another program changed or deleted the
+    /// file since it was opened or last saved; I/O or encryption errors. On
+    /// error the existing vault file is unchanged.
+    pub fn save(&mut self) -> Result<(), StoreError> {
+        self.check_unchanged_on_disk()?;
+
+        let mut bytes = Vec::new();
+        self.db.save(&mut bytes, self.key.clone())?;
+
+        let temp = temp_path(&self.path);
+        if let Err(error) = write_synced(&temp, &bytes) {
+            let _ = fs::remove_file(&temp);
+            return Err(error.into());
+        }
+        if self.file_fingerprint.is_some() {
+            rotate_backups(&self.path)?;
+        }
+        fs::rename(&temp, &self.path)?;
+        self.file_fingerprint = Some(fingerprint(&bytes));
+        Ok(())
+    }
+
+    fn check_unchanged_on_disk(&self) -> Result<(), StoreError> {
+        let current = match fs::read(&self.path) {
+            Ok(bytes) => Some(fingerprint(&bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        if current == self.file_fingerprint {
+            Ok(())
+        } else {
+            Err(StoreError::ChangedOnDisk)
+        }
+    }
+
+    fn group_id(&self) -> Option<GroupId> {
+        self.db.root().group_by_name(GROUP_NAME).map(|g| g.id())
+    }
+
+    /// The group can be missing in a file created by another KeePass app.
+    fn group_id_or_create(&mut self) -> GroupId {
+        if let Some(id) = self.group_id() {
+            return id;
+        }
+        let mut root = self.db.root_mut();
+        let mut group = root.add_group();
+        group.name = String::from(GROUP_NAME);
+        group.id()
+    }
+
+    fn find(&self, key: &Key) -> Option<EntryId> {
+        let group = self.db.group(self.group_id()?)?;
+        let wanted = key.to_string();
+        group
+            .entries()
+            .find(|e| {
+                e.get_title()
+                    .is_some_and(|title| title.eq_ignore_ascii_case(&wanted))
+            })
+            .map(|e| e.id())
+    }
+
+    fn entry_mut(&mut self, key: &Key) -> Result<keepass::db::EntryMut<'_>, StoreError> {
+        let id = self
+            .find(key)
+            .ok_or_else(|| StoreError::NotFound(key.to_string()))?;
+        self.db.entry_mut(id).ok_or(StoreError::Inconsistent)
+    }
+}
+
+/// KDBX 4 with Argon2id and ChaCha20. The `keepass` crate defaults to
+/// Argon2d and AES; Argon2id also resists side-channel attacks, and ChaCha20
+/// is fast without AES hardware support.
+fn new_vault_config(kdf: KdfParams) -> DatabaseConfig {
+    let mut config = DatabaseConfig::default();
+    config.outer_cipher_config = OuterCipherConfig::ChaCha20;
+    // The Argon2 version type comes from a crate tuck does not depend on, so
+    // it is taken from the default config instead of named here.
+    if let KdfConfig::Argon2 { version, .. } = config.kdf_config {
+        config.kdf_config = KdfConfig::Argon2id {
+            iterations: kdf.iterations,
+            memory: kdf.memory,
+            parallelism: kdf.parallelism,
+            version,
+        };
+    }
+    config
+}
+
+fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
+    let key = Key::parse(source.get_title()?).ok()?;
+    let value = Zeroizing::new(source.get_password().unwrap_or_default().to_string());
+    let kind = source
+        .get(FIELD_TYPE)
+        .and_then(ValueKind::from_filter_name)
+        .unwrap_or_else(|| detect(&value));
+    // Missing flag (entry added in another KeePass app): mask to be safe.
+    let secret = source.get(FIELD_SECRET) != Some("false");
+    let aliases = source
+        .get(FIELD_ALIASES)
+        .map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|alias| !alias.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let note = source
+        .get(fields::NOTES)
+        .filter(|note| !note.is_empty())
+        .map(String::from);
+
+    let times = &source.times;
+    let expires_at = times
+        .expires
+        .unwrap_or(false)
+        .then(|| from_unix_seconds(times.expiry.and_utc().timestamp()));
+    let used = times.usage_count.unwrap_or(0) > 0;
+    let last_used_at = times
+        .last_access
+        .filter(|_| used)
+        .map(|t| from_unix_seconds(t.and_utc().timestamp()));
+    let created_at = times
+        .creation
+        .map_or(UNIX_EPOCH, |t| from_unix_seconds(t.and_utc().timestamp()));
+    let updated_at = times
+        .last_modification
+        .map_or(created_at, |t| from_unix_seconds(t.and_utc().timestamp()));
+
+    Some(Entry {
+        key,
+        value,
+        kind,
+        secret,
+        expires_at,
+        aliases,
+        note,
+        created_at,
+        updated_at,
+        last_used_at,
+    })
+}
+
+fn write_entry(target: &mut keepass::db::Entry, entry: &Entry) {
+    target.set_unprotected(fields::TITLE, entry.key.to_string());
+    target.set_protected(fields::PASSWORD, entry.value.as_str());
+    target.set_unprotected(FIELD_TYPE, entry.kind.filter_name());
+    target.set_unprotected(FIELD_SECRET, if entry.secret { "true" } else { "false" });
+    if entry.aliases.is_empty() {
+        target.fields.remove(FIELD_ALIASES);
+    } else {
+        target.set_unprotected(FIELD_ALIASES, entry.aliases.join("\n"));
+    }
+    match &entry.note {
+        Some(note) => target.set_unprotected(fields::NOTES, note.as_str()),
+        None => {
+            target.fields.remove(fields::NOTES);
+        }
+    }
+
+    let times = &mut target.times;
+    times.creation = Some(Times::epoch() + since_epoch(entry.created_at));
+    times.last_modification = Some(Times::epoch() + since_epoch(entry.updated_at));
+    match entry.expires_at {
+        Some(at) => {
+            times.expires = Some(true);
+            times.expiry = Times::epoch() + since_epoch(at);
+        }
+        None => times.expires = Some(false),
+    }
+    if let Some(at) = entry.last_used_at {
+        times.last_access = Some(Times::epoch() + since_epoch(at));
+    }
+}
+
+/// The current time at whole seconds, the precision KDBX stores.
+fn now() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(since_epoch(SystemTime::now()).as_secs())
+}
+
+/// Times before 1970 are clamped to 1970; KDBX entries never need them.
+fn since_epoch(time: SystemTime) -> Duration {
+    time.duration_since(UNIX_EPOCH).unwrap_or_default()
+}
+
+fn from_unix_seconds(seconds: i64) -> SystemTime {
+    u64::try_from(seconds).map_or(UNIX_EPOCH, |s| UNIX_EPOCH + Duration::from_secs(s))
+}
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// `vault.kdbx` -> `vault.kdbx.tmp`, in the same directory so the final
+/// rename stays on one volume (and is atomic).
+fn temp_path(vault: &Path) -> PathBuf {
+    let mut name = vault.file_name().unwrap_or_default().to_os_string();
+    name.push(".tmp");
+    vault.with_file_name(name)
+}
+
+/// `vault.kdbx` -> `vault.backup-3.kdbx`. Keeping the `.kdbx` extension lets
+/// KeePass apps open a backup directly, and the repo's `*.kdbx` ignore and
+/// deny rules still cover it.
+fn backup_path(vault: &Path, number: usize) -> PathBuf {
+    let mut name = vault.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!(".backup-{number}"));
+    if let Some(extension) = vault.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    vault.with_file_name(name)
+}
+
+fn rotate_backups(vault: &Path) -> io::Result<()> {
+    for number in (1..BACKUP_COUNT).rev() {
+        let from = backup_path(vault, number);
+        if from.exists() {
+            fs::rename(&from, backup_path(vault, number + 1))?;
+        }
+    }
+    fs::copy(vault, backup_path(vault, 1))?;
+    Ok(())
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abbrev::Abbreviation;
+
+    const PASSWORD: &str = "fake-password-123";
+
+    /// Cheap enough for debug-build tests; never used for real vaults.
+    const KDF_TEST: KdfParams = KdfParams {
+        iterations: 1,
+        memory: 1024 * 1024,
+        parallelism: 1,
+    };
+
+    /// A fresh directory under the system temp dir, removed on drop.
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("tuck-store-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn vault_path(&self) -> PathBuf {
+            self.0.join("vault.kdbx")
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn create(dir: &TestDir) -> Vault {
+        Vault::create_with(&dir.vault_path(), PASSWORD, KDF_TEST).unwrap()
+    }
+
+    fn key(text: &str) -> Key {
+        Key::parse(text).unwrap()
+    }
+
+    fn sample() -> Entry {
+        let mut entry = Entry::new(
+            key("stripe.test.secret_key"),
+            "fake-secret-value-123",
+            ValueKind::Secret,
+            true,
+        );
+        entry.aliases = vec![String::from("pay"), String::from("billing")];
+        entry.note = Some(String::from("Sandbox account on example.com"));
+        entry.expires_at = Some(UNIX_EPOCH + Duration::from_secs(1_900_000_000));
+        entry
+    }
+
+    #[test]
+    fn items_survive_save_and_reopen() {
+        let dir = TestDir::new("roundtrip");
+        let mut vault = create(&dir);
+        let original = sample();
+        vault.insert(&original).unwrap();
+        vault
+            .insert(&Entry::new(
+                key("postgres.local.host"),
+                "203.0.113.10:5432",
+                ValueKind::Ip,
+                false,
+            ))
+            .unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(
+            reopened.keys(),
+            [key("stripe.test.secret_key"), key("postgres.local.host")]
+        );
+        let loaded = reopened.get(&key("stripe.test.secret_key")).unwrap();
+        assert_eq!(loaded.value.as_str(), "fake-secret-value-123");
+        assert_eq!(loaded.kind, ValueKind::Secret);
+        assert!(loaded.secret);
+        assert_eq!(loaded.aliases, original.aliases);
+        assert_eq!(loaded.note, original.note);
+        assert_eq!(loaded.expires_at, original.expires_at);
+        assert_eq!(loaded.created_at, original.created_at);
+        assert_eq!(loaded.last_used_at, None);
+        assert!(!reopened.get(&key("postgres.local.host")).unwrap().secret);
+    }
+
+    #[test]
+    fn wrong_password_is_rejected() {
+        let dir = TestDir::new("wrong-password");
+        create(&dir);
+        let result = Vault::open(&dir.vault_path(), "not-the-password");
+        assert!(
+            matches!(result, Err(StoreError::WrongPassword)),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn create_does_not_overwrite() {
+        let dir = TestDir::new("no-overwrite");
+        create(&dir);
+        let result = Vault::create_with(&dir.vault_path(), PASSWORD, KDF_TEST);
+        assert!(
+            matches!(result, Err(StoreError::AlreadyExists(_))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn new_vaults_use_argon2id_and_chacha20() {
+        let dir = TestDir::new("config");
+        create(&dir);
+        let vault = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert!(matches!(
+            vault.db.config.kdf_config,
+            KdfConfig::Argon2id { .. }
+        ));
+        assert_eq!(
+            vault.db.config.outer_cipher_config,
+            OuterCipherConfig::ChaCha20
+        );
+    }
+
+    #[test]
+    fn default_kdf_is_argon2id() {
+        let config = new_vault_config(KDF_DEFAULT);
+        assert!(matches!(
+            config.kdf_config,
+            KdfConfig::Argon2id {
+                memory: 67_108_864,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn keys_are_unique_ignoring_case() {
+        let dir = TestDir::new("unique");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        let mut shouting = sample();
+        shouting.key = key("Stripe.Test.Secret_Key");
+        assert!(matches!(
+            vault.insert(&shouting),
+            Err(StoreError::Duplicate(_))
+        ));
+        assert!(vault.get(&key("STRIPE.test.secret_key")).is_some());
+    }
+
+    #[test]
+    fn update_replaces_and_keeps_creation_time() {
+        let dir = TestDir::new("update");
+        let mut vault = create(&dir);
+        let original = sample();
+        vault.insert(&original).unwrap();
+
+        let mut changed = sample();
+        changed.value = Zeroizing::new(String::from("fake-rotated-value-456"));
+        changed.created_at = UNIX_EPOCH;
+        changed.aliases.clear();
+        changed.note = None;
+        changed.expires_at = None;
+        vault.update(&changed).unwrap();
+
+        let loaded = vault.get(&original.key).unwrap();
+        assert_eq!(loaded.value.as_str(), "fake-rotated-value-456");
+        assert_eq!(loaded.created_at, original.created_at);
+        assert!(loaded.aliases.is_empty());
+        assert_eq!(loaded.note, None);
+        assert_eq!(loaded.expires_at, None);
+    }
+
+    #[test]
+    fn update_and_remove_need_an_existing_item() {
+        let dir = TestDir::new("missing");
+        let mut vault = create(&dir);
+        assert!(matches!(
+            vault.update(&sample()),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            vault.remove(&key("github.work.token")),
+            Err(StoreError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn removed_items_stay_removed_after_save() {
+        let dir = TestDir::new("remove");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.remove(&key("stripe.test.secret_key")).unwrap();
+        vault.save().unwrap();
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert!(reopened.keys().is_empty());
+    }
+
+    #[test]
+    fn mark_used_sets_last_used() {
+        let dir = TestDir::new("used");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.mark_used(&key("stripe.test.secret_key")).unwrap();
+        let loaded = vault.get(&key("stripe.test.secret_key")).unwrap();
+        assert!(loaded.last_used_at.is_some());
+    }
+
+    #[test]
+    fn save_keeps_rolling_backups() {
+        let dir = TestDir::new("backups");
+        let mut vault = create(&dir);
+        for _ in 0..BACKUP_COUNT + 2 {
+            vault.save().unwrap();
+        }
+        let path = dir.vault_path();
+        for number in 1..=BACKUP_COUNT {
+            let backup = backup_path(&path, number);
+            assert!(backup.exists(), "{}", backup.display());
+            Vault::open(&backup, PASSWORD).unwrap();
+        }
+        assert!(!backup_path(&path, BACKUP_COUNT + 1).exists());
+        assert!(!temp_path(&path).exists());
+    }
+
+    #[test]
+    fn backup_names_keep_the_extension() {
+        let path = Path::new("vaults").join("work.kdbx");
+        assert_eq!(
+            backup_path(&path, 2),
+            Path::new("vaults").join("work.backup-2.kdbx")
+        );
+    }
+
+    #[test]
+    fn save_refuses_when_file_changed_on_disk() {
+        let dir = TestDir::new("changed");
+        let mut first = create(&dir);
+        let mut second = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        second.insert(&sample()).unwrap();
+        second.save().unwrap();
+
+        first
+            .insert(&Entry::new(
+                key("github.work.token"),
+                "fake-token",
+                ValueKind::Secret,
+                true,
+            ))
+            .unwrap();
+        assert!(matches!(first.save(), Err(StoreError::ChangedOnDisk)));
+        let on_disk = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(on_disk.keys(), [key("stripe.test.secret_key")]);
+    }
+
+    #[test]
+    fn foreign_entries_are_kept_and_ignored() {
+        let dir = TestDir::new("foreign");
+        let mut vault = create(&dir);
+        vault
+            .db
+            .root_mut()
+            .add_entry()
+            .set_unprotected(fields::TITLE, "Example login");
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(reopened.keys(), [key("stripe.test.secret_key")]);
+        let titles: Vec<_> = reopened
+            .db
+            .iter_all_entries()
+            .filter_map(|e| e.get_title().map(String::from))
+            .collect();
+        assert!(titles.iter().any(|t| t == "Example login"), "{titles:?}");
+    }
+
+    #[test]
+    fn entries_without_tuck_fields_are_secret_and_detected() {
+        let dir = TestDir::new("plain-entry");
+        let mut vault = create(&dir);
+        let group_id = vault.group_id().unwrap();
+        let mut group = vault.db.group_mut(group_id).unwrap();
+        let mut plain = group.add_entry();
+        plain.set_unprotected(fields::TITLE, "acme.staging.host");
+        plain.set_protected(fields::PASSWORD, "192.0.2.10");
+
+        let loaded = vault.get(&key("acme.staging.host")).unwrap();
+        assert!(loaded.secret);
+        assert_eq!(loaded.kind, ValueKind::Ip);
+    }
+
+    #[test]
+    fn abbreviations_are_stored_in_the_vault() {
+        let dir = TestDir::new("abbreviations");
+        let mut vault = create(&dir);
+        assert_eq!(vault.abbreviations().unwrap(), Abbreviations::default());
+
+        let table = Abbreviations::new(vec![Abbreviation {
+            shorts: vec![String::from("pg")],
+            expansions: vec![String::from("postgres")],
+            secret: false,
+        }]);
+        vault.set_abbreviations(&table).unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(reopened.abbreviations().unwrap(), table);
+    }
+
+    #[test]
+    fn debug_output_hides_the_value() {
+        let printed = format!("{:?}", sample());
+        assert!(!printed.contains("fake-secret-value-123"), "{printed}");
+        assert!(printed.contains("<redacted>"));
     }
 }
