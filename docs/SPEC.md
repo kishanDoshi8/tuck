@@ -145,6 +145,8 @@ In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act a
 | `url`, `link` | url, link | No |
 | `env` | environment | No |
 
+Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Users can edit the whole table; the built-in rows are the defaults.
+
 **Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are masked (`jwt • ••••••a91f`). Stale items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
 
 ## Type detection (v1)
@@ -166,7 +168,7 @@ Detection is deterministic and local: parsers first, heuristics second, the user
 | Secret | `secret:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
 | Text | `text:` | Fallback | No |
 
-**Priority.** The first matching detector in the table wins. A secret-named key segment (`pw`, `token`, `secret`, `key`) marks the item secret even if the value looks like plain text. `*` and `!` override everything.
+**Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). `*` and `!` override everything.
 
 **Source lists.** Known token prefixes can start from public secret-scanner rules such as gitleaks. Each detector gets unit tests with real-looking samples and near-misses.
 
@@ -259,4 +261,5 @@ Still open:
 
 - [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts).
 - [ ] Final project name, before the public v0.1 release.
+- [ ] Where user settings (abbreviation table, hotkeys, timeouts) are stored: inside the vault (encrypted, travels with the file) or in an app config file (readable without unlocking, e.g. for hotkeys at startup). Possibly split between the two.
 - [ ] Spike: can a Tauri app call `GetHistoryItemsAsync` and `DeleteItemFromHistory` reliably, and must the popup be in the foreground?

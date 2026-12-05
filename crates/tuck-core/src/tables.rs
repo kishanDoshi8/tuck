@@ -1,0 +1,189 @@
+//! Built-in data tables, kept in one place so they are easy to review and
+//! extend. Logic lives in the modules that use them.
+//!
+//! - [`ABBREVIATIONS`]: defaults for the search abbreviation table, which
+//!   users can change at runtime (see [`crate::abbrev::Abbreviations`]).
+//! - The rest are fixed detection rules used by [`crate::detect`].
+//!
+//! Entries are lowercase unless the source format is case-sensitive
+//! (token prefixes).
+
+/// One row of the abbreviation table (docs/SPEC.md, "Abbreviation table").
+#[derive(Debug, Clone, Copy)]
+pub struct AbbreviationRow {
+    /// What the user types, e.g. `pw`.
+    pub shorts: &'static [&'static str],
+    /// The words it stands for in keys, e.g. `password`.
+    pub expansions: &'static [&'static str],
+    /// A key segment containing one of these names is secret by default.
+    pub secret: bool,
+}
+
+/// v1 defaults for the abbreviation table.
+pub const ABBREVIATIONS: &[AbbreviationRow] = &[
+    AbbreviationRow {
+        shorts: &["pw", "pwd", "pass"],
+        expansions: &["password"],
+        secret: true,
+    },
+    AbbreviationRow {
+        shorts: &["sec"],
+        expansions: &["secret"],
+        secret: true,
+    },
+    AbbreviationRow {
+        shorts: &["tok"],
+        expansions: &["token"],
+        secret: true,
+    },
+    AbbreviationRow {
+        shorts: &["key"],
+        expansions: &["key", "api_key"],
+        secret: true,
+    },
+    AbbreviationRow {
+        shorts: &["em"],
+        expansions: &["email"],
+        secret: false,
+    },
+    AbbreviationRow {
+        shorts: &["usr", "u"],
+        expansions: &["user", "username"],
+        secret: false,
+    },
+    AbbreviationRow {
+        shorts: &["db"],
+        expansions: &["database"],
+        secret: false,
+    },
+    AbbreviationRow {
+        shorts: &["cid"],
+        expansions: &["client_id"],
+        secret: false,
+    },
+    AbbreviationRow {
+        shorts: &["url", "link"],
+        expansions: &["url", "link"],
+        secret: false,
+    },
+    AbbreviationRow {
+        shorts: &["env"],
+        expansions: &["environment"],
+        secret: false,
+    },
+];
+
+/// Known secret-token prefixes (`secret:`). Case-sensitive. Grow from public
+/// secret-scanner rules such as gitleaks.
+pub const TOKEN_PREFIXES: &[&str] = &[
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "glpat-",
+    "sk_live_",
+    "sk_test_",
+    "rk_live_",
+    "rk_test_",
+    "xoxb-",
+    "xoxp-",
+    "npm_",
+    "AKIA",
+    "AIza",
+];
+
+/// First words that mark a value as a command (`cmd:`).
+pub const COMMAND_BINARIES: &[&str] = &[
+    "ssh",
+    "scp",
+    "sftp",
+    "rsync",
+    "curl",
+    "wget",
+    "docker",
+    "docker-compose",
+    "podman",
+    "kubectl",
+    "helm",
+    "git",
+    "psql",
+    "mysql",
+    "mongosh",
+    "redis-cli",
+    "sqlcmd",
+    "npm",
+    "npx",
+    "yarn",
+    "pnpm",
+    "pip",
+    "python",
+    "node",
+    "cargo",
+    "dotnet",
+    "az",
+    "aws",
+    "gcloud",
+    "terraform",
+    "ansible",
+    "sudo",
+    "make",
+];
+
+/// URI schemes that mark a value as a connection string (`conn:`).
+pub const CONNECTION_SCHEMES: &[&str] = &[
+    "postgres",
+    "postgresql",
+    "mysql",
+    "mariadb",
+    "mongodb",
+    "mongodb+srv",
+    "redis",
+    "rediss",
+    "amqp",
+    "amqps",
+    "mssql",
+    "sqlserver",
+    "oracle",
+];
+
+/// Keys in `Server=...;Password=...` strings that name the host (`conn:`).
+pub const CONNECTION_HOST_KEYS: &[&str] = &[
+    "server",
+    "data source",
+    "host",
+    "hostname",
+    "address",
+    "addr",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all_lowercase(words: &[&str]) -> bool {
+        words
+            .iter()
+            .all(|w| !w.chars().any(|c| c.is_ascii_uppercase()))
+    }
+
+    #[test]
+    fn case_insensitive_tables_are_lowercase() {
+        assert!(all_lowercase(COMMAND_BINARIES));
+        assert!(all_lowercase(CONNECTION_SCHEMES));
+        assert!(all_lowercase(CONNECTION_HOST_KEYS));
+        for row in ABBREVIATIONS {
+            assert!(all_lowercase(row.shorts), "{row:?}");
+            assert!(all_lowercase(row.expansions), "{row:?}");
+        }
+    }
+
+    #[test]
+    fn no_short_is_listed_twice() {
+        let mut seen = std::collections::HashSet::new();
+        for short in ABBREVIATIONS.iter().flat_map(|row| row.shorts) {
+            assert!(seen.insert(*short), "duplicate short {short:?}");
+        }
+    }
+}

@@ -6,12 +6,16 @@
 //! - [`parse`]: the save box input, key plus modifiers (`*`, `!`, `@2h`)
 //! - [`detect`]: guess what a value is (JWT, connection string, IP, URL, ...)
 //! - [`search`]: per-segment fuzzy matching (`postgres.pw` finds `postgres.local.password`)
+//! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
 //! - [`store`]: the encrypted KDBX vault (not implemented yet)
+//! - [`tables`]: all built-in data tables in one place
 //!
 //! docs/SPEC.md is the source of truth for the rules each module implements.
 
+pub mod abbrev;
 pub mod detect;
 pub mod key;
 pub mod parse;
 pub mod search;
 pub mod store;
+pub mod tables;

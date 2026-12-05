@@ -36,6 +36,9 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/parse.rs        save box input -> key + modifiers
   src/detect.rs       value type detection (ip, url, email, ...)
   src/search.rs       per-segment fuzzy matching
+  src/abbrev.rs       user-editable abbreviation table + secret-by-name rule
+  src/tables.rs       all built-in data tables (abbreviation defaults, token
+                      prefixes, command binaries, connection schemes)
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
 crates/tuck-cli/      throwaway CLI to exercise tuck-core by hand
 app/                  (later) Tauri 2 app: hotkeys, popup, clipboard, OS integration
@@ -65,6 +68,10 @@ cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"   # try the core
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
 - Prefer simple, idiomatic code over clever code: plain loops and `match` are fine.
+- Built-in data (lists, lookup tables) goes in `tables.rs`, not inline in logic. Data
+  users can change at runtime is a type with `Default` built from `tables.rs`, passed
+  as a parameter (no globals, no mutable statics). Loading user settings from disk is
+  the app's job, not `tuck-core`'s.
 - Comments say *why* (intent, spec rule, security reason, non-obvious edge case),
   written for any maintainer. No teaching comments in code: no explanations of Rust
   features, no Java/C# comparisons, no "you" addressed to a learner. Teaching goes in

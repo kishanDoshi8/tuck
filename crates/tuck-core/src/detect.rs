@@ -16,6 +16,8 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 
+use crate::tables;
+
 /// The kinds of value the detector knows. The spec calls this the item's
 /// "type"; `type` is a Rust keyword, hence "kind".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -164,43 +166,19 @@ fn is_pem_key(value: &str) -> bool {
 /// A database/broker URI (`postgres://...`, `jdbc:...`) or
 /// `Server=...;Password=...` style pairs.
 fn is_connection_string(value: &str) -> bool {
-    const SCHEMES: [&str; 13] = [
-        "postgres",
-        "postgresql",
-        "mysql",
-        "mariadb",
-        "mongodb",
-        "mongodb+srv",
-        "redis",
-        "rediss",
-        "amqp",
-        "amqps",
-        "mssql",
-        "sqlserver",
-        "oracle",
-    ];
-    const HOST_KEYS: [&str; 6] = [
-        "server",
-        "data source",
-        "host",
-        "hostname",
-        "address",
-        "addr",
-    ];
-
     if has_whitespace(value) {
         // Key=value pairs may contain spaces ("Data Source"), URIs may not.
         let pairs: Vec<&str> = value.split(';').filter(|p| !p.trim().is_empty()).collect();
-        return looks_like_pairs(&pairs, &HOST_KEYS);
+        return looks_like_pairs(&pairs, tables::CONNECTION_HOST_KEYS);
     }
     if value.to_ascii_lowercase().starts_with("jdbc:") {
         return true;
     }
     if let Some((scheme, _)) = value.split_once("://") {
-        return SCHEMES.contains(&scheme.to_ascii_lowercase().as_str());
+        return tables::CONNECTION_SCHEMES.contains(&scheme.to_ascii_lowercase().as_str());
     }
     let pairs: Vec<&str> = value.split(';').filter(|p| !p.is_empty()).collect();
-    looks_like_pairs(&pairs, &HOST_KEYS)
+    looks_like_pairs(&pairs, tables::CONNECTION_HOST_KEYS)
 }
 
 /// At least two `key=value` pairs, one of them naming a host.
@@ -282,46 +260,11 @@ fn is_env_line(line: &str) -> bool {
 
 /// Starts with a known binary, or has at least two words and a `-flag`.
 fn is_command(value: &str) -> bool {
-    const BINARIES: [&str; 33] = [
-        "ssh",
-        "scp",
-        "sftp",
-        "rsync",
-        "curl",
-        "wget",
-        "docker",
-        "docker-compose",
-        "podman",
-        "kubectl",
-        "helm",
-        "git",
-        "psql",
-        "mysql",
-        "mongosh",
-        "redis-cli",
-        "sqlcmd",
-        "npm",
-        "npx",
-        "yarn",
-        "pnpm",
-        "pip",
-        "python",
-        "node",
-        "cargo",
-        "dotnet",
-        "az",
-        "aws",
-        "gcloud",
-        "terraform",
-        "ansible",
-        "sudo",
-        "make",
-    ];
     let words: Vec<&str> = value.split_whitespace().collect();
     let Some(first) = words.first() else {
         return false;
     };
-    if BINARIES.contains(first) {
+    if tables::COMMAND_BINARIES.contains(first) {
         return true;
     }
     words.len() >= 2 && words.iter().skip(1).any(|w| is_flag(w))
@@ -335,29 +278,10 @@ fn is_flag(word: &str) -> bool {
 
 /// A known token prefix, or a long, random-looking string.
 fn is_secret(value: &str) -> bool {
-    // Starting list; the spec suggests growing it from gitleaks rules.
-    const PREFIXES: [&str; 16] = [
-        "ghp_",
-        "gho_",
-        "ghu_",
-        "ghs_",
-        "ghr_",
-        "github_pat_",
-        "glpat-",
-        "sk_live_",
-        "sk_test_",
-        "rk_live_",
-        "rk_test_",
-        "xoxb-",
-        "xoxp-",
-        "npm_",
-        "AKIA",
-        "AIza",
-    ];
     if has_whitespace(value) {
         return false;
     }
-    if PREFIXES
+    if tables::TOKEN_PREFIXES
         .iter()
         .any(|p| value.starts_with(p) && value.len() >= p.len() + 8)
     {

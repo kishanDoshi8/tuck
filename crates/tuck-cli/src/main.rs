@@ -9,6 +9,7 @@
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use tuck_core::abbrev::Abbreviations;
 use tuck_core::detect::detect;
 use tuck_core::key::Key;
 use tuck_core::parse::parse_save_input;
@@ -47,10 +48,20 @@ fn main() -> Result<()> {
             println!("{:?}", detect(&value));
         }
         Command::Search { query, keys } => {
+            let abbreviations = Abbreviations::default();
             for raw in &keys {
                 let key = Key::parse(raw)?;
-                let mark = if matches(&query, &key) { "match" } else { "-" };
-                println!("{mark:>5}  {key}");
+                let mark = if matches(&query, &key, &abbreviations) {
+                    "match"
+                } else {
+                    "-"
+                };
+                let secret = if abbreviations.is_secret_name(&key) {
+                    "  (secret name)"
+                } else {
+                    ""
+                };
+                println!("{mark:>5}  {key}{secret}");
             }
         }
     }
