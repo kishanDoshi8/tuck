@@ -68,6 +68,33 @@ impl ValueKind {
         }
     }
 
+    /// Every kind, in detection priority order. Rust enums have no built-in
+    /// `values()` like Java's, so the list is written out once, here.
+    pub const ALL: [ValueKind; 12] = [
+        Self::Jwt,
+        Self::PemKey,
+        Self::ConnectionString,
+        Self::Url,
+        Self::Ip,
+        Self::Email,
+        Self::Uuid,
+        Self::Json,
+        Self::EnvLines,
+        Self::Command,
+        Self::Secret,
+        Self::Text,
+    ];
+
+    /// The kind for a search filter name, ignoring case: `"ip"` or `"IP"` gives
+    /// `Some(ValueKind::Ip)`, an unknown name gives `None`. The reverse of
+    /// [`ValueKind::filter_name`], built on it so the two can't drift apart.
+    pub fn from_filter_name(filter: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .find(|kind| kind.filter_name().eq_ignore_ascii_case(filter))
+            .copied()
+    }
+
     /// Whether a value of this kind is masked unless the user says otherwise
     /// (`!`). The key-name rule (`pw`, `token`, ...) lives with the abbreviation
     /// table, not here.
@@ -540,5 +567,31 @@ mod tests {
         assert!(ValueKind::ConnectionString.is_secret_by_default());
         assert!(!ValueKind::Url.is_secret_by_default());
         assert!(!ValueKind::Json.is_secret_by_default());
+    }
+
+    #[test]
+    fn from_filter_name_finds_the_kind() {
+        assert_eq!(ValueKind::from_filter_name("ip"), Some(ValueKind::Ip));
+        // The filter name differs from the variant name here.
+        assert_eq!(ValueKind::from_filter_name("key"), Some(ValueKind::PemKey));
+        assert_eq!(
+            ValueKind::from_filter_name("conn"),
+            Some(ValueKind::ConnectionString)
+        );
+    }
+
+    #[test]
+    fn from_filter_name_ignores_case_and_rejects_unknown_names() {
+        assert_eq!(ValueKind::from_filter_name("IP"), Some(ValueKind::Ip));
+        assert_eq!(ValueKind::from_filter_name("Cmd"), Some(ValueKind::Command));
+        assert_eq!(ValueKind::from_filter_name("nope"), None);
+        assert_eq!(ValueKind::from_filter_name(""), None);
+    }
+
+    #[test]
+    fn every_kind_round_trips_through_its_filter_name() {
+        for kind in ValueKind::ALL {
+            assert_eq!(ValueKind::from_filter_name(kind.filter_name()), Some(kind));
+        }
     }
 }
