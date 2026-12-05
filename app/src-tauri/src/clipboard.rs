@@ -44,3 +44,18 @@ fn set_excluded(clipboard: &mut Clipboard, value: &str) -> Result<()> {
     clipboard.set_text(value)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Touches the real clipboard, so it only runs on request:
+    /// `cargo test -p tuck-app -- --ignored`.
+    #[test]
+    #[ignore = "manual: overwrites the system clipboard"]
+    fn excluded_copy_can_be_pasted() {
+        let mut clipboard = Clipboard::new().unwrap();
+        set_excluded(&mut clipboard, "fake-clipboard-check-123").unwrap();
+        assert_eq!(clipboard.get_text().unwrap(), "fake-clipboard-check-123");
+    }
+}
