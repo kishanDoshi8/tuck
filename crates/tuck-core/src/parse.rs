@@ -12,7 +12,7 @@
 //! optional (`key@2h` == `key @2h`); a space inside the key is an error.
 //! `#tag` is planned for a later version.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use thiserror::Error;
 
@@ -46,6 +46,26 @@ pub struct Date {
     pub year: u16,
     pub month: u8,
     pub day: u8,
+}
+
+impl Expiry {
+    /// The moment the item becomes stale (docs/SPEC.md, "Expiry values").
+    ///
+    /// A duration counts from `now`, the time of saving. A date means the end
+    /// of that day in local time, so the result is the last second of the day
+    /// shifted by `utc_offset_seconds`: the caller's offset from UTC in effect
+    /// on that date (e.g. `-18_000` for UTC-5). The core does not read the
+    /// OS time zone; the app looks it up, tests and the CLI pass `0`.
+    pub fn resolve(self, now: SystemTime, utc_offset_seconds: i32) -> SystemTime {
+        match self {
+            Expiry::After(duration) => now + duration,
+            Expiry::On(date) => {
+                let end_of_day = days_from_civil(date) * 86_400 + 86_399;
+                let utc = end_of_day - i64::from(utc_offset_seconds);
+                u64::try_from(utc).map_or(UNIX_EPOCH, |s| UNIX_EPOCH + Duration::from_secs(s))
+            }
+        }
+    }
 }
 
 /// Why the save box input was rejected.
@@ -180,6 +200,20 @@ fn days_in_month(year: u16, month: u8) -> u8 {
 
 fn is_leap_year(year: u16) -> bool {
     (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400)
+}
+
+/// Days since 1970-01-01, negative before it (Howard Hinnant's
+/// `days_from_civil`, which counts years from March so February's leap day
+/// falls at the end of a year).
+fn days_from_civil(date: Date) -> i64 {
+    let month = i64::from(date.month);
+    let year = i64::from(date.year) - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let month_from_march = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(date.day) - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
 }
 
 fn is_digits(s: &str) -> bool {
@@ -329,5 +363,44 @@ mod tests {
                 "should reject {input:?}"
             );
         }
+    }
+
+    fn date(year: u16, month: u8, day: u8) -> Date {
+        Date { year, month, day }
+    }
+
+    #[test]
+    fn days_from_civil_known_dates() {
+        assert_eq!(days_from_civil(date(1970, 1, 1)), 0);
+        assert_eq!(days_from_civil(date(1969, 12, 31)), -1);
+        assert_eq!(days_from_civil(date(2000, 3, 1)), 11_017);
+        assert_eq!(days_from_civil(date(2028, 2, 29)), 21_243);
+    }
+
+    #[test]
+    fn resolve_duration_counts_from_now() {
+        let now = UNIX_EPOCH + Duration::from_secs(1_000);
+        let expiry = Expiry::After(Duration::from_secs(7_200));
+        assert_eq!(
+            expiry.resolve(now, 0),
+            UNIX_EPOCH + Duration::from_secs(8_200)
+        );
+    }
+
+    #[test]
+    fn resolve_date_is_end_of_day_local() {
+        let expiry = Expiry::On(date(1970, 1, 2));
+        let end_utc = UNIX_EPOCH + Duration::from_secs(2 * 86_400 - 1);
+        assert_eq!(expiry.resolve(UNIX_EPOCH, 0), end_utc);
+        // UTC-5: local midnight comes five hours after UTC midnight.
+        assert_eq!(
+            expiry.resolve(UNIX_EPOCH, -5 * 3_600),
+            end_utc + Duration::from_secs(5 * 3_600)
+        );
+        // UTC+2: two hours earlier.
+        assert_eq!(
+            expiry.resolve(UNIX_EPOCH, 2 * 3_600),
+            end_utc - Duration::from_secs(2 * 3_600)
+        );
     }
 }

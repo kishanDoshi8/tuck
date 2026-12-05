@@ -16,14 +16,14 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use tuck_core::abbrev::Abbreviations;
 use tuck_core::detect::detect;
 use tuck_core::key::Key;
-use tuck_core::parse::{Date, Expiry, parse_save_input};
+use tuck_core::parse::parse_save_input;
 use tuck_core::search::matches;
 use tuck_core::store::{Entry, Vault};
 
@@ -157,7 +157,11 @@ fn run_vault(command: VaultCommand) -> Result<()> {
                 kind.is_secret_by_default() || abbreviations.is_secret_name(&request.key)
             });
             let mut entry = Entry::new(request.key, &value, kind, secret);
-            entry.expires_at = request.expiry.map(expiry_time);
+            // The spec says local time; this CLI passes UTC (offset 0) because
+            // finding the local offset needs a time-zone crate.
+            entry.expires_at = request
+                .expiry
+                .map(|expiry| expiry.resolve(SystemTime::now(), 0));
             vault.insert(&entry)?;
             vault.save()?;
             println!(
@@ -232,32 +236,7 @@ fn print_entry(entry: &Entry, show: bool) {
     }
 }
 
-/// A date expires at the end of that day (docs/SPEC.md, "Expiry values").
-/// The spec says local time; this CLI uses UTC because finding the local
-/// offset needs a time-zone crate. The app will use local time.
-fn expiry_time(expiry: Expiry) -> SystemTime {
-    match expiry {
-        Expiry::After(duration) => SystemTime::now() + duration,
-        Expiry::On(date) => {
-            let days = u64::try_from(days_from_civil(date)).unwrap_or(0);
-            UNIX_EPOCH + Duration::from_secs(days * 86_400 + 86_399)
-        }
-    }
-}
-
-/// Days since 1970-01-01 (Howard Hinnant's `days_from_civil`).
-fn days_from_civil(date: Date) -> i64 {
-    let month = i64::from(date.month);
-    let year = i64::from(date.year) - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let month_from_march = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(date.day) - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
-/// `YYYY-MM-DD HH:MM UTC` (inverse of [`days_from_civil`]).
+/// `YYYY-MM-DD HH:MM UTC` (Howard Hinnant's `civil_from_days`).
 fn format_utc(time: SystemTime) -> String {
     let seconds = time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let days = i64::try_from(seconds / 86_400).unwrap_or(0) + 719_468;
@@ -285,23 +264,16 @@ fn format_utc(time: SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn date(year: u16, month: u8, day: u8) -> Date {
-        Date { year, month, day }
-    }
+    use tuck_core::parse::{Date, Expiry};
 
     #[test]
-    fn days_from_civil_known_dates() {
-        assert_eq!(days_from_civil(date(1970, 1, 1)), 0);
-        assert_eq!(days_from_civil(date(2000, 3, 1)), 11_017);
-        assert_eq!(days_from_civil(date(2028, 2, 29)), 21_243);
-    }
-
-    #[test]
-    fn format_utc_inverts_days_from_civil() {
-        let at = expiry_time(Expiry::On(date(2027, 3, 31)));
-        assert_eq!(format_utc(at), "2027-03-31 23:59 UTC");
-        let leap = expiry_time(Expiry::On(date(2028, 2, 29)));
-        assert_eq!(format_utc(leap), "2028-02-29 23:59 UTC");
+    fn format_utc_shows_the_end_of_an_expiry_day() {
+        for (year, month, day, text) in [
+            (2027, 3, 31, "2027-03-31 23:59 UTC"),
+            (2028, 2, 29, "2028-02-29 23:59 UTC"),
+        ] {
+            let at = Expiry::On(Date { year, month, day }).resolve(UNIX_EPOCH, 0);
+            assert_eq!(format_utc(at), text);
+        }
     }
 }
