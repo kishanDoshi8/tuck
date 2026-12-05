@@ -20,7 +20,7 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 - **Atomic writes:** write a temp file, then rename it over the vault.
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys and
   metadata only; a value reaches the frontend only when it is copied, typed or revealed.
-- **Auto-lock:** after idle time (default 10 minutes), on Windows lock and on sleep.
+- **Unlock policy:** presets; the default (Balanced) asks for the master password once per Windows sign-in and at least every 14 days, uses Windows Hello after Windows lock or sleep, and has no idle timeout. See docs/SPEC.md and docs/decisions/0002-unlock-policy.md.
 - **No network access.**
 
 ## Threat model (draft)

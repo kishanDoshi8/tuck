@@ -199,7 +199,7 @@ A small desktop window for everything that doesn't belong in the popups: organiz
 - **Vault tree:** items shown as a tree built from dotted keys. Select an item to edit its value, type, secret flag, expiry, aliases and note.
 - **Rename and move:** renaming a parent key (`acme` to `acme-corp`) renames all its children.
 - **Stale view:** expired items in one list, to refresh or delete.
-- **Settings:** save and retrieve hotkeys, auto-lock timeout, clipboard clear time, abbreviation table, master password change.
+- **Settings:** save and retrieve hotkeys, unlock preset, clipboard clear time, abbreviation table, master password change.
 - **Hotkey recorder:** press a combination to set it; the app reports at once if Windows or another app already owns it.
 
 ## Security model
@@ -208,10 +208,18 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 
 - **File format:** KeePass KDBX 4, read and written with the `keepass` Rust crate. The vault also opens in KeePassXC and other KeePass apps, so data is never locked in.
 - **Cryptography:** KDBX 4's Argon2id key derivation and ChaCha20 encryption. No custom cryptography.
-- **Mapping:** each item is a KDBX entry: title = key, password = value, type and aliases in custom fields, expiry in the native KDBX expiry field.
-- **Writes:** atomic: write a temp file, then rename it over the vault.
+- **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, and titles that are not valid keys, are left untouched and kept on save.
+- **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest). If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys and metadata only; a value crosses to the frontend only when it is copied, typed or revealed.
-- **Auto-lock:** after idle time (default 10 minutes), on Windows lock and on sleep.
+- **Unlock policy:** a preset the user picks in settings (see docs/decisions/0002-unlock-policy.md). The default, **Balanced**, asks for the master password rarely:
+
+  | Preset | Master password | Quick unlock (Windows Hello) | Locks |
+  | --- | --- | --- | --- |
+  | Convenient | Once per Windows sign-in, at least every 30 days | Not needed | Never while signed in |
+  | **Balanced** (default) | Once per Windows sign-in, at least every 14 days | After Windows lock or sleep | On Windows lock and sleep; no idle timeout |
+  | Strict | Every unlock | None | On Windows lock, sleep, and after 10 idle minutes |
+
+  Quick unlock keeps a key that can open the vault, protected by the OS (Windows Hello / DPAPI), and is wiped when Windows signs out or the master-password interval runs out. Without Windows Hello, Balanced falls back to the master password. Implemented in the app, not in `tuck-core`.
 - **No network access** in v1.
 
 **Protects against:** someone reading the vault file, stolen disks or backups, shoulder-surfing via masked values, leaks through Win+V history and cloud clipboard.
@@ -256,10 +264,11 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Template placeholders | `{{name}}`, matching Postman; templates are not in v1 |
 | Environments | Key segments, e.g. `stripe.test.secret_key` |
 | Platforms | Windows for v1, then macOS; no cloud, sync or mobile |
+| Unlock policy | Presets Convenient / Balanced / Strict; Balanced is the default (ADR 0002) |
+| Where settings live | Split by need: anything that is about the data (abbreviation table, clipboard settings, usage stats) is inside the vault, in KDBX custom data, so it is encrypted and travels with the file. Anything needed before unlock (vault path, hotkeys, unlock preset, UI preferences) is in an app config file. |
 
 Still open:
 
 - [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts).
 - [ ] Final project name, before the public v0.1 release.
-- [ ] Where user settings (abbreviation table, hotkeys, timeouts) are stored: inside the vault (encrypted, travels with the file) or in an app config file (readable without unlocking, e.g. for hotkeys at startup). Possibly split between the two.
 - [ ] Spike: can a Tauri app call `GetHistoryItemsAsync` and `DeleteItemFromHistory` reliably, and must the popup be in the foreground?
