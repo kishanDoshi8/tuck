@@ -1,5 +1,6 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
-// The frontend receives keys and metadata; a value only through reveal().
+// The frontend receives keys, metadata and one-line previews of non-secret
+// values. A secret value arrives only through reveal().
 import { invoke } from "@tauri-apps/api/core";
 
 export type VaultState = "noVault" | "locked" | "unlocked";
@@ -16,6 +17,8 @@ export interface ItemSummary {
   kind: string;
   secret: boolean;
   expired: boolean;
+  /** First line of the value; null for secrets, which are shown masked. */
+  preview: string | null;
 }
 
 export const getStatus = () => invoke<Status>("status");

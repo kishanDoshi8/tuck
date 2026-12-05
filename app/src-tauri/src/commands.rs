@@ -19,6 +19,9 @@ use crate::clipboard;
 use crate::config::Config;
 
 const MAX_RESULTS: usize = 50;
+/// Characters of a value shown in the result list. The row shows one line,
+/// so sending more would only put more of the value in the web view.
+const PREVIEW_CHARS: usize = 120;
 
 pub struct AppState {
     pub config: Config,
@@ -48,7 +51,7 @@ pub struct Status {
     hotkey_error: Option<String>,
 }
 
-/// What the popup shows for one item. Deliberately no value.
+/// What the popup shows for one item. Secret values are never included.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemSummary {
@@ -56,6 +59,8 @@ pub struct ItemSummary {
     kind: &'static str,
     secret: bool,
     expired: bool,
+    /// First line of the value, shortened; `None` for secrets (shown masked).
+    preview: Option<String>,
 }
 
 #[tauri::command]
@@ -132,6 +137,7 @@ pub fn search(state: State<'_, AppState>, query: &str) -> Result<Vec<ItemSummary
             kind: entry.kind.filter_name(),
             secret: entry.secret,
             expired: entry.expires_at.is_some_and(|at| at <= now),
+            preview: (!entry.secret).then(|| preview(&entry.value)),
         })
         .collect())
 }
@@ -181,6 +187,17 @@ pub fn reveal(state: State<'_, AppState>, key: &str) -> Result<String, String> {
     Ok(value.as_str().to_string())
 }
 
+/// The first line of `value`, at most [`PREVIEW_CHARS`] characters, with `…`
+/// when anything was cut.
+fn preview(value: &str) -> String {
+    let first_line = value.lines().next().unwrap_or_default();
+    let mut shown: String = first_line.chars().take(PREVIEW_CHARS).collect();
+    if shown.len() < value.trim_end().len() {
+        shown.push('…');
+    }
+    shown
+}
+
 fn value_of(state: &AppState, key: &Key) -> Result<Zeroizing<String>, String> {
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or("the vault is locked")?;
@@ -200,4 +217,29 @@ fn record_use(state: &AppState, key: &Key) -> Result<(), String> {
 #[tauri::command]
 pub fn hide(app: AppHandle) {
     crate::hide_popup(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_keeps_short_single_lines() {
+        assert_eq!(preview("203.0.113.10:5432"), "203.0.113.10:5432");
+    }
+
+    #[test]
+    fn preview_cuts_extra_lines_and_long_text() {
+        assert_eq!(
+            preview(
+                "DB_HOST=192.0.2.1
+DB_PORT=5432"
+            ),
+            "DB_HOST=192.0.2.1…"
+        );
+        let long = "x".repeat(PREVIEW_CHARS + 10);
+        let shown = preview(&long);
+        assert_eq!(shown.chars().count(), PREVIEW_CHARS + 1);
+        assert!(shown.ends_with('…'));
+    }
 }

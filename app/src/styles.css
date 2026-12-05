@@ -6,6 +6,7 @@
   --bg: #1c1c1e;
   --bg-raised: #26262a;
   --selected: #2f2f35;
+  --hover: #26262b;
   --fg: #ececf1;
   --muted: #8e8e99;
   --faint: #5c5c66;
@@ -23,6 +24,7 @@
     --bg: #ffffff;
     --bg-raised: #f4f4f6;
     --selected: #ececf0;
+    --hover: #f6f6f8;
     --fg: #1c1c1e;
     --muted: #6b6b76;
     --faint: #a0a0aa;
@@ -134,7 +136,7 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 38px;
+  min-height: 46px;
   padding: 6px 10px;
   border-radius: 7px;
   cursor: default;
@@ -143,6 +145,10 @@ body,
 
 .results li.selected {
   background: var(--selected);
+}
+
+.results li.hovered {
+  background: var(--hover);
 }
 
 .results li.empty {
@@ -164,13 +170,23 @@ body,
   text-overflow: ellipsis;
 }
 
-.revealed {
-  margin-top: 2px;
+.preview {
+  margin-top: 1px;
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview.masked {
+  color: var(--faint);
+  letter-spacing: 1px;
+}
+
+.preview.revealed {
   color: var(--accent);
-  user-select: text;
-  word-break: break-all;
 }
 
 .row-meta {
@@ -193,18 +209,11 @@ body,
   border-color: var(--warn);
 }
 
-/* The Shift+Enter hint on each row: faint everywhere, clear on the
-   selected row. */
+/* Shift+Enter hint, only on the keyboard-selected row. */
 .row-keys {
   display: flex;
   gap: 3px;
   margin-left: 4px;
-  opacity: 0.35;
-  transition: opacity 80ms ease;
-}
-
-li.selected .row-keys {
-  opacity: 1;
 }
 
 /* Keys and legend */

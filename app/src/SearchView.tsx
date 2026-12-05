@@ -4,6 +4,9 @@ import { Hint, Kbd, LockIcon, SearchIcon } from "./Kbd";
 
 const REVEAL_MS = 10_000;
 const NOTICE_MS = 2_000;
+const MASK = "••••••••••••";
+/** The fallback type when nothing specific was detected; not worth a chip. */
+const PLAIN_KIND = "text";
 
 interface Props {
   onLocked: () => void;
@@ -17,7 +20,10 @@ interface Revealed {
 export function SearchView({ onLocked }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
+  // Keyboard selection: what Enter acts on, and the only row with key hints.
   const [selected, setSelected] = useState(0);
+  // Mouse hover is a lighter highlight and never moves the selection.
+  const [hovered, setHovered] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revealed, setRevealed] = useState<Revealed | null>(null);
@@ -124,26 +130,41 @@ export function SearchView({ onLocked }: Props) {
       <ul className="results" ref={listRef}>
         {items.map((item, index) => {
           const isSelected = index === selected;
-          const shown = revealed?.key === item.key ? revealed.value : null;
+          const isRevealed = revealed?.key === item.key;
+          const preview = isRevealed ? revealed.value : (item.preview ?? MASK);
+          const classes = [
+            isSelected ? "selected" : "",
+            !isSelected && index === hovered ? "hovered" : "",
+          ].join(" ");
           return (
             <li
               key={item.key}
-              className={isSelected ? "selected" : undefined}
-              onMouseMove={() => setSelected(index)}
+              className={classes.trim() || undefined}
+              onMouseEnter={() => setHovered(index)}
+              onMouseLeave={() => setHovered(null)}
               onClick={() => void run(() => copy(item.key, true))}
             >
               <div className="row-main">
                 <span className="key">{item.key}</span>
-                {shown !== null && <span className="revealed">{shown}</span>}
+                <span
+                  className={[
+                    "preview",
+                    item.preview === null && !isRevealed ? "masked" : "",
+                    isRevealed ? "revealed" : "",
+                  ].join(" ")}
+                >
+                  {preview}
+                </span>
               </div>
               <div className="row-meta">
                 {item.expired && <span className="badge badge-warn">expired</span>}
-                {item.secret && <span className="badge">secret</span>}
-                <span className="badge">{item.kind}</span>
-                <span className="row-keys" aria-hidden={!isSelected}>
-                  <Kbd>⇧</Kbd>
-                  <Kbd>↵</Kbd>
-                </span>
+                {item.kind !== PLAIN_KIND && <span className="badge">{item.kind}</span>}
+                {isSelected && (
+                  <span className="row-keys">
+                    <Kbd>⇧</Kbd>
+                    <Kbd>↵</Kbd>
+                  </span>
+                )}
               </div>
             </li>
           );
@@ -158,7 +179,6 @@ export function SearchView({ onLocked }: Props) {
       )}
 
       <footer className="legend">
-        <Hint keys={["↑", "↓"]} label="move" />
         <Hint keys={["↵"]} label="copy" />
         <Hint keys={["⇧", "↵"]} label="type" />
         <Hint keys={["Ctrl", "↵"]} label="copy, stay" />

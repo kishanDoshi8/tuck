@@ -127,9 +127,9 @@ project. Act as a mentor:
   @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react and the
   React type packages, windows (Win32 bindings, app only). Say what a new one is for and what the alternative without
   it is. The spec names `nucleo` (fuzzy scoring); still ask when the time comes.
-- The web frontend must never receive item values, except through the `reveal`
-  command (Ctrl+R). Copying and auto-type happen in Rust; other Tauri commands
-  return keys and metadata only.
+- The web frontend never receives secret values, except through the `reveal`
+  command (Ctrl+R). Non-secret items get a one-line preview (first line, at most
+  120 characters). Copying and auto-type happen in Rust.
 
 ## Docs rule
 

@@ -184,7 +184,7 @@ From the search popup, the selected value goes to the app the user was in before
 | Ctrl+R | Reveal a masked value in the popup for 10 seconds |
 | Esc | Close |
 
-The popup shows a legend of these keys at the bottom, and each result row ends with a ⇧↵ hint for auto-type. Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
+Each result row shows the key and, below it, one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-type; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
 
 **Auto-type** returns focus to the window that was active when the hotkey was pressed, waits until Shift, Ctrl and Alt are released, and types the value as Unicode keystrokes (newline and tab as real keys). It works only when the popup was opened with the hotkey, not from the tray. Windows blocks typing into elevated (administrator) windows from a normal app; use Enter there.
 
@@ -214,7 +214,7 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 - **Cryptography:** KDBX 4's Argon2id key derivation and ChaCha20 encryption. No custom cryptography.
 - **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, and titles that are not valid keys, are left untouched and kept on save.
 - **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest). If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
-- **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys and metadata only. Copying and auto-type happen in Rust, so a value crosses to the web frontend only when the user reveals it (Ctrl+R), and the popup drops it after 10 seconds.
+- **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-type happen in Rust, so a secret value crosses to the web frontend only when the user reveals it (Ctrl+R), and the popup drops it after 10 seconds.
 - **Unlock policy:** a preset the user picks in settings (see docs/decisions/0002-unlock-policy.md). The default, **Balanced**, asks for the master password rarely:
 
   | Preset | Master password | Quick unlock (Windows Hello) | Locks |
