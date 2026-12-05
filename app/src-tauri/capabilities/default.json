@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The popup may call tuck's own commands and listen to events; nothing else (no file system, shell or network plugins).",
+  "windows": ["popup"],
+  "permissions": ["core:default"]
+}

@@ -83,12 +83,17 @@ Nothing has been security-reviewed. See [SECURITY.md](SECURITY.md) for the threa
 
 ## Building
 
-Requires Rust (stable, MSVC toolchain on Windows) and, for the future app, Node.js.
+Requires Rust (stable, MSVC toolchain on Windows) and, for the app, Node.js.
 
 ```sh
 cargo build --workspace
 cargo test --workspace
 cargo run -p tuck-cli -- --help
+
+# desktop app prototype (dev mode, fake data only)
+cd app
+npm install
+npm run tauri dev
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and

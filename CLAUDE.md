@@ -41,7 +41,9 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
                       prefixes, command binaries, connection schemes)
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
 crates/tuck-cli/      throwaway CLI to exercise tuck-core by hand
-app/                  (later) Tauri 2 app: hotkeys, popup, clipboard, OS integration
+app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
+  src/                frontend: receives keys and metadata only, never values
+  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, config.json
 docs/                 SPEC.md, decisions/ (ADRs), LEARNING.md
 .claude/              settings, hooks, skills for Claude Code
 ```
@@ -57,6 +59,7 @@ cargo fmt --all                                          # format
 cargo clippy --workspace --all-targets -- -D warnings    # lint, same as CI
 cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"   # try the core by hand
 cargo run -p tuck-cli -- vault --help                    # try a fake vault (password read from stdin)
+cd app && npm install && npm run tauri dev               # run the desktop app (dev mode)
 ```
 
 ## Coding conventions
@@ -115,10 +118,14 @@ project. Act as a mentor:
 - No network code anywhere in the project.
 - Secret values must not end up in `Debug` output, logs, panic messages or errors
   (see the hand-written `Debug` for `store::Entry`).
-- **Ask before adding any dependency** other than clap, serde, serde_json, anyhow,
-  thiserror and keepass. Say what it is for and what the alternative without it is.
-  The spec names `nucleo` (fuzzy scoring) and `zeroize` (memory wiping); still ask
-  when the time comes to add them.
+- **Ask before adding any dependency**, Rust or npm. Approved so far: clap, serde,
+  serde_json, anyhow, thiserror, keepass, zeroize; for the app tauri, tauri-build,
+  tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
+  @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react and the
+  React type packages. Say what a new one is for and what the alternative without
+  it is. The spec names `nucleo` (fuzzy scoring); still ask when the time comes.
+- The web frontend must never receive item values. Copying and typing happen in
+  Rust; Tauri commands return keys and metadata only.
 
 ## Docs rule
 

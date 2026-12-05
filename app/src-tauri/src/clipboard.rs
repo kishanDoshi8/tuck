@@ -1,0 +1,46 @@
+//! Clipboard hygiene (docs/SPEC.md, "Retrieval and clipboard hygiene").
+
+use std::thread;
+use std::time::Duration;
+
+use anyhow::Result;
+use arboard::Clipboard;
+use zeroize::Zeroizing;
+
+/// Prototype value; the spec stores this setting in the vault.
+pub const CLEAR_AFTER: Duration = Duration::from_secs(30);
+
+/// Copies `value` so Windows keeps it out of Win+V history, cloud clipboard
+/// sync and clipboard managers, then clears it after [`CLEAR_AFTER`] unless
+/// the user has copied something else in the meantime.
+pub fn copy_and_clear_later(value: Zeroizing<String>) -> Result<()> {
+    let mut clipboard = Clipboard::new()?;
+    set_excluded(&mut clipboard, &value)?;
+
+    thread::spawn(move || {
+        thread::sleep(CLEAR_AFTER);
+        let Ok(mut clipboard) = Clipboard::new() else {
+            return;
+        };
+        let current = clipboard.get_text().map(Zeroizing::new);
+        if current.is_ok_and(|text| *text == *value) {
+            let _ = clipboard.clear();
+        }
+    });
+    Ok(())
+}
+
+#[cfg(windows)]
+fn set_excluded(clipboard: &mut Clipboard, value: &str) -> Result<()> {
+    use arboard::SetExtWindows;
+    // One flag covers history and cloud; arboard advises against adding the
+    // other two on top of it.
+    clipboard.set().exclude_from_monitoring().text(value)?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn set_excluded(clipboard: &mut Clipboard, value: &str) -> Result<()> {
+    clipboard.set_text(value)?;
+    Ok(())
+}

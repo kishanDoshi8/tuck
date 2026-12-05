@@ -269,6 +269,6 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 Still open:
 
-- [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts).
+- [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). The prototype uses Ctrl+Alt+K; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
 - [ ] Final project name, before the public v0.1 release.
 - [ ] Spike: can a Tauri app call `GetHistoryItemsAsync` and `DeleteItemFromHistory` reliably, and must the popup be in the foreground?

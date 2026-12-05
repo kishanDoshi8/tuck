@@ -3,28 +3,32 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/*"]
-# The Tauri app will be added here later, e.g. "app/src-tauri".
+members = ["crates/*", "app/src-tauri"]
 
 # Shared package metadata. Crates opt in with `edition.workspace = true` etc.
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.92"
 license = "MIT"
 publish = false
 # repository = "https://github.com/OWNER/REPO"  # set once the repo is pushed
 
 # One place for dependency versions. Crates opt in with `foo.workspace = true`.
-# Policy: ask before adding anything beyond clap, serde, serde_json,
-# anyhow, thiserror and keepass (see CLAUDE.md).
+# Policy: ask before adding any dependency (see CLAUDE.md). Approved so far:
+# clap, serde, serde_json, anyhow, thiserror, keepass, zeroize, and for the
+# app: tauri, tauri-build, tauri-plugin-global-shortcut, arboard.
 [workspace.dependencies]
 tuck-core = { path = "crates/tuck-core" }
 anyhow = "1"
+arboard = "3"
 clap = { version = "4", features = ["derive"] }
 keepass = { version = "0.18", features = ["save_kdbx4"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-build = { version = "2", features = [] }
+tauri-plugin-global-shortcut = "2"
 thiserror = "2"
 zeroize = { version = "1", features = ["derive"] }
 
