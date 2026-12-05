@@ -14,8 +14,10 @@ const FILE_NAME: &str = "config.json";
 /// spec. Ctrl+Alt+Space was tried first and is often taken (it was on the
 /// maintainer's machine).
 const DEFAULT_HOTKEY: &str = "Ctrl+Alt+K";
-/// The find hotkey plus Shift.
-const DEFAULT_SAVE_HOTKEY: &str = "Ctrl+Alt+Shift+K";
+/// Three keys like the find hotkey, next to K on the home row. Letters that
+/// AltGr (Ctrl+Alt) turns into characters on common layouts, such as S, L,
+/// E, Q and Z, are avoided.
+const DEFAULT_SAVE_HOTKEY: &str = "Ctrl+Alt+J";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]

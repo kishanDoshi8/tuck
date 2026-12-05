@@ -336,8 +336,7 @@ pub struct SaveOutcome {
 
 /// Saves `value` under the key and modifiers in `input`. `overwrite` must be
 /// set to replace an existing item (its aliases and note are kept).
-/// `from_clipboard` clears the clipboard and its Win+V history entry after
-/// saving. Async: encrypting the vault takes about half a second. The
+/// `from_clipboard` clears the clipboard after saving. Async: encrypting the vault takes about half a second. The
 /// frontend closes the popup after showing the outcome.
 #[tauri::command]
 pub async fn save_item(
@@ -382,7 +381,8 @@ pub async fn save_item(
         vault.save().map_err(|e| e.to_string())?;
     }
 
-    let clipboard_note = from_clipboard.then(|| clipboard::forget(&value));
+    let clipboard_note =
+        (from_clipboard && clipboard::forget(&value)).then(|| String::from("clipboard cleared"));
     Ok(SaveOutcome {
         key: request.key.to_string(),
         clipboard_note,

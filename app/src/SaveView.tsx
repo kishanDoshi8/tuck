@@ -45,6 +45,9 @@ export function SaveView() {
   }, []);
 
   useEffect(() => {
+    // After a save the key exists, so a fresh check would report it as an
+    // item to replace while the "Saved" line is showing.
+    if (done) return;
     let current = true;
     checkSave(input, value).then(
       (result) => {
@@ -60,7 +63,7 @@ export function SaveView() {
     return () => {
       current = false;
     };
-  }, [input, value]);
+  }, [input, value, done]);
 
   useEffect(() => {
     if (editingValue) {
@@ -225,7 +228,7 @@ export function SaveView() {
           {check?.expiry && <span className="badge">expires {check.expiry}</span>}
         </div>
 
-        {check?.existing && (
+        {check?.existing && !done && (
           <div className="existing">
             <span className="field-label">Replaces</span>
             <span className="key">{check.existing.key}</span>
@@ -242,7 +245,7 @@ export function SaveView() {
 
       <footer className="legend">
         <Hint keys={["↵"]} label="save" />
-        {check?.existing && <Hint keys={["Ctrl", "↵"]} label="replace" />}
+        {check?.existing && !done && <Hint keys={["Ctrl", "↵"]} label="replace" />}
         <Hint keys={["Tab"]} label={editingValue ? "back to key" : "edit value"} />
         {suggestions.length > 0 && !editingValue && <Hint keys={["→"]} label="complete" />}
         <Hint keys={["Esc"]} label="close" />
