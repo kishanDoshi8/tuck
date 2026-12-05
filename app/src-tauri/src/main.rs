@@ -10,6 +10,7 @@ mod autotype;
 mod clipboard;
 mod commands;
 mod config;
+mod lock;
 
 use std::sync::Mutex;
 
@@ -86,9 +87,8 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "open" => show_popup(app, Mode::Find, None),
             "save" => show_popup(app, Mode::Save, None),
             "lock" => {
-                if let Ok(mut vault) = app.state::<AppState>().vault.lock() {
-                    *vault = None;
-                }
+                app.state::<AppState>().lock_vault();
+                let _ = app.emit(lock::LOCKED_EVENT, ());
             }
             "quit" => app.exit(0),
             _ => {}
@@ -139,15 +139,18 @@ fn main() -> anyhow::Result<()> {
             .collect();
             let hotkey_error = (!errors.is_empty()).then(|| errors.join("; "));
 
+            let policy = config.unlock_preset.policy();
             let show_now = hotkey_error.is_some();
             app.manage(AppState {
                 config,
                 hotkey_error,
                 vault: Mutex::new(None),
+                activity: Mutex::new(None),
                 previous_window: Mutex::new(None),
                 mode: Mutex::new(Mode::Find),
             });
             setup_tray(app.handle())?;
+            lock::start_watcher(app.handle().clone(), policy);
             if show_now {
                 show_popup(app.handle(), Mode::Find, None);
             }

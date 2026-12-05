@@ -224,6 +224,8 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
   | Strict | Every unlock | None | On Windows lock, sleep, and after 10 idle minutes |
 
   Quick unlock keeps a key that can open the vault, protected by the OS (Windows Hello / DPAPI), and is wiped when Windows signs out or the master-password interval runs out. Without Windows Hello, Balanced falls back to the master password. Implemented in the app, not in `tuck-core`.
+
+  Implementation notes: the preset is `unlock_preset` in config.json (`convenient`, `balanced` or `strict`). Sleep is detected when the app's 5-second check runs at least 30 seconds late (timers stop during sleep, the wall clock does not); setting the clock forward also locks, which errs on the safe side. Strict's idle time counts minutes without using tuck, not without any keyboard or mouse input, which would need the Win32 `GetLastInputInfo` call. Still to build: locking on Windows lock (a session-change window message, `WTSRegisterSessionNotification`) and Windows Hello quick unlock; both need `unsafe` Win32/COM calls. Until quick unlock exists, every unlock asks for the master password.
 - **No network access** in v1.
 
 **Protects against:** someone reading the vault file, stolen disks or backups, shoulder-surfing via masked values, leaks through Win+V history and cloud clipboard.

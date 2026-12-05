@@ -1,5 +1,5 @@
 //! App settings that are needed before the vault is unlocked (docs/SPEC.md,
-//! "Where settings live"): vault location and hotkey. Everything about the
+//! "Where settings live"): vault location, hotkeys and unlock preset. Everything about the
 //! data itself is stored inside the vault instead.
 
 use std::fs;
@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+
+use crate::lock::Preset;
 
 const FILE_NAME: &str = "config.json";
 
@@ -27,6 +29,8 @@ pub struct Config {
     pub hotkey: String,
     /// Opens the popup to save the clipboard.
     pub save_hotkey: String,
+    /// When the vault locks again (docs/decisions/0002-unlock-policy.md).
+    pub unlock_preset: Preset,
 }
 
 impl Default for Config {
@@ -35,6 +39,7 @@ impl Default for Config {
             vault_path: PathBuf::from("vault.kdbx"),
             hotkey: DEFAULT_HOTKEY.to_string(),
             save_hotkey: DEFAULT_SAVE_HOTKEY.to_string(),
+            unlock_preset: Preset::default(),
         }
     }
 }

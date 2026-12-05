@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 use crate::autotype::{self, TargetWindow};
 use crate::clipboard;
 use crate::config::Config;
+use crate::lock::Activity;
 
 const MAX_RESULTS: usize = 50;
 /// Characters of a value shown in the result list. The row shows one line,
@@ -30,6 +31,9 @@ pub struct AppState {
     /// Why the global hotkey could not be registered, if it could not.
     pub hotkey_error: Option<String>,
     pub vault: Mutex<Option<Vault>>,
+    /// When the open vault was unlocked and last used; `None` while locked.
+    /// Lock order: `vault` before `activity`.
+    pub activity: Mutex<Option<Activity>>,
     /// The window that had focus when the hotkey opened the popup, for
     /// auto-type. `None` when the popup was opened from the tray.
     pub previous_window: Mutex<Option<TargetWindow>>,
@@ -46,10 +50,45 @@ pub enum Mode {
 }
 
 impl AppState {
+    /// The vault, for a command acting on the user's behalf: counts as use
+    /// for the idle lock.
     pub fn vault(&self) -> Result<MutexGuard<'_, Option<Vault>>, String> {
-        self.vault
+        let guard = self
+            .vault
             .lock()
-            .map_err(|_| String::from("internal error: vault lock poisoned"))
+            .map_err(|_| String::from("internal error: vault lock poisoned"))?;
+        if let Ok(mut activity) = self.activity.lock()
+            && let Some(activity) = activity.as_mut()
+        {
+            activity.last_used = SystemTime::now();
+        }
+        Ok(guard)
+    }
+
+    /// Keeps a freshly unlocked or created vault open.
+    fn set_unlocked(&self, vault: Vault) -> Result<(), String> {
+        let mut guard = self.vault()?;
+        *guard = Some(vault);
+        if let Ok(mut activity) = self.activity.lock() {
+            *activity = Some(Activity::new(SystemTime::now()));
+        }
+        Ok(())
+    }
+
+    /// Closes the vault; the key and decrypted entries are dropped.
+    pub fn lock_vault(&self) {
+        if let Ok(mut vault) = self.vault.lock() {
+            *vault = None;
+        }
+        if let Ok(mut activity) = self.activity.lock() {
+            *activity = None;
+        }
+    }
+
+    /// When the open vault was unlocked and last used, without counting
+    /// this call as use.
+    pub fn activity(&self) -> Option<Activity> {
+        self.activity.lock().ok().and_then(|activity| *activity)
     }
 }
 
@@ -108,22 +147,19 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Resul
         return Err(String::from("the master password must not be empty"));
     }
     let vault = Vault::create(&state.config.vault_path, &password).map_err(|e| e.to_string())?;
-    *state.vault()? = Some(vault);
-    Ok(())
+    state.set_unlocked(vault)
 }
 
 #[tauri::command]
 pub async fn unlock(state: State<'_, AppState>, password: String) -> Result<(), String> {
     let password = Zeroizing::new(password);
     let vault = Vault::open(&state.config.vault_path, &password).map_err(|e| e.to_string())?;
-    *state.vault()? = Some(vault);
-    Ok(())
+    state.set_unlocked(vault)
 }
 
 #[tauri::command]
-pub fn lock(state: State<'_, AppState>) -> Result<(), String> {
-    *state.vault()? = None;
-    Ok(())
+pub fn lock(state: State<'_, AppState>) {
+    state.lock_vault();
 }
 
 #[tauri::command]

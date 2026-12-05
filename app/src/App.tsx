@@ -20,8 +20,12 @@ export function App() {
       refresh();
       setOpenCount((n) => n + 1);
     });
+    // The vault can lock by itself (sleep, idle, password age) or from the
+    // tray while the popup is open.
+    const unlistenLock = listen("vault-locked", refresh);
     return () => {
       void unlisten.then((stop) => stop());
+      void unlistenLock.then((stop) => stop());
     };
   }, [refresh]);
 
