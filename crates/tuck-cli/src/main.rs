@@ -232,14 +232,15 @@ fn print_entry(entry: &Entry, show: bool) {
     }
 }
 
-/// A date expires at the start of that day, UTC. The spec does not say yet
-/// (start or end of day, UTC or local); the app will decide with local time.
+/// A date expires at the end of that day (docs/SPEC.md, "Expiry values").
+/// The spec says local time; this CLI uses UTC because finding the local
+/// offset needs a time-zone crate. The app will use local time.
 fn expiry_time(expiry: Expiry) -> SystemTime {
     match expiry {
         Expiry::After(duration) => SystemTime::now() + duration,
         Expiry::On(date) => {
             let days = u64::try_from(days_from_civil(date)).unwrap_or(0);
-            UNIX_EPOCH + Duration::from_secs(days * 86_400)
+            UNIX_EPOCH + Duration::from_secs(days * 86_400 + 86_399)
         }
     }
 }
@@ -299,8 +300,8 @@ mod tests {
     #[test]
     fn format_utc_inverts_days_from_civil() {
         let at = expiry_time(Expiry::On(date(2027, 3, 31)));
-        assert_eq!(format_utc(at), "2027-03-31 00:00 UTC");
+        assert_eq!(format_utc(at), "2027-03-31 23:59 UTC");
         let leap = expiry_time(Expiry::On(date(2028, 2, 29)));
-        assert_eq!(format_utc(leap), "2028-02-29 00:00 UTC");
+        assert_eq!(format_utc(leap), "2028-02-29 23:59 UTC");
     }
 }

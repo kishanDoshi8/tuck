@@ -97,7 +97,7 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 
 **Spaces.** Spaces around modifiers are optional and ignored: `acme.prod.cert@2027-03-31`, `acme.prod.cert @2027-03-31` and `* acme.prod.tax_id` are all valid. A space inside the key is an error, never silently removed (`acme.prod tax` is rejected, not saved as `acme.prodtax`).
 
-**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed.
+**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is stale from midnight. A duration counts from the moment of saving.
 
 **Expiry behavior.** Expired items are marked stale: dimmed in results and listed by the `@` filter. They are never deleted automatically unless the user opts in per item, because neighbors like the token URL and client ID are still needed to get a new token.
 
