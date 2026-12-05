@@ -6,10 +6,10 @@
 //! - each item is a KDBX entry: title = key, password = value, kind and
 //!   aliases in custom fields, expiry in the native KDBX expiry field
 //! - writes are atomic: write a temp file, then rename it over the vault
-//! - decrypted values wiped from memory with `zeroize` (ask before adding)
+//! - decrypted values wiped from memory with `zeroize`
 //!
-//! Not started yet. Add `keepass` when you begin here, and test only on
-//! temporary vaults with fake data (never a real `.kdbx`).
+//! Not implemented yet; neither dependency is added. Tests must use temporary
+//! vaults with fake data, never a real `.kdbx`.
 
 use std::fmt;
 use std::time::SystemTime;

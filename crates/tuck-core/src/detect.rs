@@ -18,9 +18,6 @@ use std::net::{IpAddr, SocketAddr};
 
 /// The kinds of value the detector knows. The spec calls this the item's
 /// "type"; `type` is a Rust keyword, hence "kind".
-///
-/// `Copy` makes this behave like a Java/C# enum value: assigning copies it,
-/// nothing is moved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueKind {
     /// `jwt:` three base64url parts, header has `alg`. Secret by default.
@@ -68,8 +65,7 @@ impl ValueKind {
         }
     }
 
-    /// Every kind, in detection priority order. Rust enums have no built-in
-    /// `values()` like Java's, so the list is written out once, here.
+    /// Every kind, in detection priority order.
     pub const ALL: [ValueKind; 12] = [
         Self::Jwt,
         Self::PemKey,
@@ -106,9 +102,7 @@ impl ValueKind {
     }
 }
 
-/// A detector: a plain function from text to "does it match?".
-/// `fn(&str) -> bool` is a function pointer, like `Func<string, bool>` in C#
-/// or `Predicate<String>` in Java (but it can't capture variables).
+/// Returns `true` if the value is of the detector's kind.
 type Detector = fn(&str) -> bool;
 
 /// Detectors in priority order (the spec's table). The first match wins.
@@ -155,7 +149,6 @@ fn is_jwt(value: &str) -> bool {
     let Some(header_bytes) = base64url_decode(header) else {
         return false;
     };
-    // `serde_json::Value` is a dynamic JSON tree, like `JsonNode` in Java/C#.
     serde_json::from_slice::<serde_json::Value>(&header_bytes)
         .is_ok_and(|json| json.get("alg").is_some())
 }
@@ -225,7 +218,6 @@ fn is_url(value: &str) -> bool {
     let rest = lower
         .strip_prefix("https://")
         .or_else(|| lower.strip_prefix("http://"));
-    // `is_some_and`: "is Some, and the value inside passes this test".
     rest.is_some_and(|rest| !rest.is_empty() && !has_whitespace(rest))
 }
 
@@ -273,7 +265,6 @@ fn is_env_lines(value: &str) -> bool {
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .peekable();
-    // `peek` looks at the next item without consuming it: "is there at least one?"
     lines.peek().is_some() && lines.all(is_env_line)
 }
 
@@ -398,7 +389,6 @@ fn has_mixed_classes(s: &str) -> bool {
 fn shannon_entropy(s: &str) -> f64 {
     let mut counts: HashMap<char, u32> = HashMap::new();
     for c in s.chars() {
-        // `entry(...).or_insert(0)` is `getOrDefault` + `put` in one step.
         *counts.entry(c).or_insert(0) += 1;
     }
     let len = f64::from(u32::try_from(s.chars().count()).unwrap_or(u32::MAX));

@@ -29,8 +29,7 @@ pub struct SaveRequest {
     pub expiry: Option<Expiry>,
 }
 
-/// When an item expires. An enum whose variants carry data: like a sealed
-/// interface with two record implementations in Java/C#.
+/// When an item expires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expiry {
     /// `@30m`, `@2h`, `@7d`, `@1w`
@@ -41,8 +40,7 @@ pub enum Expiry {
 
 /// A calendar date from an `@YYYY-MM-DD` modifier.
 ///
-/// Deliberately tiny so the core needs no date crate yet; revisit (and ask)
-/// if date handling grows.
+/// Kept minimal so the core needs no date crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Date {
     pub year: u16,
@@ -53,8 +51,7 @@ pub struct Date {
 /// Why the save box input was rejected.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ParseError {
-    /// The key part was invalid. `#[from]` lets `?` convert a `KeyError`
-    /// into a `ParseError` automatically.
+    /// The key part was invalid.
     #[error(transparent)]
     Key(#[from] KeyError),
     #[error("use either * (secret) or ! (not secret), not both")]
@@ -118,14 +115,9 @@ fn parse_expiry(text: &str) -> Result<Expiry, ParseError> {
 
 /// `30m`, `2h`, `7d`, `1w`. Returns `None` for anything else, including zero
 /// and amounts too large to represent.
-///
-/// The helpers return `Option` and use `?` on it: on an `Option`, `?` means
-/// "if this is `None`, return `None` now". `parse_expiry` turns the final
-/// `None` into a proper error.
 fn parse_duration(text: &str) -> Option<Duration> {
     let unit = text.chars().last()?;
-    // Slice off the last char. `len_utf8` keeps this safe even if a user
-    // types a multi-byte character there.
+    // `len_utf8` keeps the slice on a char boundary if the unit is multi-byte.
     let number = &text[..text.len() - unit.len_utf8()];
 
     let seconds_per_unit: u64 = match unit {
@@ -136,7 +128,7 @@ fn parse_duration(text: &str) -> Option<Duration> {
         _ => return None,
     };
 
-    // `"+2".parse::<u64>()` succeeds, so check for plain digits first.
+    // `parse::<u64>` accepts a leading `+`; only plain digits are valid here.
     if !is_digits(number) {
         return None;
     }
@@ -145,7 +137,7 @@ fn parse_duration(text: &str) -> Option<Duration> {
         return None;
     }
 
-    // `checked_mul` returns None on overflow instead of panicking.
+    // An amount that overflows is invalid input, not a panic.
     let seconds = amount.checked_mul(seconds_per_unit)?;
     Some(Duration::from_secs(seconds))
 }

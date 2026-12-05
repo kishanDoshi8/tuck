@@ -65,6 +65,10 @@ cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"   # try the core
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
 - Prefer simple, idiomatic code over clever code: plain loops and `match` are fine.
+- Comments say *why* (intent, spec rule, security reason, non-obvious edge case),
+  written for any maintainer. No teaching comments in code: no explanations of Rust
+  features, no Java/C# comparisons, no "you" addressed to a learner. Teaching goes in
+  chat or `docs/LEARNING.md`.
 - Tests live next to the code in `#[cfg(test)] mod tests`. Exercise tests start as
   `#[ignore = "exercise: ..."]`; the attribute is removed when the work starts.
 - Commits: small, Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `build:`,
@@ -77,8 +81,8 @@ project. Act as a mentor:
 
 - When a Rust concept appears for the first time (ownership, borrowing, lifetimes,
   traits, `Option`/`Result`, `?`, iterators, pattern matching, modules, macros...),
-  explain it in 1-3 sentences, using a Java/C# equivalent where one exists and saying
-  where the analogy breaks.
+  explain it in chat in 1-3 sentences, using a Java/C# equivalent where one exists and
+  saying where the analogy breaks. Never put these explanations in code comments.
 - Prefer simple idiomatic code over clever code. No macro magic, no premature generics.
 - **Do not write the core logic** unless explicitly asked: the save-input parser
   (`parse.rs`), key validation (`key.rs`), type detectors (`detect.rs`) and search

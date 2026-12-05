@@ -14,8 +14,6 @@ use tuck_core::key::Key;
 use tuck_core::parse::parse_save_input;
 use tuck_core::search::matches;
 
-/// clap's derive API builds the argument parser from this struct, similar to
-/// picocli annotations in Java or System.CommandLine attributes in C#.
 #[derive(Debug, Parser)]
 #[command(version, about = "Try tuck-core from the command line")]
 struct Cli {
@@ -37,9 +35,6 @@ enum Command {
     },
 }
 
-// `main` can return a Result: if it is an Err, Rust prints it and exits
-// with a non-zero code. `?` returns early on errors, like a checked
-// exception that is rethrown automatically.
 fn main() -> Result<()> {
     let cli = Cli::parse();
 

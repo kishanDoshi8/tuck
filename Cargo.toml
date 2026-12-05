@@ -1,7 +1,5 @@
-# Workspace root. This is a "virtual manifest": it has no [package] of its own,
-# it only groups the crates under crates/ so they share one target/ dir,
-# one Cargo.lock, and the settings below. (Think: a Maven parent POM or a
-# .sln with Directory.Build.props.)
+# Workspace root (virtual manifest): groups the crates under crates/ so they
+# share one target/ dir, one Cargo.lock and the settings below.
 
 [workspace]
 resolver = "3"
@@ -34,9 +32,8 @@ unsafe_code = "forbid"                  # no `unsafe` blocks anywhere
 missing_debug_implementations = "warn"  # pub types should be printable with {:?}
 
 [workspace.lints.clippy]
-# Hand-picked lints from clippy's "pedantic" group: each one teaches an idiom.
-# (Not the whole group: much of it is noise while learning.)
-needless_pass_by_value = "warn"             # take &str/&T when you don't need ownership
+# Selected lints from clippy's "pedantic" group (not the whole group).
+needless_pass_by_value = "warn"             # borrow (&str/&T) when ownership isn't needed
 redundant_closure_for_method_calls = "warn" # .map(|s| s.len()) -> .map(str::len)
 manual_let_else = "warn"                    # use `let Some(x) = .. else { return .. };`
 semicolon_if_nothing_returned = "warn"      # make "returns ()" explicit

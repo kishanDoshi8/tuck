@@ -16,9 +16,8 @@ use thiserror::Error;
 
 /// A validated, dotted key such as `postgres.local.password`.
 ///
-/// The field is private, so the only way to get a `Key` is through
-/// [`Key::parse`]: an invalid key can never exist. (Same idea as a Java
-/// class with a private constructor and a static factory method.)
+/// The field is private, so [`Key::parse`] is the only constructor and an
+/// invalid key cannot exist.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Key {
     segments: Vec<String>,
@@ -34,14 +33,12 @@ impl Key {
             return Err(KeyError::Empty);
         }
 
-        // Split first, then validate each segment. An empty segment is exactly
-        // the "two dots in a row, or a dot at the start or end" case.
+        // An empty segment covers a leading, trailing or doubled dot.
         let mut segments = Vec::new();
         for segment in input.split('.') {
             if segment.is_empty() {
                 return Err(KeyError::EmptySegment);
             }
-            // `find` returns the first char failing the check: Some(c) or None.
             if let Some(c) = segment.chars().find(|&c| !is_key_char(c)) {
                 return Err(KeyError::InvalidChar(c));
             }
@@ -58,20 +55,18 @@ impl Key {
 }
 
 /// Characters allowed inside a segment: ASCII letters (either case), digits, `_`, `-`.
-/// `matches!` checks a value against a pattern, like a `switch` that returns a bool.
 fn is_key_char(c: char) -> bool {
     matches!(c, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-')
 }
 
-/// Lets you write `println!("{key}")` and `key.to_string()`.
-/// (Like overriding `toString()` in Java / `ToString()` in C#.)
+/// Formats the key in its dotted form, with case as typed.
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.segments.join("."))
     }
 }
 
-/// Why a key was rejected. Add or change variants as your rules evolve.
+/// Why a key was rejected.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum KeyError {
     #[error("key is empty")]
