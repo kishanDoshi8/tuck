@@ -189,6 +189,16 @@ body,
   color: var(--accent);
 }
 
+/* Characters the query matched. */
+.match {
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.key-dot {
+  color: var(--faint);
+}
+
 .row-meta {
   display: flex;
   align-items: center;

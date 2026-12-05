@@ -184,7 +184,7 @@ From the search popup, the selected value goes to the app the user was in before
 | Ctrl+R | Reveal a masked value in the popup for 10 seconds |
 | Esc | Close |
 
-Each result row shows the key and, below it, one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-type; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
+Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-type; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
 
 **Auto-type** returns focus to the window that was active when the hotkey was pressed, waits until Shift, Ctrl and Alt are released, and types the value as Unicode keystrokes (newline and tab as real keys). It works only when the popup was opened with the hotkey, not from the tray. Windows blocks typing into elevated (administrator) windows from a normal app; use Enter there.
 
@@ -257,6 +257,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Optional local AI categorization | Later | Opt-in, never cloud |
 | CLI (`tuck find stripe.sec`) | Later |  |
 | macOS | Later | After Windows v1 |
+| Popup tabs or pages | Later (to discuss) | E.g. a tips page and a reference for the save grammar and abbreviation table, reached from the popup; could use the reserved Tab and ←/→ keys |
 
 ## Decisions and open questions
 

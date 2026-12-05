@@ -9,6 +9,8 @@
 //! `_` or `-`: `secret` is a word in `secret_key`, `key` is not a word in
 //! `keyboard`. Comparison ignores ASCII case.
 
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
 use crate::key::Key;
@@ -55,14 +57,18 @@ impl Abbreviations {
     /// `true` if `short` is an abbreviation with an expansion that is a word
     /// in `key_segment`: `sec` matches `secret_key`, `link` matches `url`.
     pub fn expands_to(&self, short: &str, key_segment: &str) -> bool {
+        self.expansion_in(short, key_segment).is_some()
+    }
+
+    /// Where an expansion of `short` appears as a word in `key_segment`, as
+    /// a character range: `sec` in `aws_secret_key` gives `4..10`. Used to
+    /// highlight abbreviation matches.
+    pub fn expansion_in(&self, short: &str, key_segment: &str) -> Option<Range<usize>> {
         self.rows
             .iter()
             .filter(|row| row.shorts.iter().any(|s| s.eq_ignore_ascii_case(short)))
-            .any(|row| {
-                row.expansions
-                    .iter()
-                    .any(|expansion| contains_word(key_segment, expansion))
-            })
+            .flat_map(|row| &row.expansions)
+            .find_map(|expansion| find_word(key_segment, expansion))
     }
 
     /// `true` if any segment of `key` contains a name from a secret row, short
@@ -96,17 +102,24 @@ impl Default for Abbreviations {
 /// or by `_` / `-`, ignoring ASCII case. Keys are ASCII, so byte offsets are
 /// safe to slice.
 fn contains_word(segment: &str, word: &str) -> bool {
+    find_word(segment, word).is_some()
+}
+
+/// The range of the first whole-word occurrence of `word` in `segment`.
+/// Keys are ASCII, so byte and character positions are the same.
+fn find_word(segment: &str, word: &str) -> Option<Range<usize>> {
     let (segment, word) = (segment.as_bytes(), word.as_bytes());
     if word.is_empty() || word.len() > segment.len() {
-        return false;
+        return None;
     }
     let is_separator = |b: u8| b == b'_' || b == b'-';
-    (0..=segment.len() - word.len()).any(|start| {
-        let end = start + word.len();
-        segment[start..end].eq_ignore_ascii_case(word)
-            && (start == 0 || is_separator(segment[start - 1]))
-            && (end == segment.len() || is_separator(segment[end]))
-    })
+    (0..=segment.len() - word.len())
+        .map(|start| start..start + word.len())
+        .find(|range| {
+            segment[range.clone()].eq_ignore_ascii_case(word)
+                && (range.start == 0 || is_separator(segment[range.start - 1]))
+                && (range.end == segment.len() || is_separator(segment[range.end]))
+        })
 }
 
 #[cfg(test)]
@@ -169,5 +182,13 @@ mod tests {
         assert!(table.expands_to("sk", "secret_key"));
         assert!(!table.expands_to("pw", "password"));
         assert!(!table.is_secret_name(&key("github.work.token")));
+    }
+
+    #[test]
+    fn expansion_in_gives_the_word_range() {
+        let table = Abbreviations::default();
+        assert_eq!(table.expansion_in("sec", "aws_secret_key"), Some(4..10));
+        assert_eq!(table.expansion_in("link", "url"), Some(0..3));
+        assert_eq!(table.expansion_in("key", "keyboard"), None);
     }
 }

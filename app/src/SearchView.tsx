@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { copy, errorText, lock, reveal, search, typeValue, type ItemSummary } from "./api";
+import { HighlightedKey } from "./HighlightedKey";
 import { Hint, Kbd, LockIcon, SearchIcon } from "./Kbd";
 
 const REVEAL_MS = 10_000;
@@ -145,7 +146,7 @@ export function SearchView({ onLocked }: Props) {
               onClick={() => void run(() => copy(item.key, true))}
             >
               <div className="row-main">
-                <span className="key">{item.key}</span>
+                <HighlightedKey keyText={item.key} highlights={item.highlights} />
                 <span
                   className={[
                     "preview",

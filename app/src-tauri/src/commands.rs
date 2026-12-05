@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tuck_core::key::Key;
-use tuck_core::search::matches;
+use tuck_core::search::match_positions;
 use tuck_core::store::Vault;
 use zeroize::Zeroizing;
 
@@ -56,6 +56,8 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct ItemSummary {
     key: String,
+    /// Per key segment, the character positions the query matched (bolded).
+    highlights: Vec<Vec<usize>>,
     kind: &'static str,
     secret: bool,
     expired: bool,
@@ -118,11 +120,14 @@ pub fn search(state: State<'_, AppState>, query: &str) -> Result<Vec<ItemSummary
     let mut found: Vec<_> = vault
         .entries()
         .into_iter()
-        .filter(|entry| query.is_empty() || matches(query, &entry.key, &abbreviations))
+        .filter_map(|entry| {
+            let highlights = match_positions(query, &entry.key, &abbreviations)?;
+            Some((entry, highlights))
+        })
         .collect();
     // Placeholder ranking until search scoring exists in tuck-core: most
     // recently used first, then alphabetical.
-    found.sort_by(|a, b| {
+    found.sort_by(|(a, _), (b, _)| {
         b.last_used_at
             .cmp(&a.last_used_at)
             .then_with(|| a.key.to_string().cmp(&b.key.to_string()))
@@ -132,8 +137,9 @@ pub fn search(state: State<'_, AppState>, query: &str) -> Result<Vec<ItemSummary
     Ok(found
         .into_iter()
         .take(MAX_RESULTS)
-        .map(|entry| ItemSummary {
+        .map(|(entry, highlights)| ItemSummary {
             key: entry.key.to_string(),
+            highlights,
             kind: entry.kind.filter_name(),
             secret: entry.secret,
             expired: entry.expires_at.is_some_and(|at| at <= now),

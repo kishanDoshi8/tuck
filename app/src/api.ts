@@ -14,6 +14,8 @@ export interface Status {
 
 export interface ItemSummary {
   key: string;
+  /** Per key segment, the character positions the query matched. */
+  highlights: number[][];
   kind: string;
   secret: boolean;
   expired: boolean;
