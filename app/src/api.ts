@@ -1,5 +1,5 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
-// The frontend never receives item values: only keys and metadata.
+// The frontend receives keys and metadata; a value only through reveal().
 import { invoke } from "@tauri-apps/api/core";
 
 export type VaultState = "noVault" | "locked" | "unlocked";
@@ -23,7 +23,12 @@ export const createVault = (password: string) => invoke<void>("create_vault", { 
 export const unlock = (password: string) => invoke<void>("unlock", { password });
 export const lock = () => invoke<void>("lock");
 export const search = (query: string) => invoke<ItemSummary[]>("search", { query });
-export const copy = (key: string) => invoke<void>("copy", { key });
+/** Enter (close = true) or Ctrl+Enter (close = false). */
+export const copy = (key: string, close: boolean) => invoke<void>("copy", { key, close });
+/** Shift+Enter: types into the previous window; never touches the clipboard. */
+export const typeValue = (key: string) => invoke<void>("type_value", { key });
+/** Ctrl+R: the only call that returns a value. Show briefly, then drop it. */
+export const reveal = (key: string) => invoke<string>("reveal", { key });
 export const hide = () => invoke<void>("hide");
 
 /** Tauri rejects with the Rust error string. */

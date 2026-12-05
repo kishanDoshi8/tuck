@@ -14,6 +14,7 @@ use tuck_core::search::matches;
 use tuck_core::store::Vault;
 use zeroize::Zeroizing;
 
+use crate::autotype::{self, TargetWindow};
 use crate::clipboard;
 use crate::config::Config;
 
@@ -24,6 +25,9 @@ pub struct AppState {
     /// Why the global hotkey could not be registered, if it could not.
     pub hotkey_error: Option<String>,
     pub vault: Mutex<Option<Vault>>,
+    /// The window that had focus when the hotkey opened the popup, for
+    /// auto-type. `None` when the popup was opened from the tray.
+    pub previous_window: Mutex<Option<TargetWindow>>,
 }
 
 impl AppState {
@@ -132,21 +136,64 @@ pub fn search(state: State<'_, AppState>, query: &str) -> Result<Vec<ItemSummary
         .collect())
 }
 
-/// Copies the item's value and hides the popup. The value goes straight from
+/// Copies the item's value; `close` hides the popup (Enter) or keeps it open
+/// to copy several fields in a row (Ctrl+Enter). The value goes straight from
 /// the vault to the clipboard without passing through the frontend.
 #[tauri::command]
-pub fn copy(app: AppHandle, state: State<'_, AppState>, key: &str) -> Result<(), String> {
+pub fn copy(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: &str,
+    close: bool,
+) -> Result<(), String> {
     let key = Key::parse(key).map_err(|e| e.to_string())?;
+    let value = value_of(&state, &key)?;
+    clipboard::copy_and_clear_later(value).map_err(|e| e.to_string())?;
+    if close {
+        crate::hide_popup(&app);
+    }
+    record_use(&state, &key)
+}
+
+/// Types the value into the window the popup was opened from (Shift+Enter).
+/// Never touches the clipboard. Async because it waits for the user to let
+/// go of Shift.
+#[tauri::command]
+pub async fn type_value(state: State<'_, AppState>, key: String) -> Result<(), String> {
+    let key = Key::parse(&key).map_err(|e| e.to_string())?;
+    let target = state
+        .previous_window
+        .lock()
+        .map_err(|_| String::from("internal error: window lock poisoned"))?
+        .ok_or("auto-type works when the popup is opened with the hotkey")?;
+    let value = value_of(&state, &key)?;
+    // Focusing the target takes focus from the popup, which hides it.
+    autotype::type_into(target, &value).map_err(|e| e.to_string())?;
+    record_use(&state, &key)
+}
+
+/// The value itself, for Ctrl+R. The only command that sends a value to the
+/// frontend; the popup shows it briefly and then forgets it.
+#[tauri::command]
+pub fn reveal(state: State<'_, AppState>, key: &str) -> Result<String, String> {
+    let key = Key::parse(key).map_err(|e| e.to_string())?;
+    let value = value_of(&state, &key)?;
+    Ok(value.as_str().to_string())
+}
+
+fn value_of(state: &AppState, key: &Key) -> Result<Zeroizing<String>, String> {
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or("the vault is locked")?;
+    let entry = vault
+        .get(key)
+        .ok_or_else(|| format!("no item named {key}"))?;
+    Ok(entry.value.clone())
+}
+
+fn record_use(state: &AppState, key: &Key) -> Result<(), String> {
     let mut guard = state.vault()?;
     let vault = guard.as_mut().ok_or("the vault is locked")?;
-    let entry = vault
-        .get(&key)
-        .ok_or_else(|| format!("no item named {key}"))?;
-
-    clipboard::copy_and_clear_later(entry.value.clone()).map_err(|e| e.to_string())?;
-    crate::hide_popup(&app);
-
-    vault.mark_used(&key).map_err(|e| e.to_string())?;
+    vault.mark_used(key).map_err(|e| e.to_string())?;
     vault.save().map_err(|e| e.to_string())
 }
 

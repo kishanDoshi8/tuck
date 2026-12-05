@@ -17,7 +17,7 @@ publish = false
 # One place for dependency versions. Crates opt in with `foo.workspace = true`.
 # Policy: ask before adding any dependency (see CLAUDE.md). Approved so far:
 # clap, serde, serde_json, anyhow, thiserror, keepass, zeroize, and for the
-# app: tauri, tauri-build, tauri-plugin-global-shortcut, arboard.
+# app: tauri, tauri-build, tauri-plugin-global-shortcut, arboard, windows.
 [workspace.dependencies]
 tuck-core = { path = "crates/tuck-core" }
 anyhow = "1"
@@ -30,12 +30,20 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
 thiserror = "2"
+# Same major version Tauri already pulls in, so it is not compiled twice.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 zeroize = { version = "1", features = ["derive"] }
 
 # Lints shared by every crate (each crate has `[lints] workspace = true`).
 # CI runs clippy with `-D warnings`, so every "warn" here fails CI.
 [workspace.lints.rust]
-unsafe_code = "forbid"                  # no `unsafe` blocks anywhere
+# `unsafe` is denied everywhere. tuck-core and tuck-cli forbid it outright
+# (crate attribute); the app allows it only in the module that calls Win32.
+unsafe_code = "deny"
 missing_debug_implementations = "warn"  # pub types should be printable with {:?}
 
 [workspace.lints.clippy]

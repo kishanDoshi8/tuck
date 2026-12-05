@@ -14,6 +14,8 @@
 //!
 //! The real CLI (`tuck find stripe.sec`) is planned for later; see docs/SPEC.md.
 
+#![forbid(unsafe_code)]
+
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -7,10 +7,12 @@
 //! - [`detect`]: guess what a value is (JWT, connection string, IP, URL, ...)
 //! - [`search`]: per-segment fuzzy matching (`postgres.pw` finds `postgres.local.password`)
 //! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
-//! - [`store`]: the encrypted KDBX vault (not implemented yet)
+//! - [`store`]: the encrypted KDBX vault
 //! - [`tables`]: all built-in data tables in one place
 //!
 //! docs/SPEC.md is the source of truth for the rules each module implements.
+
+#![forbid(unsafe_code)]
 
 pub mod abbrev;
 pub mod detect;

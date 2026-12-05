@@ -43,7 +43,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
 crates/tuck-cli/      throwaway CLI to exercise tuck-core by hand
 app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src/                frontend: receives keys and metadata only, never values
-  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, config.json
+  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, auto-type, config.json
 docs/                 SPEC.md, decisions/ (ADRs), LEARNING.md
 .claude/              settings, hooks, skills for Claude Code
 ```
@@ -68,6 +68,9 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
   are configured in the root `Cargo.toml` (`[workspace.lints]`) and must be clean.
 - `tuck-core` stays pure: no UI, OS, clipboard or network code. Only `store` does
   file I/O. Everything else takes `&str`/values and returns values, so it is easy to test.
+- `unsafe` is denied workspace-wide and forbidden in `tuck-core` and `tuck-cli`. The
+  only exception is `app/src-tauri/src/autotype.rs` (Win32 calls); every `unsafe` block
+  there has a `// SAFETY:` comment. Ask before adding `unsafe` anywhere else.
 - Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. No `unwrap`/`expect`
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
@@ -122,10 +125,11 @@ project. Act as a mentor:
   serde_json, anyhow, thiserror, keepass, zeroize; for the app tauri, tauri-build,
   tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
   @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react and the
-  React type packages. Say what a new one is for and what the alternative without
+  React type packages, windows (Win32 bindings, app only). Say what a new one is for and what the alternative without
   it is. The spec names `nucleo` (fuzzy scoring); still ask when the time comes.
-- The web frontend must never receive item values. Copying and typing happen in
-  Rust; Tauri commands return keys and metadata only.
+- The web frontend must never receive item values, except through the `reveal`
+  command (Ctrl+R). Copying and auto-type happen in Rust; other Tauri commands
+  return keys and metadata only.
 
 ## Docs rule
 

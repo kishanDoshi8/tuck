@@ -36,11 +36,17 @@ export function App() {
   }, []);
 
   if (!status) {
-    return <main className="popup">Loading…</main>;
+    return <main className="popup" />;
   }
 
   return (
     <main className="popup">
+      {status.hotkeyError && (
+        <p className="banner">
+          {status.hotkeyError}. Open tuck from the tray icon, or set another "hotkey" in
+          config.json and restart.
+        </p>
+      )}
       {status.state === "unlocked" ? (
         <SearchView key={openCount} onLocked={refresh} />
       ) : (
@@ -48,18 +54,10 @@ export function App() {
           key={`${status.state}-${openCount}`}
           mode={status.state === "noVault" ? "create" : "unlock"}
           vaultPath={status.vaultPath}
+          hotkey={status.hotkey}
           onDone={refresh}
         />
       )}
-      {status.hotkeyError && (
-        <p className="error">
-          {status.hotkeyError}. Open tuck from the tray icon, or set another
-          "hotkey" in config.json and restart.
-        </p>
-      )}
-      <footer className="hint">
-        {status.hotkey} opens · Esc closes · copied values clear after 30 s
-      </footer>
     </main>
   );
 }

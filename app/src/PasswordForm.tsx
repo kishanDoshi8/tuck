@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { createVault, errorText, unlock } from "./api";
+import { Hint, LockIcon } from "./Kbd";
 
 interface Props {
   mode: "create" | "unlock";
   vaultPath: string;
+  hotkey: string;
   onDone: () => void;
 }
 
-export function PasswordForm({ mode, vaultPath, onDone }: Props) {
+export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -33,31 +35,45 @@ export function PasswordForm({ mode, vaultPath, onDone }: Props) {
     }
   }
 
-  const label = mode === "create" ? "Create" : "Unlock";
+  const title = mode === "create" ? "Create a vault" : "Unlock tuck";
+  const action = mode === "create" ? "create" : "unlock";
 
   return (
-    <form className="password-form" onSubmit={submit}>
-      <h1>{mode === "create" ? "Create a vault" : "Unlock"}</h1>
-      <p className="path">{vaultPath}</p>
-      <input
-        type="password"
-        placeholder="Master password"
-        autoFocus
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      {mode === "create" && (
+    <form className="palette password-form" onSubmit={submit}>
+      <div className="search-bar">
+        <LockIcon />
         <input
           type="password"
-          placeholder="Repeat master password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          placeholder={mode === "create" ? "New master password" : "Master password"}
+          autoFocus
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={busy}
         />
+      </div>
+      {mode === "create" && (
+        <div className="search-bar">
+          <LockIcon />
+          <input
+            type="password"
+            placeholder="Repeat master password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            disabled={busy}
+          />
+        </div>
       )}
-      <button type="submit" disabled={busy || password === ""}>
-        {busy ? "Working…" : label}
-      </button>
-      {error && <p className="error">{error}</p>}
+      <div className="form-body">
+        <h1>{title}</h1>
+        <p className="path">{vaultPath}</p>
+        {busy && <p className="status">Deriving key…</p>}
+        {error && <p className="status status-error">{error}</p>}
+      </div>
+      <footer className="legend">
+        <Hint keys={["↵"]} label={action} />
+        <Hint keys={["Esc"]} label="close" />
+        <span className="legend-right">{hotkey} opens tuck</span>
+      </footer>
     </form>
   );
 }

@@ -5,6 +5,7 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autotype;
 mod clipboard;
 mod commands;
 mod config;
@@ -20,7 +21,12 @@ use crate::commands::AppState;
 use crate::config::Config;
 
 const POPUP: &str = "popup";
-pub(crate) fn show_popup(app: &AppHandle) {
+/// Shows the popup. `previous` is the window to auto-type into: the one
+/// focused when the hotkey was pressed, `None` when opened from the tray.
+pub(crate) fn show_popup(app: &AppHandle, previous: Option<autotype::TargetWindow>) {
+    if let Ok(mut slot) = app.state::<AppState>().previous_window.lock() {
+        *slot = previous;
+    }
     if let Some(window) = app.get_webview_window(POPUP) {
         let _ = window.center();
         let _ = window.show();
@@ -43,7 +49,7 @@ fn toggle_popup(app: &AppHandle) {
     if visible {
         hide_popup(app);
     } else {
-        show_popup(app);
+        show_popup(app, autotype::foreground_window());
     }
 }
 
@@ -58,7 +64,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_popup(app),
+            "open" => show_popup(app, None),
             "lock" => {
                 if let Ok(mut vault) = app.state::<AppState>().vault.lock() {
                     *vault = None;
@@ -74,7 +80,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show_popup(tray.app_handle());
+                show_popup(tray.app_handle(), None);
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -108,10 +114,11 @@ fn main() -> anyhow::Result<()> {
                 config,
                 hotkey_error,
                 vault: Mutex::new(None),
+                previous_window: Mutex::new(None),
             });
             setup_tray(app.handle())?;
             if show_now {
-                show_popup(app.handle());
+                show_popup(app.handle(), None);
             }
             Ok(())
         })
@@ -134,6 +141,8 @@ fn main() -> anyhow::Result<()> {
             commands::lock,
             commands::search,
             commands::copy,
+            commands::type_value,
+            commands::reveal,
             commands::hide
         ])
         .run(tauri::generate_context!())?;

@@ -1,8 +1,17 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
-import { copy, errorText, lock, search, type ItemSummary } from "./api";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { copy, errorText, lock, reveal, search, typeValue, type ItemSummary } from "./api";
+import { Hint, Kbd, LockIcon, SearchIcon } from "./Kbd";
+
+const REVEAL_MS = 10_000;
+const NOTICE_MS = 2_000;
 
 interface Props {
   onLocked: () => void;
+}
+
+interface Revealed {
+  key: string;
+  value: string;
 }
 
 export function SearchView({ onLocked }: Props) {
@@ -10,6 +19,9 @@ export function SearchView({ onLocked }: Props) {
   const [items, setItems] = useState<ItemSummary[]>([]);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [revealed, setRevealed] = useState<Revealed | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     // Ignore results of a query the user has already typed past.
@@ -31,70 +43,128 @@ export function SearchView({ onLocked }: Props) {
     };
   }, [query]);
 
-  async function copyItem(index: number) {
-    const item = items[index];
-    if (!item) return;
+  // A revealed value is dropped after 10 seconds (docs/SPEC.md, Ctrl+R).
+  useEffect(() => {
+    if (!revealed) return;
+    const timer = setTimeout(() => setRevealed(null), REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, [revealed]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector("li.selected")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  async function run(action: () => Promise<unknown>, done?: string) {
     try {
-      await copy(item.key);
+      await action();
+      setError("");
+      if (done) setNotice(done);
     } catch (e) {
       setError(errorText(e));
     }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const item = items[selected];
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setSelected((i) => Math.min(i + 1, items.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setSelected((i) => Math.max(i - 1, 0));
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Tab") {
+      // Reserved for a later feature; keep focus in the search box.
       event.preventDefault();
-      void copyItem(selected);
+    } else if (event.key === "Enter" && item) {
+      event.preventDefault();
+      if (event.shiftKey) {
+        void run(() => typeValue(item.key));
+      } else if (event.ctrlKey) {
+        void run(() => copy(item.key, false), `Copied ${item.key} · clears in 30 s`);
+      } else {
+        void run(() => copy(item.key, true));
+      }
+    } else if (event.ctrlKey && event.key.toLowerCase() === "r" && item) {
+      event.preventDefault();
+      void run(async () => setRevealed({ key: item.key, value: await reveal(item.key) }));
     }
   }
 
   async function onLock() {
+    setRevealed(null);
     await lock();
     onLocked();
   }
 
   return (
-    <section className="search">
+    <section className="palette">
       <div className="search-bar">
+        <SearchIcon />
         <input
           autoFocus
-          placeholder="Search, e.g. stripe.sec or pg.pw"
+          placeholder="Search keys, e.g. stripe.sec or pg.pw"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
           spellCheck={false}
         />
-        <button type="button" onClick={onLock} title="Lock the vault">
-          Lock
+        <button type="button" className="icon-button" onClick={onLock} title="Lock the vault">
+          <LockIcon />
         </button>
       </div>
-      {error && <p className="error">{error}</p>}
-      <ul className="results">
-        {items.map((item, index) => (
-          <li
-            key={item.key}
-            className={index === selected ? "selected" : undefined}
-            onMouseEnter={() => setSelected(index)}
-            onClick={() => void copyItem(index)}
-          >
-            <span className="key">{item.key}</span>
-            <span className="meta">
-              {item.expired && <span className="expired">expired</span>}
-              {item.secret && <span title="secret">•••</span>}
-              <span>{item.kind}</span>
-            </span>
-          </li>
-        ))}
+
+      <ul className="results" ref={listRef}>
+        {items.map((item, index) => {
+          const isSelected = index === selected;
+          const shown = revealed?.key === item.key ? revealed.value : null;
+          return (
+            <li
+              key={item.key}
+              className={isSelected ? "selected" : undefined}
+              onMouseMove={() => setSelected(index)}
+              onClick={() => void run(() => copy(item.key, true))}
+            >
+              <div className="row-main">
+                <span className="key">{item.key}</span>
+                {shown !== null && <span className="revealed">{shown}</span>}
+              </div>
+              <div className="row-meta">
+                {item.expired && <span className="badge badge-warn">expired</span>}
+                {item.secret && <span className="badge">secret</span>}
+                <span className="badge">{item.kind}</span>
+                <span className="row-keys" aria-hidden={!isSelected}>
+                  <Kbd>⇧</Kbd>
+                  <Kbd>↵</Kbd>
+                </span>
+              </div>
+            </li>
+          );
+        })}
         {items.length === 0 && !error && (
           <li className="empty">{query ? "No matches" : "The vault is empty"}</li>
         )}
       </ul>
+
+      {(error || notice) && (
+        <p className={error ? "status status-error" : "status"}>{error || notice}</p>
+      )}
+
+      <footer className="legend">
+        <Hint keys={["↑", "↓"]} label="move" />
+        <Hint keys={["↵"]} label="copy" />
+        <Hint keys={["⇧", "↵"]} label="type" />
+        <Hint keys={["Ctrl", "↵"]} label="copy, stay" />
+        <Hint keys={["Ctrl", "R"]} label="reveal" />
+        <Hint keys={["Esc"]} label="close" />
+      </footer>
     </section>
   );
 }
