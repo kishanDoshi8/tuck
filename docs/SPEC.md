@@ -66,7 +66,7 @@ Tips:
 
 **Key rules.** ASCII letters, digits, `_` and `-` within a segment; segments joined by `.`. Case is kept as typed for readability (`GitHub.work.token`), but search and uniqueness ignore case: `github.work.token` finds it, and saving `github.work.token` next to it counts as the same key (overwrite or rename). The characters `:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar and never appear in keys.
 
-**Structured values.** Saving a JSON object or `.env`-style lines under a key such as `acme.staging` keeps the original value at `acme.staging` and creates one child item per top-level field (`acme.staging.client_id`, `acme.staging.client_secret`, `acme.staging.token_url`). Nested objects flatten one level (`acme.staging.auth.token`). Arrays stay inside the parent value. Children stay linked to the parent: editing either one updates the other.
+**Structured values (v2).** Saving a JSON object or `.env`-style lines under a key such as `acme.staging` keeps the original value at `acme.staging` and creates one child item per top-level field (`acme.staging.client_id`, `acme.staging.client_secret`, `acme.staging.token_url`). Nested objects flatten one level (`acme.staging.auth.token`). Arrays stay inside the parent value. Children stay linked to the parent: editing either one updates the other.
 
 ## Saving
 
@@ -78,7 +78,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
 3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
 4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it; further Tabs reach type, note, aliases and expiry.
-5. If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
+5. (v2) If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
 6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and note.
 
 To enter a value by hand, press Tab and type over the selected text. Typed values never touch the clipboard.
@@ -147,7 +147,7 @@ With an empty query the popup shows a one-line hint listing the filters, and fil
 | `url`, `link` | url, link | No |
 | `env` | environment | No |
 
-Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Users can edit the whole table; the built-in rows are the defaults.
+Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Users will be able to edit the whole table (v1.x); the built-in rows are the defaults.
 
 **Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are masked (`jwt • ••••••a91f`). Stale items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
 
@@ -210,7 +210,16 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 - **Rename a branch:** selecting a branch shows how many items are under it and renames them all at once (`acme` to `acme-corp` renames `acme`, `acme.staging.token`, …). If any new key is taken, nothing changes.
 - **Delete:** Delete… (or the Delete key outside text fields) asks first, then removes the item for good. There is no trash yet; the vault's rolling backups still hold it until they rotate out.
 - **Settings:** the fields of config.json. Hotkeys are set by pressing the combination (the current hotkeys are off while recording); the new one is registered before the old one is released, so a hotkey that Windows or another app owns is reported at once and the old one keeps working. Hotkeys, the unlock preset and the save popup's key tips apply at once; a preset without quick unlock also forgets the kept password. The vault path applies after a restart, which the page offers.
+- **Startup:** "Start with Windows" (on by default) runs tuck in the tray at sign-in, once a vault exists.
+- **Troubleshooting:** "Open log folder" shows the error log (see "Running in the background").
 - **Later:** clipboard clear time, the abbreviation table and changing the master password, which live in the vault; drag-and-drop reorganizing.
+
+## Running in the background
+
+- **Start with Windows:** a per-user entry named `tuck` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, written once a vault exists and kept pointing at the installed executable at each start. The uninstaller removes it; upgrades keep it. Starting at sign-in never asks for Windows Hello: tuck stays hidden until a hotkey is pressed, and the first unlock after the app starts always needs the master password (see "Unlock policy" under "Security model").
+- **One running copy:** starting tuck again (Start menu, a second sign-in entry) opens the running copy's search popup instead of a second tray icon and a second set of hotkeys.
+- **Error log:** `logs\tuck.log` in the app's local data folder, at most 1 MB plus one older file. It records startup, locks, panics and internal or system errors, never values or key names.
+- **Install location:** per user, in `%LOCALAPPDATA%\tuck`, so installing and upgrading need no administrator rights.
 
 ## Security model
 
@@ -246,16 +255,20 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 | Feature | Version | Notes |
 | --- | --- | --- |
-| Quick save (copy, hotkey, key, Enter) | v1 | Including JSON and `.env` auto-split |
+| Quick save (copy, hotkey, key, Enter) | v1 |  |
+| JSON and `.env` values split into child items | v2 | May be dropped if it adds more complexity than it saves |
 | Dotted keys and per-segment fuzzy search | v1 |  |
-| Abbreviation table with secret-by-default names | v1 |  |
+| Abbreviation table with secret-by-default names | v1 | Built-in defaults |
+| Editing the abbreviation table | v1.x | In the management window |
 | Deterministic type detection and `type:` filter | v1 | Including IP with port |
 | `*`, `!` and `@` modifiers; JWT auto-expiry; stale marking | v1 |  |
 | Masked secrets in the dropdown | v1 |  |
 | Encrypted KDBX vault, master password, auto-lock | v1 |  |
 | Clipboard history exclusion, auto-clear, auto-paste | v1 |  |
 | Remove quick-saved values from Win+V history | v2 | Needs an STA thread; see "Clipboard history on save" |
-| Edit and delete from the popup; management window (tree, edit, settings, hotkeys) | v1 |  |
+| Edit and delete (Ctrl+O from the popup opens the management window on the item); management window (tree, edit, settings, hotkeys) | v1 |  |
+| Start with Windows, single running copy, error log | v1 | See "Running in the background" |
+| In-app updates | Later | Needs network access; comes with sync, if ever. Until then, new versions come from GitHub Releases or a package manager |
 | Templates with Tab-through blanks | Later | Explicit template type at save time; placeholders written as `{{name}}` |
 | Inline `;` template filling | Later | Positional and named (`;database=x`) |
 | Templates that reference vault fields | Later | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
@@ -274,7 +287,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | --- | --- |
 | Name | Tuck; the command is `tuck`. Data stays under the platform's app data folder, not `~/.tuck` (a dotfiles tool uses that path) |
 | Vault file format | KeePass KDBX 4 via the `keepass` crate; no custom format |
-| JSON child items | Stay linked to the parent |
+| JSON child items | v2: stay linked to the parent |
 | Template placeholders | `{{name}}`, matching Postman; templates are not in v1 |
 | Environments | Key segments, e.g. `stripe.test.secret_key` |
 | Platforms | Windows for v1, then macOS; no cloud, sync or mobile |
@@ -284,5 +297,5 @@ v1 is the smallest version that replaces the user's current files and notes for 
 Still open:
 
 - [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
-- [ ] Final project name, before the public v0.1 release.
+- [x] Final project name: Tuck (decided 2026-12-06).
 - [ ] (v2) Spike: remove saved values from Win+V history with `GetHistoryItemsAsync` and `DeleteItemFromHistory` from an STA thread; check whether the popup must be in the foreground. First finding: the calls fail on an MTA thread (`0x8000001D`).
