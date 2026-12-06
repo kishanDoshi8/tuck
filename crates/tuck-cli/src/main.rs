@@ -110,7 +110,7 @@ fn main() -> Result<()> {
                 let secret = abbreviations.is_secret_name(&key);
                 entries.push(Entry::new(key, "", ValueKind::Text, secret));
             }
-            for hit in search(&query, &entries, &abbreviations) {
+            for hit in search(&query, &entries, &abbreviations, SystemTime::now()) {
                 let secret = if hit.entry.secret {
                     "  (secret name)"
                 } else {
@@ -145,7 +145,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             let abbreviations = vault.abbreviations()?;
             let entries = vault.entries();
             let now = SystemTime::now();
-            for hit in search(&query, &entries, &abbreviations) {
+            for hit in search(&query, &entries, &abbreviations, now) {
                 let entry = hit.entry;
                 let secret = if entry.secret { "*" } else { " " };
                 let stale = if entry.expires_at.is_some_and(|at| at <= now) {

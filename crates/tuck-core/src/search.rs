@@ -65,19 +65,22 @@ const NOT_AT_SEGMENT_START: u32 = 3;
 const LETTER_GAP: u32 = 1;
 
 /// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`) are
-/// applied before ranking. With `@`, items that expire soonest (stale ones
-/// first) come before recency.
+/// applied before ranking. With `@`, items that have not expired yet come
+/// first, soonest expiry first, then stale ones, most recently expired first:
+/// stale items are rarely what the user is after. `now` decides which items
+/// are stale.
 pub fn search<'a>(
     query: &Query,
     entries: &'a [Entry],
     abbreviations: &Abbreviations,
+    now: SystemTime,
 ) -> Vec<Hit<'a>> {
     let mut hits: Vec<Hit<'a>> = entries
         .iter()
         .filter(|entry| passes_filters(query, entry))
         .filter_map(|entry| rank(&query.terms, entry, abbreviations))
         .collect();
-    hits.sort_by(|a, b| compare(query, a, b));
+    hits.sort_by(|a, b| compare(query, now, a, b));
     hits
 }
 
@@ -87,16 +90,28 @@ fn passes_filters(query: &Query, entry: &Entry) -> bool {
         && (!query.expiring || entry.expires_at.is_some())
 }
 
-fn compare(query: &Query, a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
+fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
+    let stale = |hit: &Hit<'_>| hit.entry.expires_at.is_some_and(|at| at <= now);
+    // With `@`, upcoming expiry beats a better text match on a stale item.
+    let stale_last = if query.expiring {
+        stale(a).cmp(&stale(b))
+    } else {
+        Ordering::Equal
+    };
     let by_expiry = || {
-        if query.expiring {
-            a.entry.expires_at.cmp(&b.entry.expires_at)
+        if !query.expiring {
+            return Ordering::Equal;
+        }
+        if stale(a) {
+            // Both stale (stale_last already split the groups): most
+            // recently expired first.
+            b.entry.expires_at.cmp(&a.entry.expires_at)
         } else {
-            Ordering::Equal
+            a.entry.expires_at.cmp(&b.entry.expires_at)
         }
     };
-    a.tier
-        .cmp(&b.tier)
+    stale_last
+        .then(a.tier.cmp(&b.tier))
         .then(a.penalty.cmp(&b.penalty))
         .then_with(by_expiry)
         .then_with(|| recency(b.entry.last_used_at).cmp(&recency(a.entry.last_used_at)))
@@ -310,28 +325,6 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Returns `true` if every segment of `query` matches a segment of `key`, in
-/// order. Key segments may be skipped; an empty query segment (`stripe.`)
-/// matches any key segment.
-pub fn matches(query: &str, key: &Key, abbreviations: &Abbreviations) -> bool {
-    match_positions(query, key, abbreviations).is_some()
-}
-
-/// Which characters of each key segment the query matched, or `None` if the
-/// key does not match. One list per key segment, empty for skipped ones:
-/// `postgres.pw` against `postgres.local.password` gives
-/// `[[0, 1, ..., 7], [], [0, 4]]`.
-pub fn match_positions(
-    query: &str,
-    key: &Key,
-    abbreviations: &Abbreviations,
-) -> Option<Vec<Vec<usize>>> {
-    if query.is_empty() {
-        return Some(vec![Vec::new(); key.segments().len()]);
-    }
-    match_key(query, key, abbreviations).map(|found| found.highlights)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,9 +332,9 @@ mod tests {
     use crate::query::parse_query;
     use std::time::Duration;
 
-    /// `matches` with the default abbreviation table.
+    /// Whether `query` matches the key, with the default abbreviation table.
     fn found(query: &str, key: &str) -> bool {
-        matches(query, &Key::parse(key).unwrap(), &Abbreviations::default())
+        positions(query, key).is_some()
     }
 
     #[test]
@@ -371,7 +364,7 @@ mod tests {
     fn abbreviations_come_from_the_given_table() {
         let empty = Abbreviations::new(Vec::new());
         let key = Key::parse("docs.wiki.url").unwrap();
-        assert!(!matches("docs.link", &key, &empty));
+        assert!(match_key("docs.link", &key, &empty).is_none());
     }
 
     #[test]
@@ -398,11 +391,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_query_matches_everything() {
-        assert!(found("", "stripe.test.secret_key"));
-    }
-
-    #[test]
     fn more_query_segments_than_key_segments_do_not_match() {
         assert!(!found(
             "stripe.test.secret_key.extra",
@@ -411,7 +399,8 @@ mod tests {
     }
 
     fn positions(query: &str, key: &str) -> Option<Vec<Vec<usize>>> {
-        match_positions(query, &Key::parse(key).unwrap(), &Abbreviations::default())
+        match_key(query, &Key::parse(key).unwrap(), &Abbreviations::default())
+            .map(|found| found.highlights)
     }
 
     #[test]
@@ -470,9 +459,14 @@ mod tests {
     }
 
     /// Keys of the results for `input`, best first.
+    /// The clock for ranking tests: expiry times below 1 000 s are stale.
+    fn now() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_000)
+    }
+
     fn ranked(input: &str, entries: &[Entry]) -> Vec<String> {
         let query = parse_query(input).unwrap();
-        search(&query, entries, &Abbreviations::default())
+        search(&query, entries, &Abbreviations::default(), now())
             .iter()
             .map(|hit| hit.entry.key.to_string())
             .collect()
@@ -484,6 +478,7 @@ mod tests {
             &query,
             std::slice::from_ref(item),
             &Abbreviations::default(),
+            now(),
         )
         .first()
         .map(|hit| hit.tier)
@@ -617,16 +612,31 @@ mod tests {
     }
 
     #[test]
-    fn at_lists_expiring_items_soonest_first() {
+    fn at_lists_upcoming_expiry_soonest_first_then_stale_ones() {
         let at = |seconds| Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds));
         let mut later = text("acme.staging.access_token");
-        later.expires_at = at(2_000);
-        let mut stale = text("acme.prod.cert");
-        stale.expires_at = at(1_000);
-        let entries = [later, stale, text("acme.prod.client_id")];
+        later.expires_at = at(3_000);
+        let mut soon = text("acme.dev.access_token");
+        soon.expires_at = at(2_000);
+        let mut long_stale = text("acme.prod.cert");
+        long_stale.expires_at = at(500);
+        let mut just_stale = text("acme.test.cert");
+        just_stale.expires_at = at(900);
+        let entries = [
+            later,
+            long_stale,
+            soon,
+            just_stale,
+            text("acme.prod.client_id"),
+        ];
         assert_eq!(
             ranked("@", &entries),
-            ["acme.prod.cert", "acme.staging.access_token"]
+            [
+                "acme.dev.access_token",
+                "acme.staging.access_token",
+                "acme.test.cert",
+                "acme.prod.cert",
+            ]
         );
     }
 

@@ -116,7 +116,7 @@ The retrieve hotkey opens a single search box. A query is free text plus optiona
 | `ip:postgres` | IP items under `postgres` |
 | `postgres ip:` | Same as above; filters can go anywhere |
 | `*stripe` | Only secrets under `stripe` |
-| `@` | Items that expire, stale ones first |
+| `@` | Items that expire: soonest first, stale ones last |
 | `billing` | Items whose key, alias or note contains "billing" |
 
 In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432`, is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
@@ -130,7 +130,7 @@ With an empty query the popup shows a one-line hint listing the filters, and fil
 3. Segments may be skipped: `postgres.pw` matches `postgres.local.password`.
 4. Free-text terms also match aliases, notes, type names and non-secret values (for example, part of an IP address or a port).
 
-**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by soonest expiry (with `@`), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
+**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then stale ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
 
 **Abbreviation table (v1 defaults, user-editable)**
 

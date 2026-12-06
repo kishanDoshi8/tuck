@@ -54,7 +54,7 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
     let entries = vault.entries();
 
     let now = SystemTime::now();
-    let items = search::search(&query, &entries, &abbreviations)
+    let items = search::search(&query, &entries, &abbreviations, now)
         .into_iter()
         .take(MAX_RESULTS)
         .map(|hit| ItemSummary {
