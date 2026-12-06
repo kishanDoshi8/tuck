@@ -66,7 +66,8 @@ makes it into one goes. The vault is a standard KeePass file, so KeePassXC can o
 - Masked secrets in results; reveal for 10 seconds
 - Encrypted KDBX 4 vault, master password, auto-lock
 - Clipboard hygiene: excluded from Win+V history and cloud sync, auto-clear, auto-paste
-- Management window: vault tree, edit, rename, stale view, settings, hotkey recorder
+- Management window: vault tree with filter, edit in place, rename items and branches,
+  expiring filter, settings, hotkey recorder
 
 Later: templates with `{{name}}` blanks, `#tags`, import/export (`.env`, CSV, Postman),
 a `tuck find` CLI, macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later).

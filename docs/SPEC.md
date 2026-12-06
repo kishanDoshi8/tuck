@@ -184,6 +184,7 @@ From the search popup, the selected value goes to the app the user was in before
 | Shift+Enter | Paste into the previous window (auto-paste) |
 | Ctrl+Enter | Copy without closing, to grab several fields in a row |
 | Ctrl+R | Reveal a masked value in the popup for 10 seconds |
+| Ctrl+O | Open the management window on the selected item |
 | Esc | Close |
 
 Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-paste; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
@@ -202,13 +203,14 @@ The first prototype typed the value as one Unicode keystroke per character inste
 
 ## Management window
 
-A small desktop window for everything that doesn't belong in the popups: organizing, editing and settings. It opens from the tray icon.
+A normal desktop window for everything that doesn't belong in the popups: organizing, editing and settings. It opens from the tray menu (Manage…) and with Ctrl+O in the popup, which hides the popup and selects the item highlighted there. It is created when opened and destroyed when closed, so no revealed value or unsaved edit stays behind in a hidden window. When the vault is locked it shows the popup's unlock screen; locking (by hand or by the unlock policy) drops unsaved edits and revealed values.
 
-- **Vault tree:** items shown as a tree built from dotted keys. Select an item to edit its value, type, secret flag, expiry, aliases and note.
-- **Rename and move:** renaming a parent key (`acme` to `acme-corp`) renames all its children.
-- **Stale view:** expired items in one list, to refresh or delete.
-- **Settings:** save and retrieve hotkeys, unlock preset, clipboard clear time, abbreviation table, master password change.
-- **Hotkey recorder:** press a combination to set it; the app reports at once if Windows or another app already owns it.
+- **Vault tree:** on the left, items as a tree built from dotted keys (`stripe` > `test` > `secret_key`), siblings sorted by name; a key can be an item and a branch at once (`acme` and `acme.staging.token`). A secret shows a lock, other types a chip, stale items are dimmed. The filter box above it takes the search box grammar (terms, `ip:`, `*`, `@`) and uses the same ranked search; while filtering, every match is shown with its branches open and the best match is selected. ↑/↓ move from the filter box or the tree, ←/→ close and open branches, Ctrl+F returns to the filter. An **Expiring** button toggles the `@` filter: items that expire, stale ones last. There is no separate stale list.
+- **Details:** on the right, the selected item's key, value, type, secret flag, expiry, aliases, note, and created / updated / last used times, all edited in place. Nothing is saved until **Save changes** (Ctrl+S); unsaved edits are kept until the user saves or discards them, and selecting another item or closing the window asks first. The value is masked for secrets and a one-line preview otherwise; **Reveal** (Ctrl+R) shows it for 10 seconds, and **Edit value** fetches it the same way to edit. Changing the value detects the type again unless the user picks one. The expiry takes the save box grammar without `@` (`2h`, `2027-03-31`) or can be removed. Saving a new key renames the item in place (the KDBX entry keeps its identity, history and usage count); a key taken by another item is refused.
+- **Rename a branch:** selecting a branch shows how many items are under it and renames them all at once (`acme` to `acme-corp` renames `acme`, `acme.staging.token`, …). If any new key is taken, nothing changes.
+- **Delete:** Delete… (or the Delete key outside text fields) asks first, then removes the item for good. There is no trash yet; the vault's rolling backups still hold it until they rotate out.
+- **Settings:** the fields of config.json. Hotkeys are set by pressing the combination (the current hotkeys are off while recording); the new one is registered before the old one is released, so a hotkey that Windows or another app owns is reported at once and the old one keeps working. Hotkeys, the unlock preset and the save popup's key tips apply at once; a preset without quick unlock also forgets the kept password. The vault path applies after a restart, which the page offers.
+- **Later:** clipboard clear time, the abbreviation table and changing the master password, which live in the vault; drag-and-drop reorganizing.
 
 ## Security model
 
@@ -218,7 +220,7 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 - **Cryptography:** KDBX 4's Argon2id key derivation and ChaCha20 encryption. No custom cryptography.
 - **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, and titles that are not valid keys, are left untouched and kept on save.
 - **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest). If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
-- **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-paste happen in Rust, so a secret value crosses to the web frontend only when the user reveals it (Ctrl+R), and the popup drops it after 10 seconds.
+- **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-paste happen in Rust, so a secret value crosses to the web frontend only through the reveal command: when the user reveals it (Ctrl+R), which shows it for 10 seconds, or chooses Edit value in the management window, which keeps it until the edit is saved or discarded, the vault locks or the window closes.
 - **Unlock policy:** a preset the user picks in settings (see docs/decisions/0002-unlock-policy.md). The default, **Balanced**, asks for the master password rarely:
 
   | Preset | Master password | Quick unlock (Windows Hello) | Locks |
