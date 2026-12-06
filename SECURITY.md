@@ -1,13 +1,17 @@
 # Security
 
-**Status: pre-alpha. The code has not been independently audited, and will not be at
-launch. Do not store real secrets in it yet.**
+**Status: beta. The code has had internal security reviews, but no independent audit. Keep a backup of your vault, and weigh that before storing high-value
+secrets.**
+
+## Supported versions
+
+Only the latest release gets security fixes.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Use GitHub's private vulnerability reporting
-("Security" tab -> "Report a vulnerability") once the repository is public.
-<!-- TODO: enable private vulnerability reporting on GitHub, or add a contact here. -->
+Please do not open a public issue. Use GitHub's private vulnerability reporting:
+the repository's **Security** tab, then **Report a vulnerability**
+([direct link](https://github.com/kishanDoshi8/tuck/security/advisories/new)).
 
 ## Security model
 
@@ -17,13 +21,21 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   password. Nothing is stored in plaintext, secret or not.
 - **No custom crypto:** KDBX 4's Argon2id key derivation and ChaCha20 encryption, via
   the `keepass` crate. The vault also opens in KeePassXC.
-- **Atomic writes:** write a temp file, then rename it over the vault.
+- **Atomic writes:** write a temp file, then rename it over the vault, after copying
+  the previous file to one of five rolling backups. If another program changed the
+  file since it was opened, the save is refused instead of overwriting it.
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys and
-  metadata only; a value reaches the frontend only when it is copied, typed or revealed.
+  metadata only. A value reaches the frontend only when it is revealed (Ctrl+R) or
+  fetched to edit in the management window, and as the clipboard text shown in the
+  save box. Copy and auto-paste go from the vault to the clipboard in Rust.
+- **Log:** a small local error log (startup, locks, internal errors). It never holds
+  values or key names.
+- **Start with Windows:** a per-user `HKCU\...\Run` value named `tuck`, removed by the
+  uninstaller.
 - **Unlock policy:** presets; the default (Balanced) asks for the master password once per Windows sign-in and at least every 14 days, uses Windows Hello after Windows lock or sleep, and has no idle timeout. See docs/SPEC.md and docs/decisions/0002-unlock-policy.md.
 - **No network access.**
 
-## Threat model (draft)
+## Threat model
 
 ### What we protect
 
@@ -37,14 +49,15 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 | Threat | Example | Mitigation |
 |---|---|---|
 | Someone reading the vault file | stolen disk, backup, synced folder | KDBX 4 (Argon2id + ChaCha20) |
-| Clipboard history | Win+V history, clipboard managers | `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0` on every copy |
-| Cloud clipboard sync | Windows "sync across devices" | `CanUploadToCloudClipboard = 0` |
+| Clipboard history | Win+V history, clipboard managers | `ExcludeClipboardContentFromMonitorProcessing` on every copy |
+| Cloud clipboard sync | Windows "sync across devices" | the same format, which also covers cloud sync |
 | Value captured on quick save | you copied it before pressing the save hotkey | after saving: clear the clipboard (removing the Win+V history item is planned for v2); or type short values into the popup |
 | Values left on the clipboard | pasting into the wrong window later | auto-clear after 30 s, only if the clipboard still holds our value; Shift+Enter puts the value on the clipboard only for about 1.5 s around its Ctrl+V, then restores what was there |
 | Shoulder surfing / screen sharing | popup shows the value | secrets masked; reveal is explicit and lasts 10 s |
 | Wrong environment | `stripe.test` vs `stripe.live` | close matches are both shown; the fully resolved key is always visible before copying |
 | Leaks through our own code | logs, crash dumps, `Debug` output, error messages | redacted `Debug`, no logging of values, review rule in CONTRIBUTING |
-| Malicious dependency | compromised crate | few dependencies, ask-before-adding policy, committed lockfile, no network code |
+| Malicious dependency | compromised crate | few dependencies, ask-before-adding policy, committed lockfile, no network code; release builds run without write tokens, actions pinned to commit SHAs |
+| Tampered download | modified installer | SHA256SUMS.txt and a GitHub build attestation on every release |
 
 ### Does not protect against
 
@@ -57,7 +70,11 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 ### Known limitations and open questions
 
 - Memory wiping is best-effort: Rust can leave copies behind (reallocations, swap, the
-  OS clipboard, the webview).
+  OS clipboard, the webview). Values passed to and from the webview (a revealed value,
+  the save box text, the master password while unlocking) are not wiped.
+- Notes are stored inside the encrypted file but are not a protected field, and are
+  shown in full in the management window; do not put secrets in notes.
+- The installer is not code-signed yet, so Windows SmartScreen warns about it.
 - Windows Hello quick unlock keeps the master password in memory (encrypted for this
   process with `CryptProtectMemory`) while the app runs. Hello is a consent check: code
   running as the user could decrypt it without passing Hello.

@@ -1,6 +1,6 @@
-# Tuck — Design Spec (v1 draft)
+# Tuck — Design Spec (v1)
 
-Dec 2, 2026 · @Kishan
+Dec 7, 2026 · @Kishan
 
 ## Overview
 

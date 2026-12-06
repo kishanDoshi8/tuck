@@ -20,7 +20,7 @@ two seconds, find in three, months later.
 
 **[docs/SPEC.md](docs/SPEC.md) is the source of truth** for keys, grammar, detection,
 search, and the security model. Read the relevant section before working on a module.
-Decisions live in [docs/decisions/](docs/decisions/). Status: pre-alpha, not audited.
+Decisions live in [docs/decisions/](docs/decisions/). Status: beta (v1 release candidate), not independently audited.
 
 Keys read as `topic.context.field`: `github.work.token`, `postgres.local.password`,
 `aws.dev.access_key_id`, `acme.staging.client_id`. ASCII letters (case kept, but
@@ -45,13 +45,17 @@ crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app; React + TypeScript frontend
   src/                frontend: receives keys and metadata only, never values
     popup/            the popup: Popup.tsx switches between Search, Save and Unlock views
+    manage/           the management window: tree, details, quick add, settings
     shared/           code for every window: api.ts (typed commands), key hints, icons
   src-tauri/src/      Rust side; main.rs only wires the modules together
-    commands/         commands the frontend calls, by area (app, vault, items, save)
+    commands/         commands the frontend calls, by area (app, vault, items, save,
+                      manage, settings)
     state.rs          shared state: open vault, lock timing, quick unlock
     error.rs          CommandError { code, message } returned by every command
-    popup.rs, tray.rs, hotkeys.rs, clipboard.rs, lock.rs (unlock policy), config.rs
-    platform/         OS integration (auto-paste, session lock, Windows Hello); all unsafe code
+    popup.rs, manager.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
+    lock.rs (unlock policy), config.rs, log.rs (error log)
+    platform/         OS integration (auto-paste, session lock, Windows Hello, start
+                      with Windows, single instance); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs)
 .claude/              settings, hooks, skills for Claude Code
 ```
