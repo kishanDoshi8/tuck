@@ -8,6 +8,7 @@
 //!   cargo run -p tuck-cli -- vault init scratch.kdbx
 //!   cargo run -p tuck-cli -- vault add scratch.kdbx "postgres.local.host" 203.0.113.10:5432
 //!   cargo run -p tuck-cli -- vault list scratch.kdbx pg.host
+//!   cargo run -p tuck-cli -- vault seed big.kdbx --count 500
 //!
 //! The vault commands read the master password from stdin, and it is shown as
 //! typed. Values given as arguments end up in shell history. Both are fine for
@@ -19,15 +20,16 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use tuck_core::abbrev::Abbreviations;
-use tuck_core::detect::detect;
+use tuck_core::detect::{ValueKind, detect};
 use tuck_core::key::Key;
 use tuck_core::parse::parse_save_input;
-use tuck_core::search::matches;
+use tuck_core::query::parse_query;
+use tuck_core::search::search;
 use tuck_core::store::{Entry, Vault};
 
 #[derive(Debug, Parser)]
@@ -43,7 +45,7 @@ enum Command {
     Parse { input: String },
     /// Detect the kind of a value, e.g. `203.0.113.10:5432`
     Detect { value: String },
-    /// Show which keys match a search query
+    /// Rank keys against a search query, best first, like the popup
     Search {
         query: String,
         #[arg(required = true)]
@@ -60,7 +62,7 @@ enum Command {
 enum VaultCommand {
     /// Create a new, empty vault
     Init { path: PathBuf },
-    /// List items, optionally only those matching a search query
+    /// List items, or only those matching a search query, best first
     List {
         path: PathBuf,
         query: Option<String>,
@@ -80,6 +82,12 @@ enum VaultCommand {
     },
     /// Delete an item
     Rm { path: PathBuf, key: String },
+    /// Create a vault full of fake items, to try search with many keys
+    Seed {
+        path: PathBuf,
+        #[arg(long, default_value_t = 500)]
+        count: usize,
+    },
 }
 
 fn main() -> Result<()> {
@@ -94,20 +102,25 @@ fn main() -> Result<()> {
             println!("{:?}", detect(&value));
         }
         Command::Search { query, keys } => {
+            let query = parse_query(&query)?;
             let abbreviations = Abbreviations::default();
+            let mut entries = Vec::new();
             for raw in &keys {
                 let key = Key::parse(raw)?;
-                let mark = if matches(&query, &key, &abbreviations) {
-                    "match"
-                } else {
-                    "-"
-                };
-                let secret = if abbreviations.is_secret_name(&key) {
+                let secret = abbreviations.is_secret_name(&key);
+                entries.push(Entry::new(key, "", ValueKind::Text, secret));
+            }
+            for hit in search(&query, &entries, &abbreviations) {
+                let secret = if hit.entry.secret {
                     "  (secret name)"
                 } else {
                     ""
                 };
-                println!("{mark:>5}  {key}{secret}");
+                println!(
+                    "{:<12} {}{secret}",
+                    format!("{:?}", hit.tier),
+                    hit.entry.key
+                );
             }
         }
         Command::Vault { command } => run_vault(command)?,
@@ -127,15 +140,13 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             println!("created {}", path.display());
         }
         VaultCommand::List { path, query } => {
+            let query = parse_query(query.as_deref().unwrap_or(""))?;
             let vault = open(&path)?;
             let abbreviations = vault.abbreviations()?;
+            let entries = vault.entries();
             let now = SystemTime::now();
-            for entry in vault.entries() {
-                if let Some(query) = &query
-                    && !matches(query, &entry.key, &abbreviations)
-                {
-                    continue;
-                }
+            for hit in search(&query, &entries, &abbreviations) {
+                let entry = hit.entry;
                 let secret = if entry.secret { "*" } else { " " };
                 let stale = if entry.expires_at.is_some_and(|at| at <= now) {
                     "  (expired)"
@@ -189,8 +200,97 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             vault.save()?;
             println!("removed {key}");
         }
+        VaultCommand::Seed { path, count } => {
+            let password = read_password()?;
+            if password.is_empty() {
+                bail!("the master password must not be empty");
+            }
+            let mut vault = Vault::create(&path, &password)?;
+            let abbreviations = vault.abbreviations()?;
+            let now = SystemTime::now();
+            for entry in fake_entries(count, now, &abbreviations)? {
+                vault.insert(&entry)?;
+            }
+            vault.save()?;
+            println!("created {} with {count} fake items", path.display());
+        }
     }
     Ok(())
+}
+
+const SEED_TOPICS: [&str; 20] = [
+    "acme", "billing", "github", "postgres", "redis", "stripe", "aws", "sentry", "grafana",
+    "jenkins", "mailer", "search", "docker", "vault", "kafka", "ldap", "s3", "cdn", "crm", "erp",
+];
+const SEED_CONTEXTS: [&str; 5] = ["local", "dev", "staging", "test", "prod"];
+const SEED_FIELDS: [&str; 10] = [
+    "host",
+    "url",
+    "username",
+    "password",
+    "token",
+    "client_id",
+    "api_key",
+    "connect",
+    "email",
+    "secret_key",
+];
+const MINUTE: Duration = Duration::from_secs(60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Fake items in `topic.context.field` shape, the same every run. Some are
+/// recently used, some expire (a few already have), some have notes, so
+/// ranking, `@` and stale rows all have something to show.
+fn fake_entries(
+    count: usize,
+    now: SystemTime,
+    abbreviations: &Abbreviations,
+) -> Result<Vec<Entry>> {
+    let mut entries = Vec::with_capacity(count);
+    for n in 0..count {
+        let topic = SEED_TOPICS[n % SEED_TOPICS.len()];
+        let context = SEED_CONTEXTS[(n / SEED_TOPICS.len()) % SEED_CONTEXTS.len()];
+        let field =
+            SEED_FIELDS[(n / (SEED_TOPICS.len() * SEED_CONTEXTS.len()) + n) % SEED_FIELDS.len()];
+        let round = n / (SEED_TOPICS.len() * SEED_CONTEXTS.len() * SEED_FIELDS.len());
+        let raw = if round == 0 {
+            format!("{topic}.{context}.{field}")
+        } else {
+            format!("{topic}.{context}.{field}_{round}")
+        };
+        let value = fake_value(field, topic, context, n);
+        let key = Key::parse(&raw)?;
+        let kind = detect(&value);
+        let secret = abbreviations.is_secret_name(&key);
+        let mut entry = Entry::new(key, &value, kind, secret);
+        if n % 3 == 0 {
+            entry.last_used_at = now.checked_sub(MINUTE * u32::try_from(n)?);
+        }
+        if n % 23 == 0 {
+            entry.expires_at = now.checked_sub(DAY);
+        } else if n % 11 == 0 {
+            entry.expires_at = now.checked_add(DAY * u32::try_from(n % 30 + 1)?);
+        }
+        if n % 50 == 0 {
+            entry.note = Some(String::from("rotated every quarter"));
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+fn fake_value(field: &str, topic: &str, context: &str, n: usize) -> String {
+    let host = n % 250 + 1;
+    match field {
+        "host" => format!("203.0.113.{host}:5432"),
+        "url" => format!("https://{topic}.{context}.example.com"),
+        "username" => format!("{topic}_{context}_user"),
+        "email" => format!("{topic}.{context}@example.com"),
+        "client_id" => format!("00000000-0000-4000-8000-{n:012}"),
+        "connect" => format!("psql -h 192.0.2.{host} -U {topic}"),
+        "password" => format!("fake-password-{n}"),
+        _ => format!("fake-{topic}-{context}-{field}-{n:04}"),
+    }
 }
 
 fn open(path: &Path) -> Result<Vault> {
