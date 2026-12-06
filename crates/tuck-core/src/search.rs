@@ -1,23 +1,314 @@
-//! Per-segment fuzzy search (docs/SPEC.md, "Searching").
+//! Search and ranking (docs/SPEC.md, "Searching").
 //!
 //! Matching rules from the spec:
 //! 1. Split the query and each key into segments on `.`.
 //! 2. Each query segment must match a key segment, in order, by prefix, by
 //!    the abbreviation table, or by subsequence (`pw` matches `password`).
 //! 3. Key segments may be skipped: `postgres.pw` matches `postgres.local.password`.
+//! 4. Free-text terms also match aliases, notes, type names and non-secret
+//!    values. Secret values are never searched: a match would reveal
+//!    something about them.
 //!
-//! Matching ignores ASCII case. [`match_positions`] also says which
-//! characters matched, so the popup can bold them: typed letters for a
-//! subsequence match, the whole word for an abbreviation match. Within a
-//! segment the first matching letters are taken, which is good enough for
-//! highlighting until scoring picks better ones. [`matches`] is the yes/no
-//! form of the same check, so the two never disagree. Both work on keys only;
-//! filters (`ip:`, `*`, `@`), aliases, notes and ranking are not implemented
-//! yet. The spec names the `nucleo` crate for fuzzy scoring within ranking
-//! tiers (not added).
+//! A prefix match may start at any word of a segment (words are separated by
+//! `_` or `-`), so `key` matches `secret_key` by prefix.
+//!
+//! Ranking: every term must match, and an item ranks by its weakest term
+//! ([`Tier`]). Within a tier, a smaller penalty ranks higher: skipped
+//! segments, unmatched segments and spread-out letters add to it. Ties go to
+//! the most recently used item, then alphabetical order.
+//!
+//! Matching ignores ASCII case. Highlights show which characters matched,
+//! so the popup can bold them: the typed letters, or the whole word for an
+//! abbreviation match that is not also a subsequence (`link` bolds `url`).
+
+use std::cmp::Ordering;
+use std::time::SystemTime;
 
 use crate::abbrev::Abbreviations;
 use crate::key::Key;
+use crate::query::Query;
+use crate::store::Entry;
+
+/// How a term matched an item, best first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tier {
+    /// The term is the whole key.
+    Exact,
+    /// Every query segment is a prefix of a key segment (or of a word in it).
+    Prefix,
+    /// At least one query segment matched only through the abbreviation table.
+    Abbreviation,
+    /// At least one query segment matched only as scattered letters.
+    Subsequence,
+    /// The term matched an alias, the note or the type name.
+    AliasOrNote,
+    /// The term appears in the (non-secret) value.
+    Value,
+}
+
+/// One search result.
+#[derive(Debug, Clone)]
+pub struct Hit<'a> {
+    pub entry: &'a Entry,
+    /// The weakest tier among the query's terms.
+    pub tier: Tier,
+    /// Per key segment, the character positions the terms matched.
+    pub highlights: Vec<Vec<usize>>,
+    penalty: u32,
+}
+
+/// Penalty weights. Skipping a segment in the middle of a match matters more
+/// than an unmatched trailing segment or letters that are spread out.
+const SKIPPED_SEGMENT: u32 = 10;
+const UNMATCHED_SEGMENT: u32 = 2;
+const NOT_AT_SEGMENT_START: u32 = 3;
+const LETTER_GAP: u32 = 1;
+
+/// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`) are
+/// applied before ranking. With `@`, items that expire soonest (stale ones
+/// first) come before recency.
+pub fn search<'a>(
+    query: &Query,
+    entries: &'a [Entry],
+    abbreviations: &Abbreviations,
+) -> Vec<Hit<'a>> {
+    let mut hits: Vec<Hit<'a>> = entries
+        .iter()
+        .filter(|entry| passes_filters(query, entry))
+        .filter_map(|entry| rank(&query.terms, entry, abbreviations))
+        .collect();
+    hits.sort_by(|a, b| compare(query, a, b));
+    hits
+}
+
+fn passes_filters(query: &Query, entry: &Entry) -> bool {
+    (query.kinds.is_empty() || query.kinds.contains(&entry.kind))
+        && (!query.secret_only || entry.secret)
+        && (!query.expiring || entry.expires_at.is_some())
+}
+
+fn compare(query: &Query, a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
+    let by_expiry = || {
+        if query.expiring {
+            a.entry.expires_at.cmp(&b.entry.expires_at)
+        } else {
+            Ordering::Equal
+        }
+    };
+    a.tier
+        .cmp(&b.tier)
+        .then(a.penalty.cmp(&b.penalty))
+        .then_with(by_expiry)
+        .then_with(|| recency(b.entry.last_used_at).cmp(&recency(a.entry.last_used_at)))
+        .then_with(|| {
+            let a_key = a.entry.key.to_string().to_ascii_lowercase();
+            let b_key = b.entry.key.to_string().to_ascii_lowercase();
+            a_key.cmp(&b_key)
+        })
+}
+
+/// Never-used items sort after used ones.
+fn recency(time: Option<SystemTime>) -> SystemTime {
+    time.unwrap_or(SystemTime::UNIX_EPOCH)
+}
+
+/// Ranks one entry against all terms, or `None` if a term does not match.
+fn rank<'a>(terms: &[String], entry: &'a Entry, abbreviations: &Abbreviations) -> Option<Hit<'a>> {
+    let mut hit = Hit {
+        entry,
+        tier: Tier::Exact,
+        highlights: vec![Vec::new(); entry.key.segments().len()],
+        penalty: 0,
+    };
+    for term in terms {
+        let found = rank_term(term, entry, abbreviations)?;
+        hit.tier = hit.tier.max(found.tier);
+        hit.penalty += found.penalty;
+        for (all, new) in hit.highlights.iter_mut().zip(found.highlights) {
+            all.extend(new);
+            all.sort_unstable();
+            all.dedup();
+        }
+    }
+    Some(hit)
+}
+
+/// The best way `term` matches `entry`: in the key first, then aliases,
+/// note and type name, then the value. Matches outside the key highlight
+/// nothing.
+fn rank_term(term: &str, entry: &Entry, abbreviations: &Abbreviations) -> Option<KeyMatch> {
+    if let Some(found) = match_key(term, &entry.key, abbreviations) {
+        return Some(found);
+    }
+    let in_alias = entry.aliases.iter().any(|alias| {
+        Key::parse(alias).is_ok_and(|alias| match_key(term, &alias, abbreviations).is_some())
+    });
+    let in_note = entry
+        .note
+        .as_deref()
+        .is_some_and(|note| contains_ignore_case(note, term));
+    let is_type = entry.kind.filter_name().eq_ignore_ascii_case(term);
+    if in_alias || in_note || is_type {
+        return Some(KeyMatch::outside_key(Tier::AliasOrNote));
+    }
+    if !entry.secret && contains_ignore_case(&entry.value, term) {
+        return Some(KeyMatch::outside_key(Tier::Value));
+    }
+    None
+}
+
+/// How a term matched an entry.
+struct KeyMatch {
+    tier: Tier,
+    penalty: u32,
+    highlights: Vec<Vec<usize>>,
+}
+
+impl KeyMatch {
+    fn outside_key(tier: Tier) -> Self {
+        Self {
+            tier,
+            penalty: 0,
+            highlights: Vec::new(),
+        }
+    }
+}
+
+fn match_key(term: &str, key: &Key, abbreviations: &Abbreviations) -> Option<KeyMatch> {
+    let segments = key.segments();
+    if term.eq_ignore_ascii_case(&key.to_string()) {
+        let highlights = segments
+            .iter()
+            .map(|segment| (0..segment.chars().count()).collect())
+            .collect();
+        return Some(KeyMatch {
+            tier: Tier::Exact,
+            penalty: 0,
+            highlights,
+        });
+    }
+
+    let mut highlights = vec![Vec::new(); segments.len()];
+    let mut tier = Tier::Prefix;
+    let mut penalty = 0;
+    let mut next = 0;
+    let mut first_matched = None;
+    let mut matched = 0;
+
+    for query_segment in term.split('.') {
+        let (index, found) =
+            segments
+                .iter()
+                .enumerate()
+                .skip(next)
+                .find_map(|(index, key_segment)| {
+                    match_segment(query_segment, key_segment, abbreviations)
+                        .map(|found| (index, found))
+                })?;
+        tier = tier.max(found.tier);
+        penalty += found.penalty;
+        highlights[index] = found.positions;
+        first_matched.get_or_insert(index);
+        matched += 1;
+        next = index + 1;
+    }
+
+    let span = next - first_matched.unwrap_or(0);
+    penalty += SKIPPED_SEGMENT * count(span - matched);
+    penalty += UNMATCHED_SEGMENT * count(segments.len() - matched);
+    Some(KeyMatch {
+        tier,
+        penalty,
+        highlights,
+    })
+}
+
+/// How one query segment matched one key segment.
+struct SegmentMatch {
+    tier: Tier,
+    penalty: u32,
+    positions: Vec<usize>,
+}
+
+fn match_segment(
+    query: &str,
+    segment: &str,
+    abbreviations: &Abbreviations,
+) -> Option<SegmentMatch> {
+    if let Some(start) = word_prefix_start(query, segment) {
+        let penalty = if start == 0 { 0 } else { NOT_AT_SEGMENT_START };
+        return Some(SegmentMatch {
+            tier: Tier::Prefix,
+            penalty,
+            positions: (start..start + query.chars().count()).collect(),
+        });
+    }
+    let letters = subsequence_positions(query, segment);
+    if let Some(range) = abbreviations.expansion_in(query, segment) {
+        // Ranked as an abbreviation; highlighted by the typed letters when
+        // they are also there, which reads more naturally.
+        return Some(SegmentMatch {
+            tier: Tier::Abbreviation,
+            penalty: 0,
+            positions: letters.unwrap_or_else(|| range.collect()),
+        });
+    }
+    let positions = letters?;
+    let spread = match (positions.first(), positions.last()) {
+        (Some(first), Some(last)) => last - first + 1 - positions.len(),
+        _ => 0,
+    };
+    Some(SegmentMatch {
+        tier: Tier::Subsequence,
+        penalty: LETTER_GAP * count(spread),
+        positions,
+    })
+}
+
+/// Where `query` starts as a prefix of `segment` or of one of its words
+/// (separated by `_` or `-`), as a character index. An empty query (`stripe.`
+/// while typing) matches at 0.
+fn word_prefix_start(query: &str, segment: &str) -> Option<usize> {
+    let chars: Vec<char> = segment.chars().collect();
+    let query: Vec<char> = query.chars().collect();
+    (0..chars.len().max(1))
+        .filter(|&start| start == 0 || matches!(chars[start - 1], '_' | '-'))
+        .find(|&start| {
+            chars.len() >= start + query.len()
+                && chars[start..start + query.len()]
+                    .iter()
+                    .zip(&query)
+                    .all(|(a, b)| a.eq_ignore_ascii_case(b))
+        })
+}
+
+/// Positions of the query's characters in order inside `segment`, taking the
+/// first match for each.
+fn subsequence_positions(query: &str, segment: &str) -> Option<Vec<usize>> {
+    let mut chars = segment.chars().enumerate();
+    query
+        .chars()
+        .map(|query_char| {
+            chars
+                .find(|(_, c)| c.eq_ignore_ascii_case(&query_char))
+                .map(|(position, _)| position)
+        })
+        .collect()
+}
+
+fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
+    let needle = needle.as_bytes();
+    needle.is_empty()
+        || haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle))
+}
+
+/// A segment count as a penalty factor; keys never have billions of segments.
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
 
 /// Returns `true` if every segment of `query` matches a segment of `key`, in
 /// order. Key segments may be skipped; an empty query segment (`stripe.`)
@@ -35,55 +326,18 @@ pub fn match_positions(
     key: &Key,
     abbreviations: &Abbreviations,
 ) -> Option<Vec<Vec<usize>>> {
-    let segments = key.segments();
-    let mut positions = vec![Vec::new(); segments.len()];
-    let mut next = 0;
-
-    for query_segment in query.split('.') {
-        let (index, found) =
-            segments
-                .iter()
-                .enumerate()
-                .skip(next)
-                .find_map(|(index, key_segment)| {
-                    segment_positions(query_segment, key_segment, abbreviations)
-                        .map(|found| (index, found))
-                })?;
-        positions[index] = found;
-        next = index + 1;
+    if query.is_empty() {
+        return Some(vec![Vec::new(); key.segments().len()]);
     }
-    Some(positions)
-}
-
-fn segment_positions(
-    query_segment: &str,
-    key_segment: &str,
-    abbreviations: &Abbreviations,
-) -> Option<Vec<usize>> {
-    subsequence_positions(query_segment, key_segment).or_else(|| {
-        abbreviations
-            .expansion_in(query_segment, key_segment)
-            .map(Iterator::collect)
-    })
-}
-
-/// Positions of the query's characters in order inside `key_segment`, taking
-/// the first match for each.
-fn subsequence_positions(query_segment: &str, key_segment: &str) -> Option<Vec<usize>> {
-    let mut key_chars = key_segment.chars().enumerate();
-    query_segment
-        .chars()
-        .map(|query_char| {
-            key_chars
-                .find(|(_, key_char)| key_char.eq_ignore_ascii_case(&query_char))
-                .map(|(position, _)| position)
-        })
-        .collect()
+    match_key(query, key, abbreviations).map(|found| found.highlights)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::detect::ValueKind;
+    use crate::query::parse_query;
+    use std::time::Duration;
 
     /// `matches` with the default abbreviation table.
     fn found(query: &str, key: &str) -> bool {
@@ -177,6 +431,14 @@ mod tests {
     }
 
     #[test]
+    fn positions_mark_a_word_prefix() {
+        assert_eq!(
+            positions("key", "stripe.test.secret_key"),
+            Some(vec![vec![], vec![], vec![7, 8, 9]])
+        );
+    }
+
+    #[test]
     fn positions_ignore_case() {
         assert_eq!(
             positions("GH", "github.work.token"),
@@ -194,6 +456,188 @@ mod tests {
         assert_eq!(
             positions("", "github.work.token"),
             Some(vec![vec![], vec![], vec![]])
+        );
+    }
+
+    // Ranking
+
+    fn entry(key: &str, value: &str, kind: ValueKind, secret: bool) -> Entry {
+        Entry::new(Key::parse(key).unwrap(), value, kind, secret)
+    }
+
+    fn text(key: &str) -> Entry {
+        entry(key, "fake-value", ValueKind::Text, false)
+    }
+
+    /// Keys of the results for `input`, best first.
+    fn ranked(input: &str, entries: &[Entry]) -> Vec<String> {
+        let query = parse_query(input).unwrap();
+        search(&query, entries, &Abbreviations::default())
+            .iter()
+            .map(|hit| hit.entry.key.to_string())
+            .collect()
+    }
+
+    fn tier(input: &str, item: &Entry) -> Option<Tier> {
+        let query = parse_query(input).unwrap();
+        search(
+            &query,
+            std::slice::from_ref(item),
+            &Abbreviations::default(),
+        )
+        .first()
+        .map(|hit| hit.tier)
+    }
+
+    #[test]
+    fn tiers_follow_the_spec_order() {
+        let item = text("postgres.local.password");
+        assert_eq!(tier("postgres.local.password", &item), Some(Tier::Exact));
+        assert_eq!(tier("post.loc", &item), Some(Tier::Prefix));
+        assert_eq!(tier("postgres.pw", &item), Some(Tier::Abbreviation));
+        assert_eq!(tier("postgres.pswd", &item), Some(Tier::Subsequence));
+        assert!(Tier::Exact < Tier::Prefix && Tier::Subsequence < Tier::AliasOrNote);
+    }
+
+    #[test]
+    fn exact_key_ranks_first() {
+        let entries = [
+            text("stripe.test.secret_key_old"),
+            text("stripe.test.secret_key"),
+        ];
+        assert_eq!(
+            ranked("stripe.test.secret_key", &entries)[0],
+            "stripe.test.secret_key"
+        );
+    }
+
+    #[test]
+    fn prefix_beats_subsequence() {
+        // `st` is a prefix of `staging`, but only scattered letters in `sites`.
+        let entries = [text("acme.sites.token"), text("acme.staging.token")];
+        assert_eq!(
+            ranked("acme.st", &entries),
+            ["acme.staging.token", "acme.sites.token"]
+        );
+    }
+
+    #[test]
+    fn fewer_skipped_segments_rank_higher() {
+        let entries = [
+            text("aws.dev.extra.access_key_id"),
+            text("aws.dev.access_key_id"),
+        ];
+        assert_eq!(ranked("aws.acc", &entries)[0], "aws.dev.access_key_id");
+    }
+
+    #[test]
+    fn recency_breaks_ties() {
+        let mut used = text("stripe.live.secret_key");
+        used.last_used_at = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000));
+        let entries = [text("stripe.test.secret_key"), used];
+        assert_eq!(
+            ranked("stripe.sec", &entries),
+            ["stripe.live.secret_key", "stripe.test.secret_key"]
+        );
+    }
+
+    #[test]
+    fn close_environments_are_both_listed() {
+        let entries = [
+            text("stripe.test.secret_key"),
+            text("stripe.live.secret_key"),
+        ];
+        assert_eq!(ranked("stripe.sec", &entries).len(), 2);
+    }
+
+    #[test]
+    fn notes_aliases_type_names_and_values_match_in_lower_tiers() {
+        let mut noted = text("acme.prod.client_id");
+        noted.note = Some(String::from("Billing service account"));
+        let mut aliased = text("acme.prod.tax_id");
+        aliased.aliases = vec![String::from("acme.vat")];
+        let ip = entry(
+            "postgres.local.host",
+            "203.0.113.10:5432",
+            ValueKind::Ip,
+            false,
+        );
+
+        assert_eq!(tier("billing", &noted), Some(Tier::AliasOrNote));
+        assert_eq!(tier("acme.vat", &aliased), Some(Tier::AliasOrNote));
+        assert_eq!(tier("ip", &ip), Some(Tier::AliasOrNote));
+        assert_eq!(tier("5432", &ip), Some(Tier::Value));
+    }
+
+    #[test]
+    fn secret_values_are_never_searched() {
+        let secret = entry(
+            "acme.prod.token",
+            "fake-token-5432",
+            ValueKind::Secret,
+            true,
+        );
+        assert_eq!(tier("5432", &secret), None);
+    }
+
+    #[test]
+    fn every_term_must_match() {
+        let entries = [text("postgres.local.password"), text("postgres.local.host")];
+        assert_eq!(ranked("postgres pw", &entries), ["postgres.local.password"]);
+    }
+
+    #[test]
+    fn type_filters_keep_matching_kinds() {
+        let entries = [
+            entry("postgres.local.host", "203.0.113.10", ValueKind::Ip, false),
+            entry(
+                "postgres.local.url",
+                "https://example.com",
+                ValueKind::Url,
+                false,
+            ),
+        ];
+        assert_eq!(ranked("ip:", &entries), ["postgres.local.host"]);
+        assert_eq!(ranked("ip:postgres", &entries), ["postgres.local.host"]);
+        assert_eq!(ranked("ip: url:", &entries).len(), 2);
+    }
+
+    #[test]
+    fn star_keeps_only_secrets() {
+        let entries = [
+            entry(
+                "stripe.test.secret_key",
+                "fake-secret",
+                ValueKind::Secret,
+                true,
+            ),
+            text("stripe.test.publishable_key"),
+        ];
+        assert_eq!(ranked("*stripe", &entries), ["stripe.test.secret_key"]);
+    }
+
+    #[test]
+    fn at_lists_expiring_items_soonest_first() {
+        let at = |seconds| Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds));
+        let mut later = text("acme.staging.access_token");
+        later.expires_at = at(2_000);
+        let mut stale = text("acme.prod.cert");
+        stale.expires_at = at(1_000);
+        let entries = [later, stale, text("acme.prod.client_id")];
+        assert_eq!(
+            ranked("@", &entries),
+            ["acme.prod.cert", "acme.staging.access_token"]
+        );
+    }
+
+    #[test]
+    fn empty_query_lists_everything_by_recency_then_name() {
+        let mut used = text("zeta.app.token");
+        used.last_used_at = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(5));
+        let entries = [text("beta.app.token"), text("alpha.app.token"), used];
+        assert_eq!(
+            ranked("", &entries),
+            ["zeta.app.token", "alpha.app.token", "beta.app.token"]
         );
     }
 }
