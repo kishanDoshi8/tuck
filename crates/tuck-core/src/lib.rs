@@ -18,6 +18,7 @@ pub mod abbrev;
 pub mod detect;
 pub mod key;
 pub mod parse;
+pub mod query;
 pub mod search;
 pub mod store;
 pub mod tables;
