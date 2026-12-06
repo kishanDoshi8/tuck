@@ -1,0 +1,20 @@
+name: Idea or feature request
+description: Suggest something for a later version. 👍 on an existing issue counts as a vote.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the open issues first. If your idea is there, add a 👍 to it
+        (and a comment if your use case is different) instead of opening a new one.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation, not the solution. Use fake values only.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

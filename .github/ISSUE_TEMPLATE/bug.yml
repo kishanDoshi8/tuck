@@ -1,0 +1,34 @@
+name: Bug report
+description: Something does not work as described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste real values, keys or vault files.** Use fake data such as
+        `stripe.test.secret_key` and `fake-password-123`. Security problems go to
+        private vulnerability reporting (see SECURITY.md), not here.
+  - type: input
+    id: version
+    attributes:
+      label: tuck version
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected and actual result
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error log lines
+      description: Manage, Settings, Open log folder, then tuck.log. It holds no values or key names.
+      render: text
