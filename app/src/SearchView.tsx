@@ -180,11 +180,11 @@ export function SearchView({ onLocked }: Props) {
       )}
 
       <footer className="legend">
-        <Hint keys={["↵"]} label="copy" />
-        <Hint keys={["⇧", "↵"]} label="type" />
-        <Hint keys={["Ctrl", "↵"]} label="copy, stay" />
-        <Hint keys={["Ctrl", "R"]} label="reveal" />
-        <Hint keys={["Esc"]} label="close" />
+        <Hint keys={["↵"]} label="Copy" />
+        <Hint keys={["⇧", "↵"]} label="Type" />
+        <Hint keys={["Ctrl", "↵"]} label="Copy, stay" />
+        <Hint keys={["Ctrl", "R"]} label="Reveal" />
+        <Hint keys={["Esc"]} label="Close" />
       </footer>
     </section>
   );

@@ -15,14 +15,8 @@ const DONE_MS = 900;
 const MASK = "••••••••••••";
 const PLAIN_KIND = "text";
 
-/** Save box grammar (docs/SPEC.md, "Inline modifiers"), shown while typing a key. */
-const KEY_TIPS: { example: string; meaning: string }[] = [
-  { example: "topic.context.field", meaning: "dots group keys, e.g. stripe.test.secret_key" },
-  { example: "*key  key*", meaning: "secret: masked in the list" },
-  { example: "!key  key!", meaning: "not secret, even if it looks like one" },
-  { example: "key @2h", meaning: "expires after m, h, d or w" },
-  { example: "key @2027-03-31", meaning: "expires at the end of that day" },
-];
+/** Key used in the tips until the user has typed one. */
+const SAMPLE_KEY = "github.work.token";
 
 /**
  * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
@@ -245,16 +239,7 @@ export function SaveView() {
           </div>
         )}
 
-        {!editingValue && (
-          <dl className="tips">
-            {KEY_TIPS.map((tip) => (
-              <div key={tip.example} className="tip">
-                <dt>{tip.example}</dt>
-                <dd>{tip.meaning}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        {!editingValue && <KeyTips typedKey={check?.key ?? null} />}
       </div>
 
       {message && (
@@ -264,12 +249,42 @@ export function SaveView() {
       )}
 
       <footer className="legend">
-        <Hint keys={["↵"]} label="save" />
-        {check?.existing && !done && <Hint keys={["Ctrl", "↵"]} label="replace" />}
-        <Hint keys={["Tab"]} label={editingValue ? "back to key" : "edit value"} />
-        {suggestions.length > 0 && !editingValue && <Hint keys={["→"]} label="complete" />}
-        <Hint keys={["Esc"]} label="close" />
+        <Hint keys={["↵"]} label="Save" />
+        {check?.existing && !done && <Hint keys={["Ctrl", "↵"]} label="Replace" />}
+        <Hint keys={["Tab"]} label={editingValue ? "Back to key" : "Edit value"} />
+        {suggestions.length > 0 && !editingValue && <Hint keys={["→"]} label="Complete" />}
+        <Hint keys={["Esc"]} label="Close" />
       </footer>
+    </section>
+  );
+}
+
+/**
+ * A few save box options in plain words (docs/SPEC.md, "Inline modifiers"),
+ * shown with the key being typed so the effect is easy to picture.
+ */
+function KeyTips({ typedKey }: { typedKey: string | null }) {
+  const key = typedKey ?? SAMPLE_KEY;
+  const tips = [
+    { example: `${key}*`, meaning: "Hide the value (a password or token)" },
+    { example: `${key}!`, meaning: "Always show the value" },
+    { example: `${key} @2h`, meaning: "Mark it expired in 2 hours (or @30d)" },
+    { example: `${key} @2027-03-31`, meaning: "Mark it expired after a date" },
+  ];
+  return (
+    <section className="tips">
+      <h2>Key tips</h2>
+      <p className="tips-intro">
+        Name keys with dots, from general to specific: <code>{SAMPLE_KEY}</code>. Add to the end:
+      </p>
+      <dl>
+        {tips.map((tip) => (
+          <div key={tip.meaning} className="tip">
+            <dt>{tip.example}</dt>
+            <dd>{tip.meaning}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }

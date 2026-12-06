@@ -36,7 +36,7 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
   }
 
   const title = mode === "create" ? "Create a vault" : "Unlock tuck";
-  const action = mode === "create" ? "create" : "unlock";
+  const action = mode === "create" ? "Create" : "Unlock";
 
   return (
     <form className="palette password-form" onSubmit={submit}>
@@ -74,7 +74,7 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
       </div>
       <footer className="legend">
         <Hint keys={["↵"]} label={action} />
-        <Hint keys={["Esc"]} label="close" />
+        <Hint keys={["Esc"]} label="Close" />
         <span className="legend-right">{hotkey} opens tuck</span>
       </footer>
     </form>
