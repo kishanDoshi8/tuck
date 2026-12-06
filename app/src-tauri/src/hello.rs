@@ -2,16 +2,16 @@
 //! (docs/decisions/0002-unlock-policy.md).
 //!
 //! A desktop app must tie the Hello prompt to its own window, which needs
-//! the `IUserConsentVerifierInterop` COM interface. Like `autotype` and
-//! `session`, this module is allowed `unsafe` for that call; it has a
-//! SAFETY note.
-//!
-//! Status: experiment. It only asks Hello and reports the answer; nothing
-//! is unlocked with it yet.
+//! the `IUserConsentVerifierInterop` COM interface. Between a password
+//! unlock and a Hello unlock, the master password is kept encrypted with
+//! `CryptProtectMemory` (this process only), so memory dumps and the page
+//! file do not hold it in plain text. Like `autotype` and `session`, this
+//! module is allowed `unsafe` for those calls; each has a SAFETY note.
 
 #![allow(unsafe_code)]
 
 use anyhow::Result;
+use zeroize::Zeroizing;
 
 /// What Windows Hello answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +55,62 @@ pub fn verify(window: isize, message: &str) -> Result<Outcome> {
     }
 }
 
+/// The master password, encrypted in memory so only this process can
+/// decrypt it. Kept for Windows Hello quick unlock.
+pub struct ProtectedPassword {
+    /// Padded to the encryption block size.
+    bytes: Zeroizing<Vec<u8>>,
+    len: usize,
+}
+
+impl std::fmt::Debug for ProtectedPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProtectedPassword(..)")
+    }
+}
+
+impl ProtectedPassword {
+    /// Encrypts `password` in memory.
+    ///
+    /// # Errors
+    /// When Windows cannot encrypt it, or on other platforms.
+    pub fn new(password: &str) -> Result<Self> {
+        let len = password.len();
+        let padded = len.div_ceil(BLOCK_SIZE).max(1) * BLOCK_SIZE;
+        let mut bytes = Zeroizing::new(vec![0u8; padded]);
+        bytes[..len].copy_from_slice(password.as_bytes());
+        protect(&mut bytes)?;
+        Ok(Self { bytes, len })
+    }
+
+    /// Decrypts a copy of the password.
+    ///
+    /// # Errors
+    /// When Windows cannot decrypt it.
+    pub fn reveal(&self) -> Result<Zeroizing<String>> {
+        let mut copy = self.bytes.clone();
+        unprotect(&mut copy)?;
+        let text = std::str::from_utf8(&copy[..self.len])?;
+        Ok(Zeroizing::new(text.to_string()))
+    }
+}
+
+/// `CRYPTPROTECTMEMORY_BLOCK_SIZE`.
+const BLOCK_SIZE: usize = 16;
+
+#[cfg(windows)]
+use imp::{protect, unprotect};
+
+#[cfg(not(windows))]
+fn protect(_bytes: &mut [u8]) -> Result<()> {
+    anyhow::bail!("quick unlock is only implemented on Windows")
+}
+
+#[cfg(not(windows))]
+fn unprotect(_bytes: &mut [u8]) -> Result<()> {
+    anyhow::bail!("quick unlock is only implemented on Windows")
+}
+
 #[cfg(windows)]
 mod imp {
     use anyhow::Result;
@@ -62,11 +118,41 @@ mod imp {
         UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
     };
     use windows::Win32::Foundation::HWND;
+    use windows::Win32::Security::Cryptography::{
+        CRYPTPROTECTMEMORY_SAME_PROCESS, CryptProtectMemory, CryptUnprotectMemory,
+    };
     use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
     use windows::core::{HSTRING, factory};
     use windows_future::IAsyncOperation;
 
     use super::Outcome;
+
+    pub fn protect(bytes: &mut [u8]) -> Result<()> {
+        let len = u32::try_from(bytes.len())?;
+        // SAFETY: `bytes` is a valid, writable buffer of `len` bytes, and its
+        // length is a multiple of the block size (ProtectedPassword::new).
+        unsafe {
+            CryptProtectMemory(
+                bytes.as_mut_ptr().cast(),
+                len,
+                CRYPTPROTECTMEMORY_SAME_PROCESS,
+            )
+        }?;
+        Ok(())
+    }
+
+    pub fn unprotect(bytes: &mut [u8]) -> Result<()> {
+        let len = u32::try_from(bytes.len())?;
+        // SAFETY: as in `protect`; the buffer holds data it encrypted.
+        unsafe {
+            CryptUnprotectMemory(
+                bytes.as_mut_ptr().cast(),
+                len,
+                CRYPTPROTECTMEMORY_SAME_PROCESS,
+            )
+        }?;
+        Ok(())
+    }
 
     pub fn is_available() -> Result<bool> {
         let availability = UserConsentVerifier::CheckAvailabilityAsync()?.join()?;
@@ -110,6 +196,22 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn protected_password_round_trips() {
+        for password in [
+            "",
+            "fake-password-123",
+            "fake-pässword-with-ünïcode-and-more-than-32-bytes",
+        ] {
+            let protected = ProtectedPassword::new(password).unwrap();
+            if !password.is_empty() {
+                assert_ne!(&protected.bytes[..password.len()], password.as_bytes());
+            }
+            assert_eq!(protected.reveal().unwrap().as_str(), password);
+        }
+    }
 
     /// Asks Windows whether Hello is set up; prints the answer.
     #[test]

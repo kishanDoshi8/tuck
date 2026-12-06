@@ -58,6 +58,9 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 
 - Memory wiping is best-effort: Rust can leave copies behind (reallocations, swap, the
   OS clipboard, the webview).
+- Windows Hello quick unlock keeps the master password in memory (encrypted for this
+  process with `CryptProtectMemory`) while the app runs. Hello is a consent check: code
+  running as the user could decrypt it without passing Hello.
 - Auto-paste can paste into the wrong window if focus changes, and during its 1.5 s
   window another program reading the clipboard could read the value.
 - Can a Tauri app call `GetHistoryItemsAsync` / `DeleteItemFromHistory` reliably, and

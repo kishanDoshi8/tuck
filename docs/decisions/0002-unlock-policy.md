@@ -43,6 +43,23 @@ knows nothing about timers, sessions or biometrics.
 - **One fixed policy:** fewer settings, but users differ (a shared office PC vs a
   personal laptop with full-disk encryption).
 
+## Implementation (2026-12-06)
+
+- Quick unlock keeps the master password **in memory only**, encrypted with
+  `CryptProtectMemory` (`CRYPTPROTECTMEMORY_SAME_PROCESS`), not on disk. Nothing has to
+  be cleaned up at Windows sign-out, and there is no file to steal. The cost: quitting
+  the app or rebooting means typing the master password again, which is close to "once
+  per Windows sign-in" because the app runs in the tray all session.
+- Windows Hello is used as a consent check (`UserConsentVerifier`), not to derive or
+  release a key. Code running as the user could decrypt the kept password without
+  passing Hello, which the threat model already excludes ("malware running as the user
+  while the vault is unlocked"). A Hello-bound key (`KeyCredentialManager`) would close
+  that gap and is a possible later step.
+- Convenient also offers quick unlock: it never locks by itself, but the user can lock
+  from the tray.
+- Locking on Windows lock uses `WTSRegisterSessionNotification`; sleep is detected from
+  a gap in a 5-second timer.
+
 ## Consequences
 
 - The app needs Windows Hello / DPAPI integration, which means a Windows-specific

@@ -15,12 +15,13 @@ use tuck_core::detect::detect;
 use tuck_core::key::Key;
 use tuck_core::parse::{Expiry, parse_save_input};
 use tuck_core::search::match_positions;
-use tuck_core::store::{Entry, Vault};
+use tuck_core::store::{Entry, StoreError, Vault};
 use zeroize::Zeroizing;
 
 use crate::autotype::TargetWindow;
 use crate::clipboard;
 use crate::config::Config;
+use crate::hello::{self, Outcome, ProtectedPassword};
 use crate::lock::Activity;
 
 const MAX_RESULTS: usize = 50;
@@ -33,6 +34,11 @@ pub struct AppState {
     pub config: Config,
     /// Where `config` was read from, for settings changed in the popup.
     pub config_path: PathBuf,
+    /// Whether Windows Hello was set up when the app started.
+    pub hello_available: bool,
+    /// The master password for Windows Hello quick unlock; `None` until a
+    /// password unlock, and after the password age runs out.
+    pub quick_unlock: Mutex<Option<QuickUnlock>>,
     /// Set while a system dialog (Windows Hello) has focus, so losing focus
     /// does not hide the popup.
     pub keep_open: AtomicBool,
@@ -49,6 +55,12 @@ pub struct AppState {
     pub previous_window: Mutex<Option<TargetWindow>>,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
+}
+
+/// The master password kept for quick unlock, and when it was typed.
+pub struct QuickUnlock {
+    password: ProtectedPassword,
+    entered_at: SystemTime,
 }
 
 /// What the popup is open for: finding an item or saving the clipboard.
@@ -75,14 +87,55 @@ impl AppState {
         Ok(guard)
     }
 
-    /// Keeps a freshly unlocked or created vault open.
-    fn set_unlocked(&self, vault: Vault) -> Result<(), String> {
+    /// Keeps a freshly unlocked or created vault open. `password_entered_at`
+    /// is now for a password unlock, or the original time for a Hello one.
+    fn set_unlocked(&self, vault: Vault, password_entered_at: SystemTime) -> Result<(), String> {
         let mut guard = self.vault()?;
         *guard = Some(vault);
         if let Ok(mut activity) = self.activity.lock() {
-            *activity = Some(Activity::new(SystemTime::now()));
+            *activity = Some(Activity::new(password_entered_at, SystemTime::now()));
         }
         Ok(())
+    }
+
+    /// After a password unlock: keeps the password for Windows Hello, if the
+    /// preset allows quick unlock and Hello is set up.
+    fn remember_for_quick_unlock(&self, password: &str, entered_at: SystemTime) {
+        if !(self.config.unlock_preset.policy().quick_unlock && self.hello_available) {
+            return;
+        }
+        // Without it, the next unlock simply asks for the password again.
+        let Ok(password) = ProtectedPassword::new(password) else {
+            return;
+        };
+        if let Ok(mut slot) = self.quick_unlock.lock() {
+            *slot = Some(QuickUnlock {
+                password,
+                entered_at,
+            });
+        }
+    }
+
+    fn forget_quick_unlock(&self) {
+        if let Ok(mut slot) = self.quick_unlock.lock() {
+            *slot = None;
+        }
+    }
+
+    /// Forgets the quick-unlock password once it is `max_age` old, so the
+    /// master password has to be typed again (ADR 0002).
+    pub fn expire_quick_unlock(&self, now: SystemTime, max_age: Duration) {
+        if let Ok(mut slot) = self.quick_unlock.lock()
+            && slot.as_ref().is_some_and(|quick| {
+                now.duration_since(quick.entered_at).unwrap_or_default() >= max_age
+            })
+        {
+            *slot = None;
+        }
+    }
+
+    fn has_quick_unlock(&self) -> bool {
+        self.quick_unlock.lock().is_ok_and(|slot| slot.is_some())
     }
 
     /// Closes the vault; the key and decrypted entries are dropped.
@@ -113,6 +166,8 @@ pub struct Status {
     hotkey_error: Option<String>,
     mode: Mode,
     show_key_tips: bool,
+    /// Windows Hello can unlock instead of the master password.
+    quick_unlock: bool,
 }
 
 /// What the popup shows for one item. Secret values are never included.
@@ -147,30 +202,7 @@ pub fn status(state: State<'_, AppState>) -> Result<Status, String> {
         hotkey_error: state.hotkey_error.clone(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
-    })
-}
-
-/// Experiment: shows the Windows Hello prompt over the popup and reports
-/// the answer. Unlocks nothing.
-#[tauri::command]
-pub async fn test_windows_hello(
-    state: State<'_, AppState>,
-    window: tauri::WebviewWindow,
-) -> Result<String, String> {
-    if !crate::hello::is_available().map_err(|e| e.to_string())? {
-        return Ok(String::from(
-            "Windows Hello is not available on this machine",
-        ));
-    }
-    let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-    state.keep_open.store(true, Ordering::Relaxed);
-    let outcome = crate::hello::verify(handle, "Unlock tuck");
-    state.keep_open.store(false, Ordering::Relaxed);
-    let _ = window.set_focus();
-    Ok(match outcome.map_err(|e| e.to_string())? {
-        crate::hello::Outcome::Verified => String::from("Windows Hello: verified"),
-        crate::hello::Outcome::Canceled => String::from("Windows Hello: canceled"),
-        crate::hello::Outcome::Unavailable(why) => format!("Windows Hello: {why}"),
+        quick_unlock: !unlocked && state.has_quick_unlock(),
     })
 }
 
@@ -191,14 +223,65 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Resul
         return Err(String::from("the master password must not be empty"));
     }
     let vault = Vault::create(&state.config.vault_path, &password).map_err(|e| e.to_string())?;
-    state.set_unlocked(vault)
+    let now = SystemTime::now();
+    state.remember_for_quick_unlock(&password, now);
+    state.set_unlocked(vault, now)
 }
 
 #[tauri::command]
 pub async fn unlock(state: State<'_, AppState>, password: String) -> Result<(), String> {
     let password = Zeroizing::new(password);
     let vault = Vault::open(&state.config.vault_path, &password).map_err(|e| e.to_string())?;
-    state.set_unlocked(vault)
+    let now = SystemTime::now();
+    state.remember_for_quick_unlock(&password, now);
+    state.set_unlocked(vault, now)
+}
+
+/// Unlocks with Windows Hello instead of the master password, using the
+/// password kept since the last password unlock. Returns `false` when the
+/// prompt was canceled.
+#[tauri::command]
+pub async fn unlock_with_hello(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> Result<bool, String> {
+    if !state.has_quick_unlock() {
+        return Err(String::from("type the master password to unlock"));
+    }
+    let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    state.keep_open.store(true, Ordering::Relaxed);
+    let outcome = hello::verify(handle, "Unlock tuck");
+    state.keep_open.store(false, Ordering::Relaxed);
+    let _ = window.set_focus();
+    match outcome.map_err(|e| e.to_string())? {
+        Outcome::Verified => {}
+        Outcome::Canceled => return Ok(false),
+        Outcome::Unavailable(why) => return Err(format!("Windows Hello: {why}")),
+    }
+
+    let (password, entered_at) = {
+        let slot = state
+            .quick_unlock
+            .lock()
+            .map_err(|_| String::from("internal error: quick unlock lock poisoned"))?;
+        // The password age may have run out while the prompt was open.
+        let quick = slot.as_ref().ok_or("type the master password to unlock")?;
+        (
+            quick.password.reveal().map_err(|e| e.to_string())?,
+            quick.entered_at,
+        )
+    };
+    match Vault::open(&state.config.vault_path, &password) {
+        Ok(vault) => state.set_unlocked(vault, entered_at).map(|()| true),
+        Err(StoreError::WrongPassword) => {
+            // The master password was changed elsewhere.
+            state.forget_quick_unlock();
+            Err(String::from(
+                "the master password has changed; type it to unlock",
+            ))
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[tauri::command]

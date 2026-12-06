@@ -62,6 +62,7 @@ export function App() {
           mode={status.state === "noVault" ? "create" : "unlock"}
           vaultPath={status.vaultPath}
           hotkey={status.hotkey}
+          quickUnlock={status.quickUnlock}
           onDone={refresh}
         />
       )}

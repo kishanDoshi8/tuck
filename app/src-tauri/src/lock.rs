@@ -1,9 +1,10 @@
 //! Unlock policy (docs/decisions/0002-unlock-policy.md): when the open vault
 //! is locked again. A background thread checks the rules every few seconds.
 //!
-//! Locking when Windows locks is reported by `session`. Not yet: Windows
-//! Hello quick unlock; until it exists, every unlock asks for the master
-//! password.
+//! Locking when Windows locks is reported by `session`. After a lock,
+//! presets with quick unlock let Windows Hello reopen the vault with the
+//! master password kept (encrypted) in memory, until the password age runs
+//! out.
 
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -47,6 +48,8 @@ pub struct Policy {
     /// The master password must be typed again after this long, even if the
     /// vault has been in use the whole time.
     pub password_max_age: Duration,
+    /// After a lock, Windows Hello can unlock instead of the master password.
+    pub quick_unlock: bool,
 }
 
 impl Preset {
@@ -56,11 +59,13 @@ impl Preset {
                 lock_with_windows: false,
                 idle_lock: None,
                 password_max_age: 30 * DAY,
+                quick_unlock: true,
             },
             Self::Balanced => Policy {
                 lock_with_windows: true,
                 idle_lock: None,
                 password_max_age: 14 * DAY,
+                quick_unlock: true,
             },
             // "Every unlock" asks for the password, and the idle lock makes
             // sure unlocks are not far apart; the age limit then never fires
@@ -69,22 +74,25 @@ impl Preset {
                 lock_with_windows: true,
                 idle_lock: Some(10 * MINUTE),
                 password_max_age: DAY,
+                quick_unlock: false,
             },
         }
     }
 }
 
-/// When the vault was unlocked and last used.
+/// When the master password was last typed and the vault last used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Activity {
-    pub unlocked_at: SystemTime,
+    /// A Windows Hello unlock keeps the time of the password unlock it
+    /// stands in for, so the password age keeps counting.
+    pub password_entered_at: SystemTime,
     pub last_used: SystemTime,
 }
 
 impl Activity {
-    pub fn new(now: SystemTime) -> Self {
+    pub fn new(password_entered_at: SystemTime, now: SystemTime) -> Self {
         Self {
-            unlocked_at: now,
+            password_entered_at,
             last_used: now,
         }
     }
@@ -113,7 +121,7 @@ pub fn check(policy: Policy, activity: Activity, now: SystemTime, slept: bool) -
         .is_some_and(|limit| since(activity.last_used) >= limit)
     {
         Some(Reason::Idle)
-    } else if since(activity.unlocked_at) >= policy.password_max_age {
+    } else if since(activity.password_entered_at) >= policy.password_max_age {
         Some(Reason::PasswordAge)
     } else {
         None
@@ -132,6 +140,7 @@ pub fn start_watcher(app: AppHandle, policy: Policy) {
             last_tick = now;
 
             let state = app.state::<AppState>();
+            state.expire_quick_unlock(now, policy.password_max_age);
             let Some(activity) = state.activity() else {
                 continue;
             };
@@ -152,7 +161,7 @@ mod tests {
     }
 
     fn unlocked_at_zero() -> Activity {
-        Activity::new(at(0))
+        Activity::new(at(0), at(0))
     }
 
     #[test]
@@ -199,7 +208,7 @@ mod tests {
     #[test]
     fn the_password_is_asked_again_after_the_maximum_age() {
         let in_use = |day: u64| Activity {
-            unlocked_at: at(0),
+            password_entered_at: at(0),
             last_used: at(day * 86_400),
         };
         let balanced = Preset::Balanced.policy();
@@ -218,7 +227,7 @@ mod tests {
 
     #[test]
     fn a_clock_set_backwards_does_not_lock() {
-        let activity = Activity::new(at(1_000));
+        let activity = Activity::new(at(1_000), at(1_000));
         assert_eq!(check(Preset::Strict.policy(), activity, at(0), false), None);
     }
 

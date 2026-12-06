@@ -1,20 +1,53 @@
-import { useState, type FormEvent } from "react";
-import { createVault, errorText, testWindowsHello, unlock } from "./api";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { createVault, errorText, unlock, unlockWithHello } from "./api";
 import { Hint, LockIcon } from "./Kbd";
 
 interface Props {
   mode: "create" | "unlock";
   vaultPath: string;
   hotkey: string;
+  /** Windows Hello can unlock instead of the master password. */
+  quickUnlock: boolean;
   onDone: () => void;
 }
 
-export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
+export function PasswordForm({ mode, vaultPath, hotkey, quickUnlock, onDone }: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [hello, setHello] = useState("");
+  const [helloOpen, setHelloOpen] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  // Effects run twice in development (React strict mode); one prompt is enough.
+  const helloAsked = useRef(false);
+  const canUseHello = mode === "unlock" && quickUnlock;
+
+  async function askHello() {
+    if (helloOpen) return;
+    setHelloOpen(true);
+    setError("");
+    try {
+      if (await unlockWithHello()) {
+        onDone();
+        return;
+      }
+      setError("Windows Hello was canceled. Type the master password, or Ctrl+H to try again.");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setHelloOpen(false);
+      passwordRef.current?.focus();
+    }
+  }
+
+  // After a lock, ask Windows Hello right away: it is the quickest way in.
+  useEffect(() => {
+    if (canUseHello && !helloAsked.current) {
+      helloAsked.current = true;
+      void askHello();
+    }
+    // Once per popup opening: the form is re-created each time it opens.
+  }, [canUseHello]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -36,14 +69,22 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
     }
   }
 
+  function onKeyDown(event: KeyboardEvent) {
+    if (canUseHello && event.ctrlKey && event.key.toLowerCase() === "h") {
+      event.preventDefault();
+      void askHello();
+    }
+  }
+
   const title = mode === "create" ? "Create a vault" : "Unlock tuck";
   const action = mode === "create" ? "Create" : "Unlock";
 
   return (
-    <form className="palette password-form" onSubmit={submit}>
+    <form className="palette password-form" onSubmit={submit} onKeyDown={onKeyDown}>
       <div className="search-bar">
         <LockIcon />
         <input
+          ref={passwordRef}
           type="password"
           placeholder={mode === "create" ? "New master password" : "Master password"}
           autoFocus
@@ -70,24 +111,13 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
         </div>
         <h1>{title}</h1>
         <p className="path">{vaultPath}</p>
-        {mode === "unlock" && (
-          <button
-            type="button"
-            className="tips-hide"
-            onClick={() => {
-              setError("");
-              testWindowsHello().then(setHello, (e) => setHello(errorText(e)));
-            }}
-          >
-            Test Windows Hello (experiment)
-          </button>
-        )}
-        {hello && <p className="status">{hello}</p>}
+        {helloOpen && <p className="status">Waiting for Windows Hello…</p>}
         {busy && <p className="status">Deriving key…</p>}
         {error && <p className="status status-error">{error}</p>}
       </div>
       <footer className="legend">
         <Hint keys={["↵"]} label={action} />
+        {canUseHello && <Hint keys={["Ctrl", "H"]} label="Windows Hello" />}
         <Hint keys={["Esc"]} label="Close" />
         <span className="legend-right">{hotkey} opens tuck</span>
       </footer>
