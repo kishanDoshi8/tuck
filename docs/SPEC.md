@@ -220,6 +220,7 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 - **One running copy:** starting tuck again (Start menu, a second sign-in entry) opens the running copy's search popup instead of a second tray icon and a second set of hotkeys.
 - **Error log:** `logs\tuck.log` in the app's local data folder, at most 1 MB plus one older file. It records startup, locks, panics and internal or system errors, never values or key names.
 - **Install location:** per user, in `%LOCALAPPDATA%\tuck`, so installing and upgrading need no administrator rights.
+- **Vault location:** new installs create the vault at `Documents\tuck\vault.kdbx`: a user file that is easy to find, back up and open in KeePassXC, and outside the app data folder, which the uninstaller deletes when "delete application data" is ticked. Settings (config.json) and the log stay in app data. If Documents is backed up by OneDrive, the encrypted vault is synced with it; tuck refuses to save over a file that changed on disk, and the vault can be moved in Settings.
 
 ## Security model
 
@@ -285,7 +286,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 | Question | Decision |
 | --- | --- |
-| Name | Tuck; the command is `tuck`. Data stays under the platform's app data folder, not `~/.tuck` (a dotfiles tool uses that path) |
+| Name | Tuck; the command is `tuck`. Settings stay in the platform's app data folder and the vault in Documents\tuck, never `~/.tuck` (a dotfiles tool uses that path) |
 | Vault file format | KeePass KDBX 4 via the `keepass` crate; no custom format |
 | JSON child items | v2: stay linked to the parent |
 | Template placeholders | `{{name}}`, matching Postman; templates are not in v1 |

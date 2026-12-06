@@ -18,6 +18,8 @@ pub struct FirstInstance {
 
 /// Claims the single running slot. Returns `None` if tuck is already
 /// running; that copy has then been asked to open its popup.
+// Off Windows this always succeeds, but it shares the Windows signature.
+#[cfg_attr(not(windows), allow(clippy::unnecessary_wraps))]
 pub fn claim() -> Option<FirstInstance> {
     #[cfg(windows)]
     {

@@ -52,10 +52,10 @@ impl Default for Config {
 
 impl Config {
     /// Reads `config.json` from `config_dir`, or writes one with defaults
-    /// (vault in `data_dir`) so the user has a file to edit. Settings missing
+    /// (vault in `vault_dir`) so the user has a file to edit. Settings missing
     /// from an existing file, such as ones added in a newer version, are
     /// written into it with their defaults so the user can see them.
-    pub fn load_or_create(config_dir: &Path, data_dir: &Path) -> Result<Self> {
+    pub fn load_or_create(config_dir: &Path, vault_dir: &Path) -> Result<Self> {
         let path = file_path(config_dir);
         if path.exists() {
             let text = fs::read_to_string(&path)
@@ -70,7 +70,7 @@ impl Config {
         }
 
         let config = Self {
-            vault_path: data_dir.join("vault.kdbx"),
+            vault_path: vault_dir.join("vault.kdbx"),
             ..Self::default()
         };
         fs::create_dir_all(config_dir)?;

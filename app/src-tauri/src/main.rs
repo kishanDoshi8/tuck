@@ -38,7 +38,14 @@ fn main() -> anyhow::Result<()> {
             }
             log::info(&format!("tuck {} started", app.package_info().version));
             let config_dir = paths.app_config_dir()?;
-            let config = Config::load_or_create(&config_dir, &paths.app_data_dir()?)?;
+            // New vaults go to Documents\tuck: a user file that is easy to
+            // back up, and outside the app data folder that the
+            // uninstaller's "delete app data" option removes.
+            let vault_dir = paths
+                .document_dir()
+                .map(|documents| documents.join("tuck"))
+                .or_else(|_| paths.app_data_dir())?;
+            let config = Config::load_or_create(&config_dir, &vault_dir)?;
 
             let errors: Vec<String> = [
                 hotkeys::register(app.handle(), &config.hotkey, Mode::Find),
