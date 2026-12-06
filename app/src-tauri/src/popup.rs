@@ -1,0 +1,88 @@
+//! The popup window: showing it in find or save mode, focusing it, and
+//! hiding it when the user moves on.
+
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
+
+use crate::platform::{self, autotype};
+use crate::state::{AppState, Mode};
+
+const POPUP: &str = "popup";
+
+/// Shows the popup in `mode`. `previous` is the window to auto-paste into: the
+/// one focused when the find hotkey was pressed, `None` otherwise.
+pub fn show(app: &AppHandle, mode: Mode, previous: Option<autotype::TargetWindow>) {
+    let state = app.state::<AppState>();
+    if let Ok(mut slot) = state.previous_window.lock() {
+        *slot = previous;
+    }
+    if let Ok(mut slot) = state.mode.lock() {
+        *slot = mode;
+    }
+    if let Some(window) = app.get_webview_window(POPUP) {
+        let _ = window.center();
+        let _ = window.show();
+        focus(&window);
+        let _ = app.emit("popup-shown", mode);
+    }
+}
+
+/// Brings the popup to the front and gives its web content keyboard focus.
+/// Focusing only the window can leave the web view without focus (seen after
+/// the Windows Hello dialog closed), and then no key reaches the popup.
+pub fn focus(window: &WebviewWindow) {
+    let _ = window.set_focus();
+    let webview: &Webview = window.as_ref();
+    let _ = webview.set_focus();
+}
+
+pub fn hide(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(POPUP) {
+        let _ = window.hide();
+    }
+}
+
+/// Hotkey handler: the same hotkey again closes the popup; the other one
+/// switches it to its mode.
+pub fn toggle(app: &AppHandle, mode: Mode) {
+    let visible = app
+        .get_webview_window(POPUP)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
+    let current = app.state::<AppState>().mode.lock().map(|m| *m).ok();
+    if visible && current == Some(mode) {
+        hide(app);
+    } else if visible {
+        // Keep the auto-paste target from when the popup first opened.
+        let previous = app
+            .state::<AppState>()
+            .previous_window
+            .lock()
+            .ok()
+            .and_then(|slot| *slot);
+        show(app, mode, previous);
+    } else {
+        show(app, mode, autotype::foreground_window());
+    }
+}
+
+/// Hides the popup after it lost focus, unless it is still the foreground
+/// window. Keyboard focus moving into the popup's own web view also counts as
+/// a focus loss, and hiding then closed the popup the moment it opened. The
+/// check waits briefly so Windows has finished switching the foreground.
+pub fn hide_unless_still_in_front(window: &tauri::Window) {
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FOCUS_SETTLE);
+        let keep_open = window.state::<AppState>().keep_open.load(Ordering::Relaxed);
+        let in_front = platform::raw_handle(&window).is_some_and(autotype::is_foreground);
+        if !keep_open && !in_front {
+            let _ = window.hide();
+        }
+    });
+}
+
+/// How long to wait after a focus loss before checking the foreground window.
+const FOCUS_SETTLE: Duration = Duration::from_millis(80);

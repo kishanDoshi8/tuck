@@ -57,5 +57,5 @@ pub fn hide_key_tips(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 pub fn hide(app: AppHandle) {
-    crate::hide_popup(&app);
+    crate::popup::hide(&app);
 }

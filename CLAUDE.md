@@ -43,7 +43,10 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src/                frontend: receives keys and metadata only, never values
-  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, config.json
+  src-tauri/src/      Rust side; main.rs only wires the modules together
+    commands/         commands the frontend calls, by area (app, vault, items, save)
+    state.rs          shared state: open vault, lock timing, quick unlock
+    popup.rs, tray.rs, hotkeys.rs, clipboard.rs, lock.rs (unlock policy), config.rs
     platform/         OS integration (auto-paste, session lock, Windows Hello); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs)
 .claude/              settings, hooks, skills for Claude Code

@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 use crate::config::Config;
 use crate::lock::Activity;
 use crate::platform::autotype::TargetWindow;
-use crate::platform::hello::ProtectedPassword;
+use crate::platform::hello::{self, ProtectedPassword};
 
 /// Shared state for all commands, managed by Tauri.
 pub struct AppState {
@@ -60,6 +60,23 @@ pub enum Mode {
 }
 
 impl AppState {
+    /// State at startup: vault locked, popup in find mode.
+    pub fn new(config: Config, config_path: PathBuf, hotkey_error: Option<String>) -> Self {
+        Self {
+            show_key_tips: AtomicBool::new(config.show_key_tips),
+            keep_open: AtomicBool::new(false),
+            hello_available: hello::is_available().unwrap_or(false),
+            quick_unlock: Mutex::new(None),
+            config,
+            config_path,
+            hotkey_error,
+            vault: Mutex::new(None),
+            activity: Mutex::new(None),
+            previous_window: Mutex::new(None),
+            mode: Mutex::new(Mode::Find),
+        }
+    }
+
     /// The vault, for a command acting on the user's behalf: counts as use
     /// for the idle lock.
     pub fn vault(&self) -> Result<MutexGuard<'_, Option<Vault>>, String> {

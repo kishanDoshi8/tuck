@@ -85,7 +85,7 @@ pub fn copy(
     let value = value_of(&state, &key)?;
     clipboard::copy_and_clear_later(value).map_err(|e| e.to_string())?;
     if close {
-        crate::hide_popup(&app);
+        crate::popup::hide(&app);
     }
     record_use(&state, &key)
 }

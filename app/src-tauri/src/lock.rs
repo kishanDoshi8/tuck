@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::platform::session;
 use crate::state::AppState;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -128,8 +129,24 @@ pub fn check(policy: Policy, activity: Activity, now: SystemTime, slept: bool) -
     }
 }
 
+/// Applies `policy` from now on: starts the watcher thread and, if the
+/// policy says so, locks the vault when Windows locks.
+pub fn start(app: &AppHandle, policy: Policy) {
+    start_watcher(app.clone(), policy);
+    if policy.lock_with_windows {
+        let app = app.clone();
+        // Not fatal: the vault still locks after sleep and by hand.
+        if let Err(error) = session::on_session_lock(move || {
+            app.state::<AppState>().lock_vault();
+            let _ = app.emit(LOCKED_EVENT, Reason::WindowsLock);
+        }) {
+            eprintln!("tuck: cannot watch for Windows lock: {error:#}");
+        }
+    }
+}
+
 /// Starts the thread that locks the vault when the policy says so.
-pub fn start_watcher(app: AppHandle, policy: Policy) {
+fn start_watcher(app: AppHandle, policy: Policy) {
     thread::spawn(move || {
         let mut last_tick = SystemTime::now();
         loop {

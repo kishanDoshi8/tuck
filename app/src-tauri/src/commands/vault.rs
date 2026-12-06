@@ -58,7 +58,7 @@ pub async fn unlock_with_hello(
     state.keep_open.store(true, Ordering::Relaxed);
     let outcome = hello::verify(handle, "Unlock tuck");
     state.keep_open.store(false, Ordering::Relaxed);
-    crate::focus_popup(&window);
+    crate::popup::focus(&window);
     match outcome.map_err(|e| e.to_string())? {
         Outcome::Verified => {}
         Outcome::Canceled => return Ok(false),
