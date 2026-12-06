@@ -199,11 +199,17 @@ export function ItemDetails(props: Props) {
         value: valueEdit && valueEdit.text !== valueEdit.original ? valueEdit.text : null,
         utcOffsetSeconds: utcOffsetSeconds(date),
       });
-      setValueEdit(null);
-      // Reload even if the key is the same: the backend cleaned some fields.
-      loadedKey.current = null;
+      // Load what was saved (the backend cleans some fields) right here. The
+      // vault-changed event cannot be relied on for this: Rust sends it
+      // before the command returns, so it arrives while the form still
+      // counts as edited and the reload above skips it.
+      const saved = await getItem(savedKey);
+      loadedKey.current = saved.key;
       dirtyRef.current = false;
-      props.onSaved(savedKey);
+      setDetails(saved);
+      setForm(formOf(saved));
+      setValueEdit(null);
+      props.onSaved(saved.key);
       setNotice("Saved");
     } catch (e) {
       fail(e);
