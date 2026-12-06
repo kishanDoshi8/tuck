@@ -1,6 +1,6 @@
 [package]
 name = "tuck-cli"
-description = "Throwaway CLI for poking at tuck-core while there is no app yet."
+description = "Developer tool for trying tuck-core by hand. Not shipped to users."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

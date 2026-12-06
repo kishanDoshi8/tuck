@@ -40,11 +40,11 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/tables.rs       all built-in data tables (abbreviation defaults, token
                       prefixes, command binaries, connection schemes)
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
-crates/tuck-cli/      throwaway CLI to exercise tuck-core by hand
+crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src/                frontend: receives keys and metadata only, never values
   src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, auto-paste, config.json
-docs/                 SPEC.md, decisions/ (ADRs), LEARNING.md
+docs/                 SPEC.md, decisions/ (ADRs)
 .claude/              settings, hooks, skills for Claude Code
 ```
 
@@ -52,8 +52,8 @@ docs/                 SPEC.md, decisions/ (ADRs), LEARNING.md
 
 ```sh
 cargo build --workspace
-cargo test --workspace                                   # normal run; exercises are #[ignore]d
-cargo test -p tuck-core -- --ignored                     # run the exercise tests
+cargo test --workspace                                   # unit tests
+cargo test -p tuck-app -- --ignored                      # manual tests (real clipboard, Windows Hello)
 cargo test -p tuck-core key::                            # tests in one module
 cargo fmt --all                                          # format
 cargo clippy --workspace --all-targets -- -D warnings    # lint, same as CI
@@ -76,36 +76,18 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
 - Prefer simple, idiomatic code over clever code: plain loops and `match` are fine.
+  No macro magic or premature generics.
 - Built-in data (lists, lookup tables) goes in `tables.rs`, not inline in logic. Data
   users can change at runtime is a type with `Default` built from `tables.rs`, passed
   as a parameter (no globals, no mutable statics). Loading user settings from disk is
   the app's job, not `tuck-core`'s.
 - Comments say *why* (intent, spec rule, security reason, non-obvious edge case),
-  written for any maintainer. No teaching comments in code: no explanations of Rust
-  features, no Java/C# comparisons, no "you" addressed to a learner. Teaching goes in
-  chat or `docs/LEARNING.md`.
-- Tests live next to the code in `#[cfg(test)] mod tests`. Exercise tests start as
-  `#[ignore = "exercise: ..."]`; the attribute is removed when the work starts.
+  written for any maintainer. Do not explain language features in comments.
+- Tests live next to the code in `#[cfg(test)] mod tests`. Tests that touch the real
+  system (clipboard, Windows Hello, session notifications) are `#[ignore = "manual: ..."]`
+  and run by hand.
 - Commits: small, Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `build:`,
   `ci:`, `test:`, `refactor:`).
-
-## Mentor rules (for Claude)
-
-The maintainer is an experienced Java/C#/JS/Python developer learning Rust with this
-project. Act as a mentor:
-
-- When a Rust concept appears for the first time (ownership, borrowing, lifetimes,
-  traits, `Option`/`Result`, `?`, iterators, pattern matching, modules, macros...),
-  explain it in chat in 1-3 sentences, using a Java/C# equivalent where one exists and
-  saying where the analogy breaks. Never put these explanations in code comments.
-- Prefer simple idiomatic code over clever code. No macro magic, no premature generics.
-- **Do not write the core logic** unless explicitly asked: the save-input parser
-  (`parse.rs`), key validation (`key.rs`), type detectors (`detect.rs`) and search
-  matching (`search.rs`). For those, give hints, point to docs, review code, suggest
-  tests. Scaffolding, config, tooling, boilerplate, CLI wiring and docs are fine.
-- When reviewing the maintainer's code, explain *why* a change is more idiomatic.
-- `/teach-me <file or concept>` explains something with Java/C# equivalents and one
-  small exercise (see `.claude/skills/teach-me/`).
 
 ## Security rules
 

@@ -1,4 +1,5 @@
-//! Throwaway CLI for trying tuck-core by hand. Not the real app.
+//! Developer tool for trying tuck-core by hand: parsing, detection, search
+//! and scratch vaults. Not shipped to users; the desktop app is the product.
 //!
 //! Examples (use fake data only):
 //!   cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"
@@ -199,7 +200,7 @@ fn open(path: &Path) -> Result<Vault> {
 
 /// Reads one line from stdin. Echoes, so piping works
 /// (`echo fake-password-123 | tuck-cli vault list v.kdbx`); hiding input
-/// would need a terminal crate, which this throwaway CLI does not justify.
+/// would need a terminal crate, which a developer tool does not justify.
 fn read_password() -> Result<String> {
     eprint!("master password (fake vaults only, shown as typed): ");
     io::stderr().flush()?;
