@@ -68,7 +68,6 @@ export function BranchDetails({ path, count, isItem, onRenamed, onShowItem, onDi
             value={name}
             onChange={(e) => setName(e.target.value)}
             spellCheck={false}
-            autoFocus
           />
         </label>
         <p className="field-help">

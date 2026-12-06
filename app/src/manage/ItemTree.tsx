@@ -1,6 +1,6 @@
 // Left pane: the filter box (same grammar and chips as the popup) and the
-// vault as a tree of key segments. Arrow keys work from the filter box and
-// from the tree; ←/→ close and open branches.
+// vault as a tree of key segments. ↓ in the filter box moves into the tree
+// and ↑ on its first row moves back; in the tree ←/→ close and open branches.
 import { useEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from "react";
 import type { TreeItem } from "../shared/api";
 import { ChevronIcon, ClockIcon, GearIcon, LockIcon, SearchIcon } from "../shared/icons";
@@ -49,19 +49,31 @@ export function ItemTree(props: Props) {
     onSelect(rows[to].node.path);
   }
 
-  /** Shared by the filter box and the tree. Returns whether it handled the key. */
-  function navigate(event: KeyboardEvent, inTree: boolean): boolean {
+  /** ↓ in the filter box: continue in the tree, from the selected row (while
+   * filtering, the best match), or the first row if none is selected. */
+  function enterTree(event: KeyboardEvent) {
+    if (event.key !== "ArrowDown" || rows.length === 0) return false;
+    event.preventDefault();
+    if (selectedIndex < 0) move(1);
+    treeRef.current?.focus();
+    return true;
+  }
+
+  /** Keys in the tree. ↑ on the first row goes back up to the filter box, so
+   * ↓ and ↑ move between the two without a shortcut to remember. */
+  function navigate(event: KeyboardEvent): boolean {
     const current: TreeRow | undefined = rows[selectedIndex];
     if (event.key === "ArrowDown") move(1);
+    else if (event.key === "ArrowUp" && selectedIndex <= 0) props.filterRef.current?.focus();
     else if (event.key === "ArrowUp") move(-1);
-    else if (event.key === "Home" && inTree) move(-rows.length);
-    else if (event.key === "End" && inTree) move(rows.length);
-    else if (event.key === "ArrowRight" && inTree && current) {
+    else if (event.key === "Home") move(-rows.length);
+    else if (event.key === "End") move(rows.length);
+    else if (event.key === "ArrowRight" && current) {
       const node = current.node;
       if (node.children.length === 0) return true;
       if (!filtering && !open.has(pathId(node.path))) onOpen(node.path, true);
       else onSelect(node.children[0].path);
-    } else if (event.key === "ArrowLeft" && inTree && current) {
+    } else if (event.key === "ArrowLeft" && current) {
       const node = current.node;
       if (!filtering && node.children.length > 0 && open.has(pathId(node.path))) {
         onOpen(node.path, false);
@@ -98,7 +110,7 @@ export function ItemTree(props: Props) {
           value={query}
           onChange={(e) => props.onQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (!navigate(e, false) && e.key === "Escape" && query) {
+            if (!enterTree(e) && e.key === "Escape" && query) {
               e.preventDefault();
               props.onQuery("");
             }
@@ -118,7 +130,7 @@ export function ItemTree(props: Props) {
         aria-label="Vault items"
         tabIndex={0}
         ref={treeRef}
-        onKeyDown={(e) => navigate(e, true)}
+        onKeyDown={(e) => navigate(e)}
       >
         {rows.map(({ node, depth }) => (
           <Row
