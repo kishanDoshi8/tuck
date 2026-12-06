@@ -25,10 +25,18 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Comma
             "the master password must not be empty",
         ));
     }
+    if let Some(folder) = state.config.vault_path.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| {
+            CommandError::internal(format!("cannot create {}: {e}", folder.display()))
+        })?;
+    }
     let vault = Vault::create(&state.config.vault_path, &password)?;
     let now = SystemTime::now();
     state.remember_for_quick_unlock(&password, now);
-    state.set_unlocked(vault, now)
+    state.set_unlocked(vault, now)?;
+    // Start with Windows waits for a vault to exist (see the setting).
+    state.sync_start_with_windows();
+    Ok(())
 }
 
 #[tauri::command]

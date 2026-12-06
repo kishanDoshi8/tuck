@@ -12,6 +12,7 @@ mod config;
 mod error;
 mod hotkeys;
 mod lock;
+mod log;
 mod manager;
 mod platform;
 mod popup;
@@ -24,12 +25,27 @@ use crate::config::Config;
 use crate::state::{AppState, Mode};
 
 fn main() -> anyhow::Result<()> {
+    // A second start only brings up the running copy's popup.
+    let Some(first) = platform::instance::claim() else {
+        return Ok(());
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
             let paths = app.path();
+            if let Ok(dir) = paths.app_log_dir() {
+                log::init(&dir);
+            }
+            log::info(&format!("tuck {} started", app.package_info().version));
             let config_dir = paths.app_config_dir()?;
-            let config = Config::load_or_create(&config_dir, &paths.app_data_dir()?)?;
+            // New vaults go to Documents\tuck: a user file that is easy to
+            // back up, and outside the app data folder that the
+            // uninstaller's "delete app data" option removes.
+            let vault_dir = paths
+                .document_dir()
+                .map(|documents| documents.join("tuck"))
+                .or_else(|_| paths.app_data_dir())?;
+            let config = Config::load_or_create(&config_dir, &vault_dir)?;
 
             let errors: Vec<String> = [
                 hotkeys::register(app.handle(), &config.hotkey, Mode::Find),
@@ -39,12 +55,19 @@ fn main() -> anyhow::Result<()> {
             .flatten()
             .collect();
             let hotkey_error = (!errors.is_empty()).then(|| errors.join("; "));
+            for error in &errors {
+                log::error(error);
+            }
 
             let show_now = hotkey_error.is_some();
             let config_path = config::file_path(&config_dir);
             app.manage(AppState::new(config, config_path, hotkey_error));
+            // Also repairs the entry if tuck was moved or reinstalled elsewhere.
+            app.state::<AppState>().sync_start_with_windows();
             tray::setup(app.handle())?;
             lock::start(app.handle());
+            let handle = app.handle().clone();
+            first.listen(move || popup::show(&handle, Mode::Find, None));
             if show_now {
                 popup::show(app.handle(), Mode::Find, None);
             }
@@ -98,6 +121,8 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_unlock_preset,
             commands::settings::set_show_key_tips,
             commands::settings::set_vault_path,
+            commands::settings::set_start_with_windows,
+            commands::settings::open_log_folder,
             commands::settings::restart
         ])
         .run(tauri::generate_context!())?;

@@ -10,7 +10,7 @@ two seconds, find in three, months later.
 
 - **Save:** copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
   (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
-  expiry after it), Enter. JSON and `.env` values split into child items.
+  expiry after it), Enter. (Splitting JSON and `.env` values into child items is v2.)
 - **Find:** hotkey opens a popup; per-segment fuzzy search (`postgres.pw` finds
   `postgres.local.password`), filters like `ip:`, `*`, `@`, and an abbreviation table.
 - **Storage:** KeePass KDBX 4 via the `keepass` crate. No custom crypto.
