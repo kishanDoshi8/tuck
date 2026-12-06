@@ -248,11 +248,17 @@ pub async fn unlock_with_hello(
     if !state.has_quick_unlock() {
         return Err(String::from("type the master password to unlock"));
     }
+    // The form also mounts while the popup is hidden (the vault locked in the
+    // background, e.g. on Win+L); a prompt then would appear out of nowhere,
+    // right after the user signs back in to Windows.
+    if !window.is_visible().unwrap_or(false) {
+        return Ok(false);
+    }
     let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
     state.keep_open.store(true, Ordering::Relaxed);
     let outcome = hello::verify(handle, "Unlock tuck");
     state.keep_open.store(false, Ordering::Relaxed);
-    let _ = window.set_focus();
+    crate::focus_popup(&window);
     match outcome.map_err(|e| e.to_string())? {
         Outcome::Verified => {}
         Outcome::Canceled => return Ok(false),

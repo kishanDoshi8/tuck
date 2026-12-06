@@ -19,7 +19,7 @@ use std::sync::atomic::AtomicBool;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::commands::{AppState, Mode};
@@ -40,9 +40,18 @@ pub(crate) fn show_popup(app: &AppHandle, mode: Mode, previous: Option<autotype:
     if let Some(window) = app.get_webview_window(POPUP) {
         let _ = window.center();
         let _ = window.show();
-        let _ = window.set_focus();
+        focus_popup(&window);
         let _ = app.emit("popup-shown", mode);
     }
+}
+
+/// Brings the popup to the front and gives its web content keyboard focus.
+/// Focusing only the window can leave the web view without focus (seen after
+/// the Windows Hello dialog closed), and then no key reaches the popup.
+pub(crate) fn focus_popup(window: &WebviewWindow) {
+    let _ = window.set_focus();
+    let webview: &Webview = window.as_ref();
+    let _ = webview.set_focus();
 }
 
 pub(crate) fn hide_popup(app: &AppHandle) {
