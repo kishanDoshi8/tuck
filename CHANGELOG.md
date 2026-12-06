@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/) (before 1.0, minor versions may break
+things).
+
+## [Unreleased]
+
+## [0.1.0]
+
+First pre-release, for Windows 10 and 11. Not audited; do not store real secrets yet.
+
+### Added
+
+- Quick save: copy a value, press Ctrl+Alt+J, type a dotted key such as
+  `stripe.test.secret_key`, Enter. `*` / `!` mark a value secret or not, `@2h` or
+  `@2027-03-31` sets an expiry.
+- Find: Ctrl+Alt+K opens a popup with per-segment fuzzy search (`postgres.pw` finds
+  `postgres.local.password`), an abbreviation table, ranked results and filters
+  (`ip:`, `url:`, `cmd:`, `*` secrets, `@` expiring).
+- Copy (auto-cleared after 30 seconds and kept out of clipboard history), auto-paste
+  into the previous window (Shift+Enter), and reveal (Ctrl+R).
+- Type detection for IPs, URLs, emails, JWTs, connection strings, keys, commands,
+  JSON and `.env` lines; JWTs take their expiry from the `exp` claim.
+- Encrypted KeePass KDBX 4 vault with a master password, unlock presets, locking on
+  sleep, Windows lock and idle time, and optional Windows Hello quick unlock.
+- Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
+  delete, and settings.
+
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kishanDoshi8/tuck/releases/tag/v0.1.0

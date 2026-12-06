@@ -79,8 +79,29 @@ crypto, no AI in v1.
 
 ## Status
 
-Pre-alpha. The workspace and module stubs exist; the core logic is being written.
-Nothing has been security-reviewed. See [SECURITY.md](SECURITY.md) for the threat model.
+Pre-alpha. Saving, searching, the encrypted vault, locking and the management window
+work on Windows. Nothing has been security-reviewed. See [SECURITY.md](SECURITY.md)
+for the threat model.
+
+## Install
+
+Windows 10 or 11: download `tuck_<version>_x64-setup.exe` from
+[Releases](https://github.com/kishanDoshi8/tuck/releases). It installs for the
+current user, no administrator rights needed.
+
+Builds are not code-signed yet, so Windows SmartScreen warns before installing
+("Windows protected your PC"): choose **More info**, then **Run anyway**. To check
+the download, compare it with `SHA256SUMS.txt` from the same release:
+
+```powershell
+Get-FileHash .	uck_0.1.0_x64-setup.exe -Algorithm SHA256
+```
+
+or, with the GitHub CLI, confirm it was built by this repository's release workflow:
+
+```powershell
+gh attestation verify .	uck_0.1.0_x64-setup.exe --repo kishanDoshi8/tuck
+```
 
 ## Building
 

@@ -12,7 +12,7 @@ edition = "2024"
 rust-version = "1.92"
 license = "MIT"
 publish = false
-# repository = "https://github.com/OWNER/REPO"  # set once the repo is pushed
+repository = "https://github.com/kishanDoshi8/tuck"
 
 # One place for dependency versions. Crates opt in with `foo.workspace = true`.
 # Policy: ask before adding any dependency (see CLAUDE.md). Approved so far:
