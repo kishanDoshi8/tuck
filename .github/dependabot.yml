@@ -1,0 +1,9 @@
+# Opens pull requests to update the GitHub Actions in .github/workflows,
+# which are pinned to commit SHAs. Security alerts for Cargo and npm
+# dependencies are a separate repository setting.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
