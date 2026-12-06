@@ -26,6 +26,8 @@ const SKELETON_WIDTHS = [46, 62, 38];
 export function SearchView({ onLocked }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
+  // Filters the backend found in the query, shown as chips.
+  const [filters, setFilters] = useState<string[]>([]);
   // False until the first results arrive; "empty" text waits for them.
   const [loaded, setLoaded] = useState(false);
   // Skeleton rows only if loading takes long enough to notice, so a fast
@@ -47,6 +49,7 @@ export function SearchView({ onLocked }: Props) {
       (found) => {
         if (current) {
           setItems(found.items);
+          setFilters(found.filters);
           setSelected(0);
           setError("");
           setLoaded(true);
@@ -54,8 +57,14 @@ export function SearchView({ onLocked }: Props) {
       },
       (e) => {
         if (!current) return;
-        if (errorCode(e) === "locked") onLocked();
-        else setError(errorText(e));
+        if (errorCode(e) === "locked") {
+          onLocked();
+        } else {
+          // Results of an earlier query would look like answers to this one.
+          setItems([]);
+          setFilters([]);
+          setError(errorText(e));
+        }
       },
     );
     return () => {
@@ -135,6 +144,11 @@ export function SearchView({ onLocked }: Props) {
     <section className="palette">
       <div className="search-bar">
         <SearchIcon />
+        {filters.map((name) => (
+          <span key={name} className="filter-chip">
+            {name}
+          </span>
+        ))}
         <input
           autoFocus
           placeholder="Search keys, e.g. stripe.sec or pg.pw"
@@ -148,6 +162,8 @@ export function SearchView({ onLocked }: Props) {
         </button>
       </div>
 
+      {query.trim() === "" && <FilterHint />}
+
       <ul className="results" ref={listRef}>
         {items.map((item, index) => {
           const isSelected = index === selected;
@@ -156,6 +172,7 @@ export function SearchView({ onLocked }: Props) {
           const classes = [
             isSelected ? "selected" : "",
             !isSelected && index === hovered ? "hovered" : "",
+            item.expired ? "stale" : "",
           ].join(" ");
           return (
             <li
@@ -208,6 +225,19 @@ export function SearchView({ onLocked }: Props) {
         <Hint keys={["Esc"]} label="Close" />
       </footer>
     </section>
+  );
+}
+
+/** With an empty query: the filters, since nothing else shows they exist. */
+function FilterHint() {
+  return (
+    <p className="filter-hint">
+      Filter: <code>ip:</code> <code>url:</code> <code>email:</code> <code>cmd:</code> by type
+      <span className="sep">·</span>
+      <code>*</code> secrets
+      <span className="sep">·</span>
+      <code>@</code> expiring
+    </p>
   );
 }
 

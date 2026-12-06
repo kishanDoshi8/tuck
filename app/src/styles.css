@@ -121,6 +121,33 @@ body,
   stroke: var(--fg);
 }
 
+/* Filters the query turned on, e.g. `ip:` or `*`. */
+.filter-chip {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.filter-hint {
+  margin: 0;
+  padding: 7px 16px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.filter-hint code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  color: var(--fg);
+}
+
+.filter-hint .sep {
+  margin: 0 6px;
+  color: var(--faint);
+}
+
 /* Results */
 
 .results {
@@ -149,6 +176,10 @@ body,
 
 .results li.hovered {
   background: var(--hover);
+}
+
+.results li.stale .row-main {
+  opacity: 0.55;
 }
 
 .results li.empty {
