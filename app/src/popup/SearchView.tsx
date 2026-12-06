@@ -19,9 +19,18 @@ interface Revealed {
   value: string;
 }
 
+/** Loading shorter than this shows nothing instead of a skeleton. */
+const SKELETON_DELAY_MS = 150;
+const SKELETON_WIDTHS = [46, 62, 38];
+
 export function SearchView({ onLocked }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
+  // False until the first results arrive; "empty" text waits for them.
+  const [loaded, setLoaded] = useState(false);
+  // Skeleton rows only if loading takes long enough to notice, so a fast
+  // search shows no flash at all.
+  const [slow, setSlow] = useState(false);
   // Keyboard selection: what Enter acts on, and the only row with key hints.
   const [selected, setSelected] = useState(0);
   // Mouse hover is a lighter highlight and never moves the selection.
@@ -40,6 +49,7 @@ export function SearchView({ onLocked }: Props) {
           setItems(found);
           setSelected(0);
           setError("");
+          setLoaded(true);
         }
       },
       (e) => {
@@ -50,6 +60,11 @@ export function SearchView({ onLocked }: Props) {
       current = false;
     };
   }, [query]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   // A revealed value is dropped after 10 seconds (docs/SPEC.md, Ctrl+R).
   useEffect(() => {
@@ -173,7 +188,8 @@ export function SearchView({ onLocked }: Props) {
             </li>
           );
         })}
-        {items.length === 0 && !error && (
+        {!loaded && slow && <SkeletonRows />}
+        {loaded && items.length === 0 && !error && (
           <li className="empty">{query ? "No matches" : "The vault is empty"}</li>
         )}
       </ul>
@@ -190,5 +206,19 @@ export function SearchView({ onLocked }: Props) {
         <Hint keys={["Esc"]} label="Close" />
       </footer>
     </section>
+  );
+}
+
+/** Placeholder rows shown while the first results load. */
+function SkeletonRows() {
+  return (
+    <>
+      {SKELETON_WIDTHS.map((width) => (
+        <li key={width} className="skeleton" aria-hidden="true">
+          <span className="skeleton-line" style={{ width: `${width}%` }} />
+          <span className="skeleton-line short" style={{ width: `${width / 2}%` }} />
+        </li>
+      ))}
+    </>
   );
 }

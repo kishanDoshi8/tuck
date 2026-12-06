@@ -9,10 +9,12 @@ interface Props {
   hotkey: string;
   /** Windows Hello can unlock instead of the master password. */
   quickUnlock: boolean;
+  /** Ask Windows Hello as soon as the view appears (the popup just opened). */
+  askHelloNow: boolean;
   onDone: () => void;
 }
 
-export function UnlockView({ mode, vaultPath, hotkey, quickUnlock, onDone }: Props) {
+export function UnlockView({ mode, vaultPath, hotkey, quickUnlock, askHelloNow, onDone }: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -41,14 +43,15 @@ export function UnlockView({ mode, vaultPath, hotkey, quickUnlock, onDone }: Pro
     }
   }
 
-  // After a lock, ask Windows Hello right away: it is the quickest way in.
+  // When the popup opens locked, ask Windows Hello right away: it is the
+  // quickest way in. After a manual lock, wait for Ctrl+H or the next opening.
   useEffect(() => {
-    if (canUseHello && !helloAsked.current) {
+    if (canUseHello && askHelloNow && !helloAsked.current) {
       helloAsked.current = true;
       void askHello();
     }
     // Once per popup opening: the form is re-created each time it opens.
-  }, [canUseHello]);
+  }, [canUseHello, askHelloNow]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

@@ -40,7 +40,7 @@ pub fn focus(window: &WebviewWindow) {
 
 pub fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(POPUP) {
-        let _ = window.hide();
+        hide_window(&window.as_ref().window());
     }
 }
 
@@ -68,6 +68,16 @@ pub fn toggle(app: &AppHandle, mode: Mode) {
     }
 }
 
+/// Hides the popup window and tells the frontend, which blanks it so the
+/// next opening does not show the previous contents for a moment.
+pub fn hide_window(window: &tauri::Window) {
+    let _ = window.hide();
+    let _ = window.emit(HIDDEN_EVENT, ());
+}
+
+/// Event sent to the frontend when the popup is hidden.
+const HIDDEN_EVENT: &str = "popup-hidden";
+
 /// Hides the popup after it lost focus, unless it is still the foreground
 /// window. Keyboard focus moving into the popup's own web view also counts as
 /// a focus loss, and hiding then closed the popup the moment it opened. The
@@ -79,7 +89,7 @@ pub fn hide_unless_still_in_front(window: &tauri::Window) {
         let keep_open = window.state::<AppState>().keep_open.load(Ordering::Relaxed);
         let in_front = platform::raw_handle(&window).is_some_and(autotype::is_foreground);
         if !keep_open && !in_front {
-            let _ = window.hide();
+            hide_window(&window);
         }
     });
 }

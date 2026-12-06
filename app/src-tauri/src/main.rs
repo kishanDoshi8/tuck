@@ -56,7 +56,7 @@ fn main() -> anyhow::Result<()> {
             // Closing (Alt+F4) only hides; quitting is in the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                let _ = window.hide();
+                popup::hide_window(window);
             }
             _ => {}
         })
