@@ -7,6 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { errorCode, errorText, getStatus, listItems, lock, type Status, type TreeItem } from "../shared/api";
 import { UnlockView } from "../shared/UnlockView";
+import { AddItems } from "./AddItems";
 import { BranchDetails } from "./BranchDetails";
 import { ItemDetails } from "./ItemDetails";
 import { ItemTree } from "./ItemTree";
@@ -55,7 +56,11 @@ export function Manager() {
 }
 
 /** What the right pane shows. */
-type Pane = { kind: "item" | "branch"; path: string } | { kind: "settings" } | { kind: "none" };
+type Pane =
+  | { kind: "item" | "branch"; path: string }
+  | { kind: "add"; prefix: string }
+  | { kind: "settings" }
+  | { kind: "none" };
 
 /** The item to select first: Ctrl+O in the popup passes it in the URL. */
 function initialPane(): Pane {
@@ -127,9 +132,12 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
   }, [query, version, onLocked]);
 
   // Typing a filter selects the best match, unless that would drop edits.
+  // Quick add stays open: the filter is then for checking what exists.
   const best = items[0]?.key;
   useEffect(() => {
-    if (query.trim() && best && !dirty.current) setPane({ kind: "item", path: best });
+    if (query.trim() && best && !dirty.current) {
+      setPane((current) => (current.kind === "add" ? current : { kind: "item", path: best }));
+    }
   }, [query, best]);
 
   useEffect(() => {
@@ -172,6 +180,17 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
     guard(() => showItem(path, target && !target.item ? "branch" : "item"));
   }
 
+  /** Quick add starts under the selected branch, or the selected item's parent. */
+  function startAdding() {
+    let prefix = "";
+    if (pane.kind === "branch") prefix = `${pane.path}.`;
+    else if (pane.kind === "item") {
+      const parents = ancestors(pane.path);
+      prefix = parents.length > 0 ? `${parents[parents.length - 1]}.` : "";
+    } else if (pane.kind === "add") return;
+    guard(() => setPane({ kind: "add", prefix }));
+  }
+
   async function onLock() {
     dirty.current = false;
     await lock();
@@ -200,6 +219,8 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
         }
         settingsOpen={pane.kind === "settings"}
         onSettings={() => guard(() => setPane({ kind: "settings" }))}
+        addOpen={pane.kind === "add"}
+        onAdd={startAdding}
         onLock={() => void onLock()}
         filterRef={filterRef}
       />
@@ -228,6 +249,14 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
 
         {pane.kind === "settings" ? (
           <SettingsPage />
+        ) : pane.kind === "add" ? (
+          <AddItems
+            prefix={pane.prefix}
+            onOpen={(key) => guard(() => showItem(key))}
+            onDone={() => guard(() => setPane({ kind: "none" }))}
+            onDirty={onDirty}
+            onLocked={onLocked}
+          />
         ) : pane.kind === "branch" && node ? (
           <BranchDetails
             path={node.path}
@@ -265,8 +294,8 @@ function EmptyPane({ count, filtering }: { count: number; filtering: boolean }) 
     <section className="details empty-pane">
       <p>
         {count === 0 && !filtering
-          ? "Nothing saved yet. Copy a value and press the save hotkey."
-          : "Select an item to see and edit it."}
+          ? "Nothing saved yet. Use + to add items, or copy a value and press the save hotkey."
+          : "Select an item to see and edit it, or use + to add items."}
       </p>
       <p className="field-help">
         <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> move,{" "}
