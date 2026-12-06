@@ -35,7 +35,8 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/key.rs          dotted keys + validation
   src/parse.rs        save box input -> key + modifiers
   src/detect.rs       value type detection (ip, url, email, ...)
-  src/search.rs       per-segment fuzzy matching
+  src/query.rs        search box input -> terms + filters
+  src/search.rs       per-segment fuzzy matching and ranking
   src/abbrev.rs       user-editable abbreviation table + secret-by-name rule
   src/tables.rs       all built-in data tables (abbreviation defaults, token
                       prefixes, command binaries, connection schemes)
@@ -117,7 +118,7 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
   tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
   @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react and the
   React type packages, windows and windows-future (Win32/WinRT bindings, app only). Say what a new one is for and what the alternative without
-  it is. The spec names `nucleo` (fuzzy scoring); still ask when the time comes.
+  it is.
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user
   is about to save. Non-secret items get a one-line preview (first line, at most

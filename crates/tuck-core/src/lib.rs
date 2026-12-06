@@ -5,7 +5,8 @@
 //! - [`key`]: dotted keys like `stripe.test.secret_key` and their validation
 //! - [`parse`]: the save box input, key plus modifiers (`*`, `!`, `@2h`)
 //! - [`detect`]: guess what a value is (JWT, connection string, IP, URL, ...)
-//! - [`search`]: per-segment fuzzy matching (`postgres.pw` finds `postgres.local.password`)
+//! - [`query`]: the search box input, free-text terms plus filters (`ip:`, `*`, `@`)
+//! - [`search`]: per-segment fuzzy matching and ranking (`postgres.pw` finds `postgres.local.password`)
 //! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
 //! - [`store`]: the encrypted KDBX vault
 //! - [`tables`]: all built-in data tables in one place
