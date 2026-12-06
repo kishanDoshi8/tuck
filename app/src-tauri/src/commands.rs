@@ -33,6 +33,9 @@ pub struct AppState {
     pub config: Config,
     /// Where `config` was read from, for settings changed in the popup.
     pub config_path: PathBuf,
+    /// Set while a system dialog (Windows Hello) has focus, so losing focus
+    /// does not hide the popup.
+    pub keep_open: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
     /// Why the global hotkey could not be registered, if it could not.
@@ -144,6 +147,30 @@ pub fn status(state: State<'_, AppState>) -> Result<Status, String> {
         hotkey_error: state.hotkey_error.clone(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
+    })
+}
+
+/// Experiment: shows the Windows Hello prompt over the popup and reports
+/// the answer. Unlocks nothing.
+#[tauri::command]
+pub async fn test_windows_hello(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> Result<String, String> {
+    if !crate::hello::is_available().map_err(|e| e.to_string())? {
+        return Ok(String::from(
+            "Windows Hello is not available on this machine",
+        ));
+    }
+    let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    state.keep_open.store(true, Ordering::Relaxed);
+    let outcome = crate::hello::verify(handle, "Unlock tuck");
+    state.keep_open.store(false, Ordering::Relaxed);
+    let _ = window.set_focus();
+    Ok(match outcome.map_err(|e| e.to_string())? {
+        crate::hello::Outcome::Verified => String::from("Windows Hello: verified"),
+        crate::hello::Outcome::Canceled => String::from("Windows Hello: canceled"),
+        crate::hello::Outcome::Unavailable(why) => format!("Windows Hello: {why}"),
     })
 }
 

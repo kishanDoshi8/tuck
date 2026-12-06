@@ -69,8 +69,8 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
 - `tuck-core` stays pure: no UI, OS, clipboard or network code. Only `store` does
   file I/O. Everything else takes `&str`/values and returns values, so it is easy to test.
 - `unsafe` is denied workspace-wide and forbidden in `tuck-core` and `tuck-cli`. The
-  only exceptions are `autotype.rs` and `session.rs` in `app/src-tauri/src/` (Win32
-  calls); every `unsafe` block there has a `// SAFETY:` comment. Ask before adding
+  only exceptions are `autotype.rs`, `session.rs` and `hello.rs` in
+  `app/src-tauri/src/` (Win32/COM calls); every `unsafe` block there has a `// SAFETY:` comment. Ask before adding
   `unsafe` anywhere else.
 - Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. No `unwrap`/`expect`
   outside tests; return a `Result` instead.
@@ -126,7 +126,7 @@ project. Act as a mentor:
   serde_json, anyhow, thiserror, keepass, zeroize; for the app tauri, tauri-build,
   tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
   @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react and the
-  React type packages, windows (Win32 bindings, app only). Say what a new one is for and what the alternative without
+  React type packages, windows and windows-future (Win32/WinRT bindings, app only). Say what a new one is for and what the alternative without
   it is. The spec names `nucleo` (fuzzy scoring); still ask when the time comes.
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user

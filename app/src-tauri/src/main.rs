@@ -10,6 +10,7 @@ mod autotype;
 mod clipboard;
 mod commands;
 mod config;
+mod hello;
 mod lock;
 mod session;
 
@@ -147,6 +148,7 @@ fn main() -> anyhow::Result<()> {
             app.manage(AppState {
                 config_path: config::file_path(&config_dir),
                 show_key_tips: AtomicBool::new(config.show_key_tips),
+                keep_open: AtomicBool::new(false),
                 config,
                 hotkey_error,
                 vault: Mutex::new(None),
@@ -174,7 +176,13 @@ fn main() -> anyhow::Result<()> {
         .on_window_event(|window, event| match event {
             // A popup, not a window: clicking elsewhere dismisses it.
             WindowEvent::Focused(false) => {
-                let _ = window.hide();
+                let keep_open = window
+                    .state::<AppState>()
+                    .keep_open
+                    .load(std::sync::atomic::Ordering::Relaxed);
+                if !keep_open {
+                    let _ = window.hide();
+                }
             }
             // Closing (Alt+F4) only hides; quitting is in the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
@@ -192,6 +200,7 @@ fn main() -> anyhow::Result<()> {
             commands::copy,
             commands::paste_value,
             commands::hide_key_tips,
+            commands::test_windows_hello,
             commands::reveal,
             commands::hide,
             commands::clipboard_text,

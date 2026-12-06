@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createVault, errorText, unlock } from "./api";
+import { createVault, errorText, testWindowsHello, unlock } from "./api";
 import { Hint, LockIcon } from "./Kbd";
 
 interface Props {
@@ -14,6 +14,7 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hello, setHello] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -69,6 +70,19 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
         </div>
         <h1>{title}</h1>
         <p className="path">{vaultPath}</p>
+        {mode === "unlock" && (
+          <button
+            type="button"
+            className="tips-hide"
+            onClick={() => {
+              setError("");
+              testWindowsHello().then(setHello, (e) => setHello(errorText(e)));
+            }}
+          >
+            Test Windows Hello (experiment)
+          </button>
+        )}
+        {hello && <p className="status">{hello}</p>}
         {busy && <p className="status">Deriving key…</p>}
         {error && <p className="status status-error">{error}</p>}
       </div>

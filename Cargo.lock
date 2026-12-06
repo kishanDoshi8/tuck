@@ -4028,6 +4028,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tuck-core",
  "windows",
+ "windows-future",
  "zeroize",
 ]
 

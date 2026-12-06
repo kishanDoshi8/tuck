@@ -32,13 +32,18 @@ tauri-plugin-global-shortcut = "2"
 thiserror = "2"
 # Same major version Tauri already pulls in, so it is not compiled twice.
 windows = { version = "0.62", features = [
+    "Foundation",
+    "Security_Credentials_UI",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_LibraryLoader",
     "Win32_System_RemoteDesktop",
+    "Win32_System_WinRT",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# Async result types of the windows crate, which it does not re-export.
+windows-future = "0.3"
 zeroize = { version = "1", features = ["derive"] }
 
 # Lints shared by every crate (each crate has `[lints] workspace = true`).

@@ -36,6 +36,7 @@ export const search = (query: string) => invoke<ItemSummary[]>("search", { query
 /** Enter (close = true) or Ctrl+Enter (close = false). */
 export const copy = (key: string, close: boolean) => invoke<void>("copy", { key, close });
 /** Shift+Enter: types into the previous window; never touches the clipboard. */
+export const testWindowsHello = () => invoke<string>("test_windows_hello");
 export const hideKeyTips = () => invoke<void>("hide_key_tips");
 export const pasteValue = (key: string) => invoke<void>("paste_value", { key });
 /** Ctrl+R: the only call that returns a value. Show briefly, then drop it. */
