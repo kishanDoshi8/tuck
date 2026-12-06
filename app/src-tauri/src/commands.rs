@@ -254,7 +254,8 @@ pub async fn unlock_with_hello(
     if !window.is_visible().unwrap_or(false) {
         return Ok(false);
     }
-    let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let handle = crate::raw_handle(&window.as_ref().window())
+        .ok_or("Windows Hello needs the popup window")?;
     state.keep_open.store(true, Ordering::Relaxed);
     let outcome = hello::verify(handle, "Unlock tuck");
     state.keep_open.store(false, Ordering::Relaxed);

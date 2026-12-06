@@ -130,6 +130,12 @@ pub fn foreground_window() -> Option<TargetWindow> {
     }
 }
 
+/// Whether the top-level window with the raw handle `window` is the
+/// foreground window. Always false on other platforms.
+pub fn is_foreground(window: isize) -> bool {
+    foreground_window() == Some(TargetWindow(window))
+}
+
 /// Focuses `target` and presses Ctrl+V in it.
 ///
 /// Waits for the user to release Shift/Ctrl/Alt first: they are still

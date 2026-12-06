@@ -135,6 +135,42 @@ fn register_hotkey(app: &AppHandle, hotkey: &str, mode: Mode) -> Option<String> 
         .map(|e| format!("{hotkey} is not available: {e}"))
 }
 
+/// Hides the popup after it lost focus, unless it is still the foreground
+/// window. Keyboard focus moving into the popup's own web view also counts as
+/// a focus loss, and hiding then closed the popup the moment it opened. The
+/// check waits briefly so Windows has finished switching the foreground.
+fn hide_unless_still_in_front(window: &tauri::Window) {
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FOCUS_SETTLE);
+        let keep_open = window
+            .state::<AppState>()
+            .keep_open
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let in_front = raw_handle(&window).is_some_and(autotype::is_foreground);
+        if !keep_open && !in_front {
+            let _ = window.hide();
+        }
+    });
+}
+
+/// The native window handle as a plain number, for Win32 calls. `None` on
+/// other platforms.
+pub(crate) fn raw_handle(window: &tauri::Window) -> Option<isize> {
+    #[cfg(windows)]
+    {
+        window.hwnd().ok().map(|handle| handle.0 as isize)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        None
+    }
+}
+
+/// How long to wait after a focus loss before checking the foreground window.
+const FOCUS_SETTLE: std::time::Duration = std::time::Duration::from_millis(80);
+
 fn main() -> anyhow::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -186,15 +222,7 @@ fn main() -> anyhow::Result<()> {
         })
         .on_window_event(|window, event| match event {
             // A popup, not a window: clicking elsewhere dismisses it.
-            WindowEvent::Focused(false) => {
-                let keep_open = window
-                    .state::<AppState>()
-                    .keep_open
-                    .load(std::sync::atomic::Ordering::Relaxed);
-                if !keep_open {
-                    let _ = window.hide();
-                }
-            }
+            WindowEvent::Focused(false) => hide_unless_still_in_front(window),
             // Closing (Alt+F4) only hides; quitting is in the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
