@@ -137,6 +137,10 @@ with it. If code and spec disagree, point it out rather than silently picking on
 
 ## Claude Code hooks (`.claude/settings.json`)
 
+- **Before a shell command** (`PreToolUse` on Bash/PowerShell): a command that
+  mentions `.kdbx`, `.env*` or a `private/` folder is blocked, so the file-tool deny
+  rules cannot be bypassed through the shell. It is a guard against mistakes, not a
+  sandbox.
 - **After editing a `.rs` file** (`PostToolUse`): `cargo fmt --all` runs. A syntax
   error is sent back to Claude to fix.
 - **When Claude finishes a task** (`Stop`): `cargo clippy` (warnings as errors) and
