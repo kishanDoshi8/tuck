@@ -1,6 +1,6 @@
-# Tuck — Design Spec (v1 draft)
+# Tuck — Design Spec (v1)
 
-Dec 2, 2026 · @Kishan
+Dec 7, 2026 · @Kishan
 
 ## Overview
 
@@ -77,7 +77,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 1. Copy the value in any app (Ctrl+C).
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
 3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
-4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it; further Tabs reach type, note, aliases and expiry.
+4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type, note, aliases and expiry beyond `@` are edited later in the management window.
 5. (v2) If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
 6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and note.
 
@@ -99,7 +99,7 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 
 **Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is stale from midnight. A duration counts from the moment of saving.
 
-**Expiry behavior.** Expired items are marked stale: dimmed in results and listed by the `@` filter. They are never deleted automatically unless the user opts in per item, because neighbors like the token URL and client ID are still needed to get a new token.
+**Expiry behavior.** Expired items are marked stale: dimmed in results and listed by the `@` filter. They are never deleted automatically, because neighbors like the token URL and client ID are still needed to get a new token. (Later: an opt-in per item.)
 
 ## Searching
 
@@ -149,7 +149,7 @@ With an empty query the popup shows a one-line hint listing the filters, and fil
 
 Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Users will be able to edit the whole table (v1.x); the built-in rows are the defaults.
 
-**Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are masked (`jwt • ••••••a91f`). Stale items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
+**Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are shown as dots only, with no characters of the value. Stale items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
 
 ## Type detection (v1)
 
@@ -196,23 +196,23 @@ The first prototype typed the value as one Unicode keystroke per character inste
 **Clipboard rules for every copy**
 
 - Set the Windows format `ExcludeClipboardContentFromMonitorProcessing`, which keeps values out of Win+V history, cloud sync and clipboard managers. (`CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` cover only one of those each; the clipboard library advises against setting them on top.)
-- Clear the clipboard after 30 seconds (configurable), only if it still holds the copied value.
-- Update the item's `last_used_at` for ranking.
+- Clear the clipboard after 30 seconds, only if it still holds the copied value. A clear that comes due during an auto-paste waits until the paste has put back the previous clipboard text, so a value tuck copied earlier is not restored and left behind. (Later: a setting for the time.)
+- Update the item's `last_used_at` and use count for ranking. This save keeps the rolling backups as they are, so copying cannot push real edits out of them.
 
 **Clipboard history on save.** Quick save reads a value the user has already copied, so Win+V history may hold it before the app sees it. v1 clears the clipboard after saving (if it still holds the value) and leaves history alone; values copied from password managers that set the exclusion formats never reach history, and short values can be typed into the popup by hand. Removing the history entry (WinRT `Clipboard.DeleteItemFromHistory`) is planned for v2: the WinRT clipboard class refuses calls from multithreaded (MTA) threads, which Rust and Tauri threads are by default, so it needs a thread set up as single-threaded (STA) with `RoInitialize`, an `unsafe` Win32 call.
 
 ## Management window
 
-A normal desktop window for everything that doesn't belong in the popups: organizing, editing and settings. It opens from the tray menu (Manage…) and with Ctrl+O in the popup, which hides the popup and selects the item highlighted there. It is created when opened and destroyed when closed, so no revealed value or unsaved edit stays behind in a hidden window. When the vault is locked it shows the popup's unlock screen; locking (by hand or by the unlock policy) drops unsaved edits and revealed values.
+A normal desktop window for everything that doesn't belong in the popups: organizing, editing and settings. It opens from the tray menu (Manage…) and with Ctrl+O in the popup, which hides the popup and selects the item highlighted there. It is created when opened and destroyed when closed, so no revealed value or unsaved edit stays behind in a hidden window. When the vault is locked it shows the popup's unlock screen; locking (by hand in either window, from the tray or by the unlock policy) drops unsaved edits and revealed values in every window. An unlock that is still deriving its key when the vault locks is dropped.
 
 - **Vault tree:** on the left, items as a tree built from dotted keys (`stripe` > `test` > `secret_key`), siblings sorted by name; a key can be an item and a branch at once (`acme` and `acme.staging.token`). A secret shows a lock, other types a chip, stale items are dimmed. The filter box above it takes the search box grammar (terms, `ip:`, `*`, `@`) and uses the same ranked search; while filtering, every match is shown with its branches open and the best match is selected. ↓ in the filter box moves into the tree and ↑ on its first row moves back; in the tree ↑/↓ move, → opens a branch or goes to its first child, ← closes it or goes to the parent, and focus stays in the tree. Ctrl+F returns to the filter from anywhere. An **Expiring** button toggles the `@` filter: items that expire, stale ones last. There is no separate stale list.
-- **Details:** on the right, the selected item's key, value, type, secret flag, expiry, aliases, note, and created / updated / last used times, all edited in place. Nothing is saved until **Save changes** (Ctrl+S); unsaved edits are kept until the user saves or discards them, and selecting another item or closing the window asks first. The value is masked for secrets and a one-line preview otherwise; **Reveal** (Ctrl+R) shows it for 10 seconds, and **Edit value** fetches it the same way to edit. Changing the value detects the type again unless the user picks one. The expiry takes the save box grammar without `@` (`2h`, `2027-03-31`) or can be removed. Saving a new key renames the item in place (the KDBX entry keeps its identity, history and usage count); a key taken by another item is refused.
+- **Details:** on the right, the selected item's key, value, type, secret flag, expiry, aliases, note, and created / updated / last used times, all edited in place. **Copy** puts the value on the clipboard with the rules above. Nothing is saved until **Save changes** (Ctrl+S); unsaved edits are kept until the user saves or discards them, and selecting another item or closing the window asks first. The value is masked for secrets and a one-line preview otherwise; **Reveal** (Ctrl+R) shows it for 10 seconds, and **Edit value** fetches it the same way to edit. Changing the value detects the type again unless the user picks one. The expiry takes the save box grammar without `@` (`2h`, `2027-03-31`) or can be removed. Saving a new key renames the item in place (the KDBX entry keeps its identity, history and usage count); a key taken by another item is refused.
 - **Quick add:** the **Add** button under the tree opens a pane for saving many items in a row without the save hotkey. It starts with the selected branch (or the selected item's parent) typed in, takes the save box grammar (`*`, `!`, `@2h`) with the same live feedback (type, secret, expiry, a key that already exists, similar keys), and saves with Ctrl+S; Enter in the key field moves to the value. After each save the value is cleared and the key keeps its parent (`acme.staging.`), so the next sibling is quick to type; the items added in this pane are listed and open on click. When the key already exists, a warning shows its current preview and the button reads **Replace** (aliases and note are kept). A typed value counts as unsaved work. Bulk import (pasting an `.env` or CSV) is Later.
 - **Rename a branch:** selecting a branch shows how many items are under it and renames them all at once (`acme` to `acme-corp` renames `acme`, `acme.staging.token`, …). If any new key is taken, nothing changes.
 - **Delete:** Delete… (or the Delete key outside text fields) asks first, then removes the item for good. There is no trash yet; the vault's rolling backups still hold it until they rotate out.
 - **Settings:** the fields of config.json. Hotkeys are set by pressing the combination (the current hotkeys are off while recording); the new one is registered before the old one is released, so a hotkey that Windows or another app owns is reported at once and the old one keeps working. Hotkeys, the unlock preset and the save popup's key tips apply at once; a preset without quick unlock also forgets the kept password. The vault path applies after a restart, which the page offers.
 - **Startup:** "Start with Windows" (on by default) runs tuck in the tray at sign-in, once a vault exists.
-- **Troubleshooting:** "Open log folder" shows the error log (see "Running in the background").
+- **Troubleshooting:** "Open log folder" shows the error log (see "Running in the background"). Problems found at startup are shown at the top of the page.
 - **Later:** clipboard clear time, the abbreviation table and changing the master password, which live in the vault; drag-and-drop reorganizing.
 
 ## Running in the background
@@ -220,6 +220,7 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 - **Start with Windows:** a per-user entry named `tuck` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, written once a vault exists and kept pointing at the installed executable at each start. The uninstaller removes it; upgrades keep it. Starting at sign-in never asks for Windows Hello: tuck stays hidden until a hotkey is pressed, and the first unlock after the app starts always needs the master password (see "Unlock policy" under "Security model").
 - **One running copy:** starting tuck again (Start menu, a second sign-in entry) opens the running copy's search popup instead of a second tray icon and a second set of hotkeys.
 - **Error log:** `logs\tuck.log` in the app's local data folder, at most 1 MB plus one older file. It records startup, locks, panics and internal or system errors, never values or key names.
+- **Startup problems:** if config.json cannot be read (a typo after editing it by hand), tuck starts with the default settings and leaves the file as it is; if locking when Windows locks cannot be set up, tuck still runs. Either way the popup opens at startup with the problem shown at the top, and Settings shows it too. Both are also logged.
 - **Install location:** per user, in `%LOCALAPPDATA%\tuck`, so installing and upgrading need no administrator rights.
 - **Vault location:** new installs create the vault at `Documents\tuck\vault.kdbx`: a user file that is easy to find, back up and open in KeePassXC, and outside the app data folder, which the uninstaller deletes when "delete application data" is ticked. Settings (config.json) and the log stay in app data. If Documents is backed up by OneDrive, the encrypted vault is synced with it; tuck refuses to save over a file that changed on disk, and the vault can be moved in Settings.
 
@@ -230,7 +231,7 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 - **File format:** KeePass KDBX 4, read and written with the `keepass` Rust crate. The vault also opens in KeePassXC and other KeePass apps, so data is never locked in.
 - **Cryptography:** KDBX 4's Argon2id key derivation and ChaCha20 encryption. No custom cryptography.
 - **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, and titles that are not valid keys, are left untouched and kept on save.
-- **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest). If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
+- **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write that changes items or settings, the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest); writes that only record use do not rotate them. A failed write leaves no temp file behind. If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-paste happen in Rust, so a secret value crosses to the web frontend only through the reveal command: when the user reveals it (Ctrl+R), which shows it for 10 seconds, or chooses Edit value in the management window, which keeps it until the edit is saved or discarded, the vault locks or the window closes.
 - **Unlock policy:** a preset the user picks in settings (see docs/decisions/0002-unlock-policy.md). The default, **Balanced**, asks for the master password rarely:
 
@@ -298,6 +299,6 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 Still open:
 
-- [ ] Default hotkeys. All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
+- [x] Default hotkeys (decided for v1). All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
 - [x] Final project name: Tuck (decided 2026-12-06).
 - [ ] (v2) Spike: remove saved values from Win+V history with `GetHistoryItemsAsync` and `DeleteItemFromHistory` from an STA thread; check whether the popup must be in the foreground. First finding: the calls fail on an MTA thread (`0x8000001D`).

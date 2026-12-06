@@ -3,7 +3,7 @@
 //! `activity`.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -12,7 +12,7 @@ use tuck_core::store::Vault;
 use zeroize::Zeroizing;
 
 use crate::config::Config;
-use crate::error::{CommandError, CommandResult};
+use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::lock::{Activity, Policy, Preset};
 use crate::log;
 use crate::platform::autostart;
@@ -54,6 +54,13 @@ pub struct AppState {
     pub previous_window: Mutex<Option<TargetWindow>>,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
+    /// Problems the user should know about, found at startup (an unreadable
+    /// config.json, locking with Windows not working). Shown in the popup
+    /// and the settings page.
+    warnings: Mutex<Vec<String>>,
+    /// Counts locks, so an unlock that was still deriving its key when the
+    /// vault locked (Win+L in that half second) is not kept.
+    lock_epoch: AtomicU64,
 }
 
 /// The global hotkeys in use, as written in config.json (`Ctrl+Alt+K`).
@@ -111,7 +118,27 @@ impl AppState {
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
             mode: Mutex::new(Mode::Find),
+            warnings: Mutex::new(Vec::new()),
+            lock_epoch: AtomicU64::new(0),
         }
+    }
+
+    /// Adds a problem to show the user; also logged.
+    pub fn warn(&self, message: String) {
+        log::error(&message);
+        if let Ok(mut warnings) = self.warnings.lock() {
+            warnings.push(message);
+        }
+    }
+
+    /// The problems found so far.
+    pub fn warnings(&self) -> Vec<String> {
+        self.warnings.lock().map(|w| w.clone()).unwrap_or_default()
+    }
+
+    /// Read before an unlock starts; pass it to [`AppState::set_unlocked`].
+    pub fn lock_epoch(&self) -> u64 {
+        self.lock_epoch.load(Ordering::SeqCst)
     }
 
     /// Makes the Windows startup entry match the setting. It is only added
@@ -157,8 +184,21 @@ impl AppState {
 
     /// Keeps a freshly unlocked or created vault open. `password_entered_at`
     /// is now for a password unlock, or the original time for a Hello one.
-    pub fn set_unlocked(&self, vault: Vault, password_entered_at: SystemTime) -> CommandResult<()> {
+    /// `epoch` is [`AppState::lock_epoch`] from before the unlock started; if
+    /// the vault locked since then, the unlock is dropped.
+    pub fn set_unlocked(
+        &self,
+        vault: Vault,
+        password_entered_at: SystemTime,
+        epoch: u64,
+    ) -> CommandResult<()> {
         let mut guard = self.vault()?;
+        if self.lock_epoch() != epoch {
+            return Err(CommandError::new(
+                ErrorCode::Locked,
+                "the vault locked while unlocking; unlock again",
+            ));
+        }
         *guard = Some(vault);
         if let Ok(mut activity) = self.activity.lock() {
             *activity = Some(Activity::new(password_entered_at, SystemTime::now()));
@@ -222,6 +262,7 @@ impl AppState {
 
     /// Closes the vault; the key and decrypted entries are dropped.
     pub fn lock_vault(&self) {
+        self.lock_epoch.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut vault) = self.vault.lock() {
             *vault = None;
         }

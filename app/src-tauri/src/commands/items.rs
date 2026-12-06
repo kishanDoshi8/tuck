@@ -85,15 +85,16 @@ pub(super) fn filter_names(query: &Query) -> Vec<&'static str> {
 
 /// Copies the item's value; `close` hides the popup (Enter) or keeps it open
 /// to copy several fields in a row (Ctrl+Enter). The value goes straight from
-/// the vault to the clipboard without passing through the frontend.
+/// the vault to the clipboard without passing through the frontend. Async,
+/// like every command that saves the vault (recording the use encrypts it).
 #[tauri::command]
-pub fn copy(
+pub async fn copy(
     app: AppHandle,
     state: State<'_, AppState>,
-    key: &str,
+    key: String,
     close: bool,
 ) -> CommandResult<()> {
-    let key = Key::parse(key)?;
+    let key = Key::parse(&key)?;
     let value = value_of(&state, &key)?;
     clipboard::copy_and_clear_later(value)?;
     if close {
@@ -102,9 +103,10 @@ pub fn copy(
     record_use(&state, &key)
 }
 
-/// Types the value into the window the popup was opened from (Shift+Enter).
-/// Never touches the clipboard. Async because it waits for the user to let
-/// go of Shift.
+/// Pastes the value into the window the popup was opened from
+/// (Shift+Enter): briefly through the clipboard, which is then restored (see
+/// `clipboard::paste_into`). Async because it waits for the user to let go
+/// of Shift.
 #[tauri::command]
 pub async fn paste_value(state: State<'_, AppState>, key: String) -> CommandResult<()> {
     let key = Key::parse(&key)?;
@@ -127,8 +129,8 @@ pub async fn paste_value(state: State<'_, AppState>, key: String) -> CommandResu
 /// The value itself, for Ctrl+R. The only command that sends a value to the
 /// frontend; the popup shows it briefly and then forgets it.
 #[tauri::command]
-pub fn reveal(state: State<'_, AppState>, key: &str) -> CommandResult<String> {
-    let key = Key::parse(key)?;
+pub async fn reveal(state: State<'_, AppState>, key: String) -> CommandResult<String> {
+    let key = Key::parse(&key)?;
     let value = value_of(&state, &key)?;
     Ok(value.as_str().to_string())
 }
@@ -157,7 +159,7 @@ fn record_use(state: &AppState, key: &Key) -> CommandResult<()> {
     let mut guard = state.vault()?;
     let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
     vault.mark_used(key)?;
-    vault.save()?;
+    vault.save_usage()?;
     Ok(())
 }
 

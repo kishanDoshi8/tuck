@@ -1,6 +1,7 @@
 # tuck
 
-> Pre-alpha. Not audited. **Do not store real secrets in it yet.**
+> Beta: the v1 features are done and being tested. Not independently audited; see
+> [SECURITY.md](SECURITY.md). Keep a backup of your vault file.
 
 A keyboard-first, encrypted vault for the credentials, IDs, commands and links
 developers need rarely but urgently. Save in two seconds, find in three, months later.
@@ -25,8 +26,8 @@ acme.prod.cert @2027-03-31           @ = expires on a date
 ```
 
 Keys read as `topic.context.field`: `github.work.token`, `postgres.local.password`,
-`aws.dev.access_key_id`. Paste a JSON object or `.env` lines under `acme.staging` and
-each field becomes its own item (`acme.staging.client_id`, `acme.staging.token_url`...).
+`aws.dev.access_key_id`. Saving several in a row? The management window has a
+quick add pane that keeps the parent (`acme.staging.`) between saves.
 
 **Find:** press a hotkey, type a few letters per segment, Enter to copy or
 Shift+Enter to paste it straight into the app you were in.
@@ -36,7 +37,7 @@ stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
 postgres.pw      -> postgres.local.password
 ip:postgres      -> only IP addresses under postgres
 *stripe          -> only secrets under stripe
-@                -> items that expire, stale ones first
+@                -> items that expire, soonest first, stale ones last
 ```
 
 You don't need to remember your own names: search also matches abbreviations
@@ -55,22 +56,28 @@ You don't need to remember your own names: search also matches abbreviations
 It is not a replacement for your password manager. It is where the stuff that never
 makes it into one goes. The vault is a standard KeePass file, so KeePassXC can open it.
 
-## Planned for v1
+## Features
 
-- Quick save with global hotkey, dotted keys and `*` / `!` / `@` modifiers
-- JSON and `.env` values split into linked child items
-- Per-segment fuzzy search with an editable abbreviation table and `type:` filters
+- Quick save with a global hotkey, dotted keys and `*` / `!` / `@` modifiers
+- Per-segment fuzzy search with a built-in abbreviation table and `type:` filters
 - Deterministic type detection: JWT, PEM key, connection string, URL, IP (with port),
   email, UUID, JSON, env lines, command, secret, text
 - JWT auto-expiry; expired items marked stale, never deleted automatically
 - Masked secrets in results; reveal for 10 seconds
-- Encrypted KDBX 4 vault, master password, auto-lock
+- Encrypted KDBX 4 vault with a master password and five rolling backups
+- Unlock presets (Convenient, Balanced, Strict): lock on Windows lock, sleep or idle
+  time, with optional Windows Hello quick unlock
 - Clipboard hygiene: excluded from Win+V history and cloud sync, auto-clear, auto-paste
-- Management window: vault tree with filter, edit in place, rename items and branches,
-  expiring filter, settings, hotkey recorder
+- Management window (tray menu, or Ctrl+O on a result): vault tree with filter, edit
+  in place, quick add, rename items and branches, delete, expiring filter, settings
+  with a hotkey recorder
+- Runs in the tray: starts with Windows, one running copy, a small error log with no
+  values or key names
 
-Later: templates with `{{name}}` blanks, `#tags`, import/export (`.env`, CSV, Postman),
-a `tuck find` CLI, macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later).
+Later, if people want it: splitting JSON and `.env` values into items, an editable
+abbreviation table, templates, `#tags`, import/export (`.env`, CSV, Postman), a
+`tuck find` CLI, macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later);
+vote or comment on the [issues](https://github.com/kishanDoshi8/tuck/issues).
 
 ## Non-goals
 
@@ -79,29 +86,43 @@ crypto, no AI in v1.
 
 ## Status
 
-Pre-alpha. Saving, searching, the encrypted vault, locking and the management window
-work on Windows. Nothing has been security-reviewed. See [SECURITY.md](SECURITY.md)
-for the threat model.
+Beta, Windows 10 and 11. Everything listed under Features works and is being tested
+before 1.0. The code has had internal security reviews but no independent audit. See
+[SECURITY.md](SECURITY.md) for the threat model and known limitations.
 
 ## Install
 
 Windows 10 or 11: download `tuck_<version>_x64-setup.exe` from
 [Releases](https://github.com/kishanDoshi8/tuck/releases). It installs for the
-current user, no administrator rights needed.
+current user in `%LOCALAPPDATA%\tuck`, no administrator rights needed. tuck uses the
+Microsoft Edge WebView2 runtime, which Windows 10 and 11 normally have; if it is
+missing, the installer downloads it from Microsoft.
 
 Builds are not code-signed yet, so Windows SmartScreen warns before installing
 ("Windows protected your PC"): choose **More info**, then **Run anyway**. To check
 the download, compare it with `SHA256SUMS.txt` from the same release:
 
 ```powershell
-Get-FileHash .	uck_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\tuck_*_x64-setup.exe -Algorithm SHA256
 ```
 
 or, with the GitHub CLI, confirm it was built by this repository's release workflow:
 
 ```powershell
-gh attestation verify .	uck_0.1.0_x64-setup.exe --repo kishanDoshi8/tuck
+gh attestation verify (Get-Item .\tuck_*_x64-setup.exe) --repo kishanDoshi8/tuck
 ```
+
+Where things live:
+
+| What | Where |
+|---|---|
+| Vault (new installs) | `Documents\tuck\vault.kdbx`, plus `vault.backup-1.kdbx` … `-5` |
+| Settings | `config.json` in `%APPDATA%\dev.tuck.app` (also editable in Manage, Settings) |
+| Error log | `%LOCALAPPDATA%\dev.tuck.app\logs` (Manage, Settings, Open log folder) |
+
+Upgrading keeps everything. Uninstalling (Settings, Apps) removes the app and its
+startup entry but never the vault in Documents; ticking "delete application data"
+also removes the settings and the log.
 
 ## Building
 
@@ -114,8 +135,11 @@ cargo run -p tuck-cli -- --help
 
 # desktop app (dev mode, fake data only)
 cd app
-npm install
+npm ci
 npm run tauri dev
+
+# installer, in target/release/bundle/nsis
+npm run tauri build -- --bundles nsis
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and

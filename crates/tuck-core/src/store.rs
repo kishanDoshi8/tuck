@@ -79,7 +79,9 @@ pub enum StoreError {
     AlreadyExists(PathBuf),
     /// The file was changed (or deleted) by something else since it was
     /// opened or last saved; saving would lose those changes.
-    #[error("the vault file changed on disk since it was opened; reopen it before saving")]
+    #[error(
+        "the vault file changed on disk since it was opened, so this change was not saved; lock and unlock to load the file, then make the change again"
+    )]
     ChangedOnDisk,
     /// An item with this key exists already (keys are unique ignoring case).
     #[error("an item named {0} already exists")]
@@ -96,8 +98,10 @@ pub enum StoreError {
     /// Encrypting or serializing the database failed.
     #[error("cannot write vault: {0}")]
     Save(#[from] DatabaseSaveError),
-    /// Settings stored in the vault are not valid JSON for their type.
-    #[error("invalid settings in vault: {0}")]
+    /// Settings stored in the vault are not valid JSON for their type. The
+    /// parser's message is left out: it quotes the stored text, which is made
+    /// of key names, and errors may be logged.
+    #[error("invalid settings in vault")]
     Settings(#[from] serde_json::Error),
     /// Reading, writing or renaming a file failed.
     #[error(transparent)]
@@ -449,20 +453,39 @@ impl Vault {
     /// file since it was opened or last saved; I/O or encryption errors. On
     /// error the existing vault file is unchanged.
     pub fn save(&mut self) -> Result<(), StoreError> {
+        self.write(true)
+    }
+
+    /// Like [`Vault::save`], but keeps the backups as they are. For changes
+    /// that only record use (last used, usage count): copying an item many
+    /// times must not push real edits out of the rolling backups.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Vault::save`].
+    pub fn save_usage(&mut self) -> Result<(), StoreError> {
+        self.write(false)
+    }
+
+    fn write(&mut self, backup: bool) -> Result<(), StoreError> {
         self.check_unchanged_on_disk()?;
 
         let mut bytes = Vec::new();
         self.db.save(&mut bytes, self.key.clone())?;
 
         let temp = temp_path(&self.path);
-        if let Err(error) = write_synced(&temp, &bytes) {
+        let replaced = write_synced(&temp, &bytes).and_then(|()| {
+            if backup && self.file_fingerprint.is_some() {
+                rotate_backups(&self.path)?;
+            }
+            fs::rename(&temp, &self.path)
+        });
+        if let Err(error) = replaced {
+            // Also after a failed backup or rename (a file locked by sync
+            // or antivirus), so no stray copy of the vault is left behind.
             let _ = fs::remove_file(&temp);
             return Err(error.into());
         }
-        if self.file_fingerprint.is_some() {
-            rotate_backups(&self.path)?;
-        }
-        fs::rename(&temp, &self.path)?;
         self.file_fingerprint = Some(fingerprint(&bytes));
         Ok(())
     }
@@ -1002,6 +1025,24 @@ mod tests {
         }
         assert!(!backup_path(&path, BACKUP_COUNT + 1).exists());
         assert!(!temp_path(&path).exists());
+    }
+
+    #[test]
+    fn usage_saves_keep_the_backups() {
+        let dir = TestDir::new("usage");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+        let path = dir.vault_path();
+        assert!(backup_path(&path, 1).exists());
+        for _ in 0..3 {
+            vault.mark_used(&key("stripe.test.secret_key")).unwrap();
+            vault.save_usage().unwrap();
+        }
+        assert!(!backup_path(&path, 2).exists());
+        let reopened = Vault::open(&path, PASSWORD).unwrap();
+        let entry = reopened.get(&key("stripe.test.secret_key")).unwrap();
+        assert!(entry.last_used_at.is_some());
     }
 
     #[test]

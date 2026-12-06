@@ -292,7 +292,7 @@ function KeyTips({ typedKey, onHide }: { typedKey: string | null; onHide: () => 
           tabIndex={-1}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onHide}
-          title="Turn on again with show_key_tips in config.json"
+          title="Turn on again in Manage, Settings"
         >
           Hide tips
         </button>

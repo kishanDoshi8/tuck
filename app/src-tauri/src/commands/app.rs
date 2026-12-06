@@ -20,6 +20,8 @@ pub struct Status {
     hotkey: String,
     save_hotkey: String,
     hotkey_error: Option<String>,
+    /// Problems found at startup (see `AppState::warnings`).
+    warnings: Vec<String>,
     mode: Mode,
     show_key_tips: bool,
     /// Windows Hello can unlock instead of the master password.
@@ -43,6 +45,7 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
         hotkey_error: hotkeys.error,
+        warnings: state.warnings(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
         quick_unlock: !unlocked && state.has_quick_unlock(),

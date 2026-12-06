@@ -26,7 +26,7 @@ const TICK: Duration = Duration::from_secs(5);
 /// errs on the safe side.
 const SLEEP_GAP: Duration = Duration::from_secs(30);
 
-/// Event sent to the popup when the vault locks by itself.
+/// Event sent to every window when the vault locks.
 pub const LOCKED_EVENT: &str = "vault-locked";
 
 /// The unlock preset chosen in config.json.
@@ -99,10 +99,12 @@ impl Activity {
     }
 }
 
-/// Why the vault locked by itself.
+/// Why the vault locked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reason {
+    /// The lock button or the tray menu.
+    Manual,
     Sleep,
     WindowsLock,
     Idle,
@@ -129,22 +131,29 @@ pub fn check(policy: Policy, activity: Activity, now: SystemTime, slept: bool) -
     }
 }
 
+/// Locks the vault now and tells every window, which drop what they show.
+pub fn lock_now(app: &AppHandle, reason: Reason) {
+    app.state::<AppState>().lock_vault();
+    crate::log::info(&format!("locked: {reason:?}"));
+    let _ = app.emit(LOCKED_EVENT, reason);
+}
+
 /// Starts applying the unlock preset: the watcher thread, and locking when
 /// Windows locks. Both read the preset in use each time, so a preset changed
 /// in the settings applies at once, without a restart.
 pub fn start(app: &AppHandle) {
     start_watcher(app.clone());
     let on_lock = app.clone();
-    // Not fatal: the vault still locks after sleep and by hand.
+    // Not fatal: the vault still locks after sleep, when idle and by hand.
+    // But the presets promise it, so the user is told, not just the log.
     if let Err(error) = session::on_session_lock(move || {
-        let state = on_lock.state::<AppState>();
-        if state.policy().lock_with_windows {
-            state.lock_vault();
-            crate::log::info("locked: Windows lock");
-            let _ = on_lock.emit(LOCKED_EVENT, Reason::WindowsLock);
+        if on_lock.state::<AppState>().policy().lock_with_windows {
+            lock_now(&on_lock, Reason::WindowsLock);
         }
     }) {
-        crate::log::error(&format!("cannot watch for Windows lock: {error:#}"));
+        app.state::<AppState>().warn(format!(
+            "tuck cannot lock when Windows locks ({error:#}); it still locks after sleep and by hand"
+        ));
     }
 }
 
@@ -166,9 +175,7 @@ fn start_watcher(app: AppHandle) {
                 continue;
             };
             if let Some(reason) = check(policy, activity, now, slept) {
-                state.lock_vault();
-                crate::log::info(&format!("locked: {reason:?}"));
-                let _ = app.emit(LOCKED_EVENT, reason);
+                lock_now(&app, reason);
             }
         }
     });

@@ -1,7 +1,7 @@
 # Contributing
 
-Thanks for your interest. The project is pre-alpha and the design is still moving, so
-please open an issue to discuss before starting on anything large.
+Thanks for your interest. Please open an issue to discuss before starting on anything
+large; ideas for later versions are tracked as issues, where 👍 reactions count as votes.
 
 ## Setup
 
@@ -17,6 +17,19 @@ cargo test --workspace
 ```
 
 CI runs the same three commands on Windows and Linux.
+
+4. For the desktop app, install Node.js 24, then:
+
+```sh
+cd app
+npm ci
+npm run typecheck
+npm run tauri dev        # fake data only
+```
+
+Tests that touch the real system (clipboard, Windows Hello, session events) are
+ignored by default; run them by hand on Windows with
+`cargo test -p tuck-app -- --ignored`.
 
 ## Ground rules
 
@@ -40,6 +53,16 @@ CI runs the same three commands on Windows and Linux.
 - [docs/SPEC.md](docs/SPEC.md) is the source of truth. If your change alters behaviour
   it describes, update the spec in the same PR.
 - Good first issues will include export to `.env` / Postman (see the spec's scope table).
+
+## Releasing (maintainers)
+
+1. Set the version in `Cargo.toml` (`[workspace.package]`) and `app/package.json`,
+   run `cargo build` and `npm install` so the lockfiles follow, and move the
+   CHANGELOG's Unreleased section under the new version.
+2. Merge that to `main`, then push a tag `v<version>`. The release workflow checks
+   the tag against the version, builds the installer, attests it and drafts a
+   release (a pre-release for tags like `v1.1.0-rc.1`).
+3. Review the draft on GitHub and publish it.
 
 ## Design decisions (ADRs)
 
