@@ -296,15 +296,42 @@ body,
 
 /* Unlock / create */
 
+/* Centered with a lock badge, so a locked vault looks different from the
+   result list at a glance. */
 .password-form .form-body {
+  display: flex;
   flex: 1;
-  padding: 18px 14px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px;
+  text-align: center;
+}
+
+.lock-badge {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.lock-badge .icon {
+  width: 22px;
+  height: 22px;
+  stroke: var(--accent);
 }
 
 .password-form h1 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
+}
+
+.password-form .search-bar input {
+  caret-color: var(--accent);
 }
 
 .path {
@@ -418,4 +445,29 @@ body,
 
 .existing .preview {
   grid-column: 2;
+}
+
+/* Key grammar tips, pinned to the bottom of the save box. */
+.tips {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+}
+
+.tip {
+  display: contents;
+}
+
+.tip dt {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  color: var(--accent);
+}
+
+.tip dd {
+  margin: 0;
+  color: var(--muted);
 }

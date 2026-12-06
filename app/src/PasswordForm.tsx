@@ -64,6 +64,9 @@ export function PasswordForm({ mode, vaultPath, hotkey, onDone }: Props) {
         </div>
       )}
       <div className="form-body">
+        <div className="lock-badge">
+          <LockIcon />
+        </div>
         <h1>{title}</h1>
         <p className="path">{vaultPath}</p>
         {busy && <p className="status">Deriving key…</p>}

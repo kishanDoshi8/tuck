@@ -46,14 +46,21 @@ impl Default for Config {
 
 impl Config {
     /// Reads `config.json` from `config_dir`, or writes one with defaults
-    /// (vault in `data_dir`) so the user has a file to edit.
+    /// (vault in `data_dir`) so the user has a file to edit. Settings missing
+    /// from an existing file, such as ones added in a newer version, are
+    /// written into it with their defaults so the user can see them.
     pub fn load_or_create(config_dir: &Path, data_dir: &Path) -> Result<Self> {
         let path = config_dir.join(FILE_NAME);
         if path.exists() {
             let text = fs::read_to_string(&path)
                 .with_context(|| format!("cannot read {}", path.display()))?;
-            return serde_json::from_str(&text)
-                .with_context(|| format!("invalid settings in {}", path.display()));
+            let config: Self = serde_json::from_str(&text)
+                .with_context(|| format!("invalid settings in {}", path.display()))?;
+            if let Some(completed) = add_missing_settings(&text, &config)? {
+                fs::write(&path, completed)
+                    .with_context(|| format!("cannot write {}", path.display()))?;
+            }
+            return Ok(config);
         }
 
         let config = Self {
@@ -64,5 +71,51 @@ impl Config {
         fs::write(&path, serde_json::to_string_pretty(&config)?)
             .with_context(|| format!("cannot write {}", path.display()))?;
         Ok(config)
+    }
+}
+
+/// The file's text with every setting of `config` it lacks added, or `None`
+/// if nothing is missing. Settings already in the file, including unknown
+/// ones, are kept as they are.
+fn add_missing_settings(text: &str, config: &Config) -> Result<Option<String>> {
+    let mut file: serde_json::Map<String, serde_json::Value> = serde_json::from_str(text)?;
+    let serde_json::Value::Object(all) = serde_json::to_value(config)? else {
+        return Ok(None);
+    };
+    let mut added = false;
+    for (name, value) in all {
+        if !file.contains_key(&name) {
+            file.insert(name, value);
+            added = true;
+        }
+    }
+    Ok(added
+        .then(|| serde_json::to_string_pretty(&file))
+        .transpose()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_settings_are_added_with_defaults() {
+        let text = r#"{ "hotkey": "Ctrl+Alt+K", "unknown": 1 }"#;
+        let config: Config = serde_json::from_str(text).unwrap();
+        let completed = add_missing_settings(text, &config).unwrap().unwrap();
+        let file: serde_json::Value = serde_json::from_str(&completed).unwrap();
+        assert_eq!(file["save_hotkey"], DEFAULT_SAVE_HOTKEY);
+        assert_eq!(file["unlock_preset"], "balanced");
+        assert_eq!(file["unknown"], 1);
+    }
+
+    #[test]
+    fn a_complete_file_is_left_alone() {
+        let text = serde_json::to_string(&Config::default()).unwrap();
+        assert!(
+            add_missing_settings(&text, &Config::default())
+                .unwrap()
+                .is_none()
+        );
     }
 }

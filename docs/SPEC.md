@@ -76,7 +76,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 
 1. Copy the value in any app (Ctrl+C).
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
-3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it.
+3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, the space below the value lists the modifiers (`*`, `!`, `@2h`, `@date`) as tips.
 4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it; further Tabs reach type, note, aliases and expiry.
 5. If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
 6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and note.
@@ -273,7 +273,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Environments | Key segments, e.g. `stripe.test.secret_key` |
 | Platforms | Windows for v1, then macOS; no cloud, sync or mobile |
 | Unlock policy | Presets Convenient / Balanced / Strict; Balanced is the default (ADR 0002) |
-| Where settings live | Split by need: anything that is about the data (abbreviation table, clipboard settings, usage stats) is inside the vault, in KDBX custom data, so it is encrypted and travels with the file. Anything needed before unlock (vault path, hotkeys, unlock preset, UI preferences) is in an app config file. |
+| Where settings live | Split by need: anything that is about the data (abbreviation table, clipboard settings, usage stats) is inside the vault, in KDBX custom data, so it is encrypted and travels with the file. Anything needed before unlock (vault path, hotkeys, unlock preset, UI preferences) is in an app config file. The app writes settings missing from that file (for example ones added in a newer version) into it with their defaults, so every setting is visible and editable. |
 
 Still open:
 

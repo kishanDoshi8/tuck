@@ -15,6 +15,15 @@ const DONE_MS = 900;
 const MASK = "••••••••••••";
 const PLAIN_KIND = "text";
 
+/** Save box grammar (docs/SPEC.md, "Inline modifiers"), shown while typing a key. */
+const KEY_TIPS: { example: string; meaning: string }[] = [
+  { example: "topic.context.field", meaning: "dots group keys, e.g. stripe.test.secret_key" },
+  { example: "*key  key*", meaning: "secret: masked in the list" },
+  { example: "!key  key!", meaning: "not secret, even if it looks like one" },
+  { example: "key @2h", meaning: "expires after m, h, d or w" },
+  { example: "key @2027-03-31", meaning: "expires at the end of that day" },
+];
+
 /**
  * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
  * user types a key with optional modifiers and presses Enter.
@@ -234,6 +243,17 @@ export function SaveView() {
             <span className="key">{check.existing.key}</span>
             <span className="preview masked-if-null">{check.existing.preview ?? MASK}</span>
           </div>
+        )}
+
+        {!editingValue && (
+          <dl className="tips">
+            {KEY_TIPS.map((tip) => (
+              <div key={tip.example} className="tip">
+                <dt>{tip.example}</dt>
+                <dd>{tip.meaning}</dd>
+              </div>
+            ))}
+          </dl>
         )}
       </div>
 
