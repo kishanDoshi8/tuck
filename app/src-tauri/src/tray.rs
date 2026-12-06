@@ -1,8 +1,8 @@
 //! The tray icon and its menu: find, save clipboard, manage, lock, quit.
 
+use tauri::AppHandle;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::AppHandle;
 
 use crate::lock;
 use crate::manager;
