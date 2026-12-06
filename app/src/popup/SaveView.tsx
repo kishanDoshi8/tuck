@@ -231,7 +231,7 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
         <div className="chips">
           {check && check.kind !== PLAIN_KIND && <span className="badge">{check.kind}</span>}
           {secret && <span className="badge">secret</span>}
-          {check?.expiry && <span className="badge">expires {check.expiry}</span>}
+          {check?.expiry && <span className="badge">{check.expiry}</span>}
         </div>
 
         {check?.existing && !done && (

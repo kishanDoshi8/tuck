@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
-use tuck_core::detect::detect;
+use tuck_core::detect::{detect, jwt_expiry};
 use tuck_core::key::Key;
 use tuck_core::parse::{Expiry, parse_save_input};
 use tuck_core::store::Entry;
@@ -78,13 +78,17 @@ pub fn check_save(
         existing: None,
         suggestions,
     };
+    // Shown even before a key is typed; an `@` in the input replaces it.
+    check.expiry = jwt_expiry(value).map(|at| describe_token_expiry(at, SystemTime::now()));
     if input.trim().is_empty() {
         return Ok(check);
     }
     match parse_save_input(input) {
         Ok(request) => {
             check.secret = request.is_secret(kind, &abbreviations);
-            check.expiry = request.expiry.map(describe_expiry);
+            if let Some(expiry) = request.expiry {
+                check.expiry = Some(describe_expiry(expiry));
+            }
             check.expiry_date = match request.expiry {
                 Some(Expiry::On(date)) => {
                     Some([date.year, u16::from(date.month), u16::from(date.day)])
@@ -144,9 +148,11 @@ pub async fn save_item(
             kind,
             request.is_secret(kind, &abbreviations),
         );
+        // An `@` typed by the user wins over the token's own `exp`.
         entry.expires_at = request
             .expiry
-            .map(|expiry| expiry.resolve(SystemTime::now(), utc_offset_seconds));
+            .map(|expiry| expiry.resolve(SystemTime::now(), utc_offset_seconds))
+            .or_else(|| jwt_expiry(&value));
 
         match vault.get(&request.key) {
             Some(_) if !overwrite => {
@@ -207,9 +213,27 @@ fn parent_suggestions(keys: &[Key], typed: &str) -> Vec<String> {
 
 fn describe_expiry(expiry: Expiry) -> String {
     match expiry {
-        Expiry::After(duration) => format!("in {}", describe_duration(duration)),
-        Expiry::On(date) => format!("end of {:04}-{:02}-{:02}", date.year, date.month, date.day),
+        Expiry::After(duration) => format!("expires in {}", describe_duration(duration)),
+        Expiry::On(date) => format!(
+            "expires end of {:04}-{:02}-{:02}",
+            date.year, date.month, date.day
+        ),
     }
+}
+
+/// A JWT's `exp`, relative to `now` and rounded down to the largest unit,
+/// since the token's time is arbitrary: `expires in 2h (from the token)`.
+fn describe_token_expiry(at: SystemTime, now: SystemTime) -> String {
+    let Ok(left) = at.duration_since(now) else {
+        return String::from("token already expired");
+    };
+    let seconds = left.as_secs();
+    for (unit, size) in [("w", 604_800), ("d", 86_400), ("h", 3_600), ("m", 60)] {
+        if seconds >= size {
+            return format!("expires in {}{unit} (from the token)", seconds / size);
+        }
+    }
+    String::from("expires in under a minute (from the token)")
 }
 
 /// `7200 s` -> `2h`: the largest unit that divides the duration exactly,
@@ -259,5 +283,27 @@ mod tests {
         assert_eq!(describe_duration(Duration::from_secs(7_200)), "2h");
         assert_eq!(describe_duration(Duration::from_secs(1_209_600)), "2w");
         assert_eq!(describe_duration(Duration::from_secs(5_400)), "90m");
+    }
+
+    #[test]
+    fn token_expiry_rounds_down_to_the_largest_unit() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let after = |seconds| now + Duration::from_secs(seconds);
+        assert_eq!(
+            describe_token_expiry(after(5_400), now),
+            "expires in 1h (from the token)"
+        );
+        assert_eq!(
+            describe_token_expiry(after(3 * 86_400 + 60), now),
+            "expires in 3d (from the token)"
+        );
+        assert_eq!(
+            describe_token_expiry(after(30), now),
+            "expires in under a minute (from the token)"
+        );
+        assert_eq!(
+            describe_token_expiry(now - Duration::from_secs(1), now),
+            "token already expired"
+        );
     }
 }

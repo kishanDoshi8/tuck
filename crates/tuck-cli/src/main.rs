@@ -25,7 +25,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use tuck_core::abbrev::Abbreviations;
-use tuck_core::detect::{ValueKind, detect};
+use tuck_core::detect::{ValueKind, detect, jwt_expiry};
 use tuck_core::key::Key;
 use tuck_core::parse::parse_save_input;
 use tuck_core::query::parse_query;
@@ -171,7 +171,8 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             // finding the local offset needs a time-zone crate.
             entry.expires_at = request
                 .expiry
-                .map(|expiry| expiry.resolve(SystemTime::now(), 0));
+                .map(|expiry| expiry.resolve(SystemTime::now(), 0))
+                .or_else(|| jwt_expiry(&value));
             vault.insert(&entry)?;
             vault.save()?;
             println!(

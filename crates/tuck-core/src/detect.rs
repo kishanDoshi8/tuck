@@ -5,7 +5,8 @@
 //! and the first match wins. So a JWT is never reported as a secret, and
 //! `postgres://...` is a connection string, not a URL.
 //!
-//! Uses only `std` plus `serde_json` (for `json:` and the JWT header). The
+//! Uses only `std` plus `serde_json` (for `json:` and the JWT header and
+//! `exp` claim). The
 //! small base64url decoder below avoids a `base64` dependency; it decodes,
 //! it does not encrypt anything.
 //!
@@ -15,6 +16,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::time::{Duration, SystemTime};
 
 use crate::tables;
 
@@ -154,6 +156,33 @@ pub fn detect(value: &str) -> ValueKind {
         .iter()
         .find(|(_, matches)| matches(value))
         .map_or(ValueKind::Text, |(kind, _)| *kind)
+}
+
+/// When a JWT expires, from its `exp` claim (seconds since 1970, UTC).
+/// `None` if `value` is not a JWT or has no usable `exp`. The signature is not
+/// checked: the expiry only decides when the item shows as stale.
+pub fn jwt_expiry(value: &str) -> Option<SystemTime> {
+    let value = value.trim();
+    if !is_jwt(value) {
+        return None;
+    }
+    let payload = value.split('.').nth(1)?;
+    let claims: serde_json::Value = serde_json::from_slice(&base64url_decode(payload)?).ok()?;
+    // Some issuers write `exp` as a float; whole seconds are enough here.
+    let exp = claims.get("exp")?;
+    let seconds = exp.as_u64().or_else(|| {
+        exp.as_f64()
+            .filter(|s| s.is_finite() && *s >= 0.0)
+            .map(seconds_from_float)
+    })?;
+    SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds))
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn seconds_from_float(seconds: f64) -> u64 {
+    // Non-negative and finite (checked by the caller); `as` saturates at
+    // u64::MAX, which `checked_add` then rejects.
+    seconds as u64
 }
 
 // ---- Detectors, in table order -------------------------------------------
@@ -428,6 +457,42 @@ mod tests {
         assert_eq!(detect("ssh deploy@203.0.113.10"), ValueKind::Command);
         assert_eq!(detect("docker compose up -d"), ValueKind::Command);
         assert_eq!(detect("mytool --verbose run"), ValueKind::Command);
+    }
+
+    /// A fake JWT with the given base64url payload.
+    fn fake_jwt_with(payload: &str) -> String {
+        [
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+            payload,
+            "fake-signature",
+        ]
+        .join(".")
+    }
+
+    #[test]
+    fn jwt_expiry_reads_the_exp_claim() {
+        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_900_000_000);
+        // {"sub":"fake-user","exp":1900000000}
+        assert_eq!(
+            jwt_expiry(&fake_jwt_with(
+                "eyJzdWIiOiJmYWtlLXVzZXIiLCJleHAiOjE5MDAwMDAwMDB9"
+            )),
+            Some(at)
+        );
+        // {"exp":1900000000.5}
+        assert_eq!(
+            jwt_expiry(&fake_jwt_with("eyJleHAiOjE5MDAwMDAwMDAuNX0")),
+            Some(at)
+        );
+    }
+
+    #[test]
+    fn jwt_expiry_is_none_without_a_usable_exp() {
+        assert_eq!(jwt_expiry(&fake_jwt()), None); // no exp claim
+        // {"exp":"soon"}
+        assert_eq!(jwt_expiry(&fake_jwt_with("eyJleHAiOiJzb29uIn0")), None);
+        assert_eq!(jwt_expiry("not a token"), None);
+        assert_eq!(jwt_expiry(&fake_jwt_with("not-base64!")), None);
     }
 
     #[test]

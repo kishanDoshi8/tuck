@@ -34,7 +34,7 @@ The vault is a flat list of items. Each item holds exactly one value; hierarchy 
 | value | Yes | `127.0.0.1:5432` | Stored exactly as saved. |
 | type | Auto | `ip` | Set by detection; user can override. |
 | secret | Auto | false | Masked in the UI. Set by detection, key name, `*` or `!`. |
-| expires\_at | No | 2026-12-02 16:00 | From the `@` modifier or a JWT's `exp` claim. |
+| expires\_at | No | 2026-12-02 16:00 | From the `@` modifier or a JWT's `exp` claim; `@` wins when both are present. |
 | aliases | No | `db`, `pg` | Extra names that search should match. |
 | note | No | "Docker container from docker-compose.yml" | Free text, searchable. |
 | created\_at, updated\_at, last\_used\_at | Auto |  | Used for ranking and the stale view. |
