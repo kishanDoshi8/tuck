@@ -11,6 +11,7 @@ mod commands;
 mod config;
 mod lock;
 mod platform;
+mod state;
 
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -20,9 +21,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-use crate::commands::{AppState, Mode};
 use crate::config::Config;
 use crate::platform::{autotype, hello, session};
+use crate::state::{AppState, Mode};
 
 const POPUP: &str = "popup";
 
@@ -216,20 +217,20 @@ fn main() -> anyhow::Result<()> {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
-            commands::status,
-            commands::create_vault,
-            commands::unlock,
-            commands::lock,
-            commands::search,
-            commands::copy,
-            commands::paste_value,
-            commands::hide_key_tips,
-            commands::unlock_with_hello,
-            commands::reveal,
-            commands::hide,
-            commands::clipboard_text,
-            commands::check_save,
-            commands::save_item
+            commands::app::status,
+            commands::vault::create_vault,
+            commands::vault::unlock,
+            commands::vault::lock,
+            commands::items::search,
+            commands::items::copy,
+            commands::items::paste_value,
+            commands::app::hide_key_tips,
+            commands::vault::unlock_with_hello,
+            commands::items::reveal,
+            commands::app::hide,
+            commands::save::clipboard_text,
+            commands::save::check_save,
+            commands::save::save_item
         ])
         .run(tauri::generate_context!())?;
     Ok(())
