@@ -69,14 +69,21 @@ impl Config {
             return Ok(config);
         }
 
-        let config = Self {
-            vault_path: vault_dir.join("vault.kdbx"),
-            ..Self::default()
-        };
+        let config = Self::defaults(vault_dir);
         fs::create_dir_all(config_dir)?;
         fs::write(&path, serde_json::to_string_pretty(&config)?)
             .with_context(|| format!("cannot write {}", path.display()))?;
         Ok(config)
+    }
+}
+
+impl Config {
+    /// The default settings, with the vault in `vault_dir`.
+    pub fn defaults(vault_dir: &Path) -> Self {
+        Self {
+            vault_path: vault_dir.join("vault.kdbx"),
+            ..Self::default()
+        }
     }
 }
 

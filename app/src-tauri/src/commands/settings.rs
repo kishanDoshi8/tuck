@@ -23,6 +23,8 @@ pub struct Settings {
     hotkey: String,
     save_hotkey: String,
     hotkey_error: Option<String>,
+    /// Problems found at startup (see `AppState::warnings`).
+    warnings: Vec<String>,
     unlock_preset: Preset,
     show_key_tips: bool,
     start_with_windows: bool,
@@ -46,6 +48,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
         hotkey_error: hotkeys.error,
+        warnings: state.warnings(),
         unlock_preset: *state
             .preset
             .lock()

@@ -65,6 +65,11 @@ export function SettingsPage() {
       <div className="details-body">
         <h1 className="page-title">Settings</h1>
         {error && <p className="status-error">{error}</p>}
+        {settings.warnings.map((warning) => (
+          <p key={warning} className="status-error">
+            {warning}
+          </p>
+        ))}
 
         <h2>Hotkeys</h2>
         <p className="field-help">Click a hotkey, then press the new combination. Esc cancels.</p>

@@ -45,7 +45,18 @@ fn main() -> anyhow::Result<()> {
                 .document_dir()
                 .map(|documents| documents.join("tuck"))
                 .or_else(|_| paths.app_data_dir())?;
-            let config = Config::load_or_create(&config_dir, &vault_dir)?;
+            // A mistake in config.json (which users may edit) must not stop
+            // tuck from starting with no window to say why: run with the
+            // defaults and show the problem. The file is left as it is.
+            let (config, config_error) = match Config::load_or_create(&config_dir, &vault_dir) {
+                Ok(config) => (config, None),
+                Err(error) => (
+                    Config::defaults(&vault_dir),
+                    Some(format!(
+                        "config.json has an error, so default settings are in use until it is fixed and tuck restarts: {error:#}"
+                    )),
+                ),
+            };
 
             let errors: Vec<String> = [
                 hotkeys::register(app.handle(), &config.hotkey, Mode::Find),
@@ -59,13 +70,17 @@ fn main() -> anyhow::Result<()> {
                 log::error(error);
             }
 
-            let show_now = hotkey_error.is_some();
+            let has_hotkey_error = hotkey_error.is_some();
             let config_path = config::file_path(&config_dir);
             app.manage(AppState::new(config, config_path, hotkey_error));
+            if let Some(error) = config_error {
+                app.state::<AppState>().warn(error);
+            }
             // Also repairs the entry if tuck was moved or reinstalled elsewhere.
             app.state::<AppState>().sync_start_with_windows();
             tray::setup(app.handle())?;
             lock::start(app.handle());
+            let show_now = has_hotkey_error || !app.state::<AppState>().warnings().is_empty();
             let handle = app.handle().clone();
             first.listen(move || popup::show(&handle, Mode::Find, None));
             if show_now {

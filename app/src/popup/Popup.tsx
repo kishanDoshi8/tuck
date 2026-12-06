@@ -69,6 +69,11 @@ export function Popup() {
 
   return (
     <main className="popup">
+      {status.warnings.map((warning) => (
+        <p key={warning} className="banner">
+          {warning}
+        </p>
+      ))}
       {status.hotkeyError && (
         <p className="banner">
           {status.hotkeyError}. Open tuck from the tray icon, or set another "hotkey" in

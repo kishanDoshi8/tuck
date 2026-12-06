@@ -13,6 +13,8 @@ export interface Status {
   hotkey: string;
   saveHotkey: string;
   hotkeyError: string | null;
+  /** Problems found at startup, e.g. an unreadable config.json. */
+  warnings: string[];
   mode: Mode;
   showKeyTips: boolean;
   quickUnlock: boolean;
@@ -197,6 +199,7 @@ export interface Settings {
   hotkey: string;
   saveHotkey: string;
   hotkeyError: string | null;
+  warnings: string[];
   unlockPreset: UnlockPreset;
   showKeyTips: boolean;
   startWithWindows: boolean;
