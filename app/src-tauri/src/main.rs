@@ -1,4 +1,4 @@
-//! tuck desktop app (prototype): a background process with a tray icon and
+//! tuck desktop app: a background process with a tray icon and
 //! two global hotkeys, one opening the popup to find and one to save.
 //! Secret values never reach the web frontend unless revealed; copying and
 //! auto-paste happen in Rust.

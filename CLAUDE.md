@@ -41,7 +41,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
                       prefixes, command binaries, connection schemes)
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
-app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
+app/                  Tauri 2 desktop app; React + TypeScript frontend
   src/                frontend: receives keys and metadata only, never values
     popup/            the popup: Popup.tsx switches between Search, Save and Unlock views
     shared/           code for every window: api.ts (typed commands), key hints, icons
@@ -81,8 +81,7 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
   comment. Ask before adding `unsafe` anywhere else.
 - Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. Tauri commands return
   `CommandResult` (`app/src-tauri/src/error.rs`); the frontend branches on `code`, never
-  on message text. No `unwrap`/`expect`
-  outside tests; return a `Result` instead.
+  on message text. No `unwrap`/`expect` outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
 - Prefer simple, idiomatic code over clever code: plain loops and `match` are fine.
   No macro magic or premature generics.

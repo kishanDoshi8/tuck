@@ -90,7 +90,7 @@ cargo build --workspace
 cargo test --workspace
 cargo run -p tuck-cli -- --help
 
-# desktop app prototype (dev mode, fake data only)
+# desktop app (dev mode, fake data only)
 cd app
 npm install
 npm run tauri dev

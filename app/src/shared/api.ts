@@ -1,4 +1,4 @@
-// Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
+// Typed wrappers around the Rust commands in src-tauri/src/commands/.
 // The frontend receives keys, metadata and one-line previews of non-secret
 // values. A secret value arrives only through reveal(), and the save box
 // works with the clipboard text the user is about to save.
