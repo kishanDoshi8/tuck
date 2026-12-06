@@ -1,10 +1,11 @@
-//! The tray icon and its menu: find, save clipboard, lock, quit.
+//! The tray icon and its menu: find, save clipboard, manage, lock, quit.
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::lock;
+use crate::manager;
 use crate::popup;
 use crate::state::{AppState, Mode};
 
@@ -15,9 +16,10 @@ use crate::state::{AppState, Mode};
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Find", true, None::<&str>)?;
     let save = MenuItem::with_id(app, "save", "Save clipboard", true, None::<&str>)?;
+    let manage = MenuItem::with_id(app, "manage", "Manage…", true, None::<&str>)?;
     let lock = MenuItem::with_id(app, "lock", "Lock", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &save, &lock, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &save, &manage, &lock, &quit])?;
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("tuck")
@@ -26,6 +28,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => popup::show(app, Mode::Find, None),
             "save" => popup::show(app, Mode::Save, None),
+            "manage" => {
+                if let Err(error) = manager::open(app, None) {
+                    eprintln!("tuck: cannot open the management window: {error}");
+                }
+            }
             "lock" => {
                 app.state::<AppState>().lock_vault();
                 let _ = app.emit(lock::LOCKED_EVENT, ());

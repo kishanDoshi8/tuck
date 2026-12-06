@@ -6,7 +6,7 @@
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 use tuck_core::detect::detect;
 use tuck_core::key::Key;
 use tuck_core::parse::{Expiry, parse_save_input};
@@ -117,6 +117,7 @@ pub struct SaveOutcome {
 /// frontend closes the popup after showing the outcome.
 #[tauri::command]
 pub async fn save_item(
+    app: AppHandle,
     state: State<'_, AppState>,
     input: String,
     value: String,
@@ -164,6 +165,7 @@ pub async fn save_item(
         vault.save()?;
     }
 
+    super::notify_changed(&app);
     let clipboard_note =
         (from_clipboard && clipboard::forget(&value)).then(|| String::from("clipboard cleared"));
     Ok(SaveOutcome {

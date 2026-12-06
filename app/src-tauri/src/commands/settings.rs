@@ -1,0 +1,169 @@
+//! The settings page: the fields of config.json. Each change is checked,
+//! applied to the running app where it can be, and written to the file with
+//! `config::set_setting`, which keeps the rest of the file as it is.
+
+// Tauri passes `State` and `AppHandle` to commands by value.
+#![allow(clippy::needless_pass_by_value)]
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+use serde::Serialize;
+use tauri::{AppHandle, State};
+
+use crate::config::set_setting;
+use crate::error::{CommandError, CommandResult, ErrorCode};
+use crate::hotkeys;
+use crate::lock::Preset;
+use crate::state::{AppState, Mode};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    hotkey: String,
+    save_hotkey: String,
+    hotkey_error: Option<String>,
+    unlock_preset: Preset,
+    show_key_tips: bool,
+    /// The vault path in config.json, used from the next start.
+    vault_path: String,
+    /// The vault open now; differs from `vault_path` until a restart.
+    running_vault_path: String,
+    /// Windows Hello is set up, so presets with quick unlock can use it.
+    hello_available: bool,
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
+    let hotkeys = state.hotkeys()?.clone();
+    let next_vault_path = state
+        .next_vault_path
+        .lock()
+        .map_err(|_| CommandError::internal("settings lock poisoned"))?
+        .clone();
+    Ok(Settings {
+        hotkey: hotkeys.find,
+        save_hotkey: hotkeys.save,
+        hotkey_error: hotkeys.error,
+        unlock_preset: *state
+            .preset
+            .lock()
+            .map_err(|_| CommandError::internal("settings lock poisoned"))?,
+        show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
+        vault_path: next_vault_path.display().to_string(),
+        running_vault_path: state.config.vault_path.display().to_string(),
+        hello_available: state.hello_available,
+    })
+}
+
+/// Changes a hotkey at once (see `hotkeys::replace`) and saves it.
+#[tauri::command]
+pub fn set_hotkey(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mode: Mode,
+    hotkey: &str,
+) -> CommandResult<()> {
+    let hotkey = hotkey.trim();
+    hotkeys::replace(&app, mode, hotkey)
+        .map_err(|message| CommandError::new(ErrorCode::Unavailable, message))?;
+    let name = match mode {
+        Mode::Find => "hotkey",
+        Mode::Save => "save_hotkey",
+    };
+    set_setting(&state.config_path, name, hotkey.into())?;
+    Ok(())
+}
+
+/// While the settings page records a hotkey, the current ones are off so
+/// they reach the recorder instead of opening the popup.
+#[tauri::command]
+pub fn suspend_hotkeys(app: AppHandle, suspended: bool) {
+    hotkeys::suspend(&app, suspended);
+}
+
+/// Changes the unlock preset at once: the lock watcher reads it every few
+/// seconds. A preset without quick unlock also forgets the kept password.
+#[tauri::command]
+pub fn set_unlock_preset(state: State<'_, AppState>, preset: Preset) -> CommandResult<()> {
+    set_setting(
+        &state.config_path,
+        "unlock_preset",
+        serde_json::to_value(preset).map_err(|e| CommandError::internal(e.to_string()))?,
+    )?;
+    *state
+        .preset
+        .lock()
+        .map_err(|_| CommandError::internal("settings lock poisoned"))? = preset;
+    if !preset.policy().quick_unlock {
+        state.forget_quick_unlock();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_show_key_tips(state: State<'_, AppState>, show: bool) -> CommandResult<()> {
+    set_setting(&state.config_path, "show_key_tips", show.into())?;
+    state.show_key_tips.store(show, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Sets the vault used from the next start. Switching while the app runs
+/// would mean locking, and the open window's state belongs to the old vault,
+/// so the page offers a restart instead.
+#[tauri::command]
+pub fn set_vault_path(state: State<'_, AppState>, path: &str) -> CommandResult<()> {
+    let path = check_vault_path(path.trim())?;
+    set_setting(
+        &state.config_path,
+        "vault_path",
+        path.display().to_string().into(),
+    )?;
+    *state
+        .next_vault_path
+        .lock()
+        .map_err(|_| CommandError::internal("settings lock poisoned"))? = path;
+    Ok(())
+}
+
+/// Restarts tuck, for settings that apply at start (the vault path).
+#[tauri::command]
+pub fn restart(app: AppHandle) {
+    app.restart();
+}
+
+/// A full path to a `.kdbx` file in a folder that exists. The file itself
+/// may be missing: tuck then offers to create a vault there.
+fn check_vault_path(text: &str) -> CommandResult<PathBuf> {
+    let invalid = |message: &str| CommandError::new(ErrorCode::InvalidInput, message);
+    let path = PathBuf::from(text);
+    if !path.is_absolute() {
+        return Err(invalid("use a full path, like C:\\Users\\you\\vault.kdbx"));
+    }
+    let is_kdbx = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("kdbx"));
+    if !is_kdbx {
+        return Err(invalid("the vault file must end in .kdbx"));
+    }
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Err(invalid("that folder does not exist"));
+    }
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vault_paths_must_be_full_kdbx_paths_in_existing_folders() {
+        let dir = std::env::temp_dir();
+        assert!(check_vault_path(&dir.join("vault.kdbx").display().to_string()).is_ok());
+        assert!(check_vault_path(&dir.join("vault.KDBX").display().to_string()).is_ok());
+        assert!(check_vault_path("vault.kdbx").is_err());
+        assert!(check_vault_path(&dir.join("vault.txt").display().to_string()).is_err());
+        let missing = dir.join("tuck-no-such-folder").join("vault.kdbx");
+        assert!(check_vault_path(&missing.display().to_string()).is_err());
+    }
+}

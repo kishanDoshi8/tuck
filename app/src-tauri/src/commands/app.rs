@@ -29,6 +29,7 @@ pub struct Status {
 #[tauri::command]
 pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
     let unlocked = state.vault()?.is_some();
+    let hotkeys = state.hotkeys()?.clone();
     let state_name = if unlocked {
         "unlocked"
     } else if state.config.vault_path.exists() {
@@ -39,9 +40,9 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
     Ok(Status {
         state: state_name,
         vault_path: state.config.vault_path.display().to_string(),
-        hotkey: state.config.hotkey.clone(),
-        save_hotkey: state.config.save_hotkey.clone(),
-        hotkey_error: state.hotkey_error.clone(),
+        hotkey: hotkeys.find,
+        save_hotkey: hotkeys.save,
+        hotkey_error: hotkeys.error,
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
         quick_unlock: !unlocked && state.has_quick_unlock(),

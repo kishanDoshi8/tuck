@@ -129,24 +129,26 @@ pub fn check(policy: Policy, activity: Activity, now: SystemTime, slept: bool) -
     }
 }
 
-/// Applies `policy` from now on: starts the watcher thread and, if the
-/// policy says so, locks the vault when Windows locks.
-pub fn start(app: &AppHandle, policy: Policy) {
-    start_watcher(app.clone(), policy);
-    if policy.lock_with_windows {
-        let app = app.clone();
-        // Not fatal: the vault still locks after sleep and by hand.
-        if let Err(error) = session::on_session_lock(move || {
-            app.state::<AppState>().lock_vault();
-            let _ = app.emit(LOCKED_EVENT, Reason::WindowsLock);
-        }) {
-            eprintln!("tuck: cannot watch for Windows lock: {error:#}");
+/// Starts applying the unlock preset: the watcher thread, and locking when
+/// Windows locks. Both read the preset in use each time, so a preset changed
+/// in the settings applies at once, without a restart.
+pub fn start(app: &AppHandle) {
+    start_watcher(app.clone());
+    let on_lock = app.clone();
+    // Not fatal: the vault still locks after sleep and by hand.
+    if let Err(error) = session::on_session_lock(move || {
+        let state = on_lock.state::<AppState>();
+        if state.policy().lock_with_windows {
+            state.lock_vault();
+            let _ = on_lock.emit(LOCKED_EVENT, Reason::WindowsLock);
         }
+    }) {
+        eprintln!("tuck: cannot watch for Windows lock: {error:#}");
     }
 }
 
 /// Starts the thread that locks the vault when the policy says so.
-fn start_watcher(app: AppHandle, policy: Policy) {
+fn start_watcher(app: AppHandle) {
     thread::spawn(move || {
         let mut last_tick = SystemTime::now();
         loop {
@@ -157,6 +159,7 @@ fn start_watcher(app: AppHandle, policy: Policy) {
             last_tick = now;
 
             let state = app.state::<AppState>();
+            let policy = state.policy();
             state.expire_quick_unlock(now, policy.password_max_age);
             let Some(activity) = state.activity() else {
                 continue;

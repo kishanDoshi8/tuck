@@ -12,6 +12,7 @@ mod config;
 mod error;
 mod hotkeys;
 mod lock;
+mod manager;
 mod platform;
 mod popup;
 mod state;
@@ -39,26 +40,32 @@ fn main() -> anyhow::Result<()> {
             .collect();
             let hotkey_error = (!errors.is_empty()).then(|| errors.join("; "));
 
-            let policy = config.unlock_preset.policy();
             let show_now = hotkey_error.is_some();
             let config_path = config::file_path(&config_dir);
             app.manage(AppState::new(config, config_path, hotkey_error));
             tray::setup(app.handle())?;
-            lock::start(app.handle(), policy);
+            lock::start(app.handle());
             if show_now {
                 popup::show(app.handle(), Mode::Find, None);
             }
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            // A popup, not a window: clicking elsewhere dismisses it.
-            WindowEvent::Focused(false) => popup::hide_unless_still_in_front(window),
-            // Closing (Alt+F4) only hides; quitting is in the tray menu.
-            WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                popup::hide_window(window);
+        .on_window_event(|window, event| {
+            // The management window is an ordinary window: it closes for
+            // real and stays open when it loses focus.
+            if window.label() != popup::POPUP {
+                return;
             }
-            _ => {}
+            match event {
+                // A popup, not a window: clicking elsewhere dismisses it.
+                WindowEvent::Focused(false) => popup::hide_unless_still_in_front(window),
+                // Closing (Alt+F4) only hides; quitting is in the tray menu.
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    popup::hide_window(window);
+                }
+                _ => {}
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app::status,
@@ -74,7 +81,20 @@ fn main() -> anyhow::Result<()> {
             commands::app::hide,
             commands::save::clipboard_text,
             commands::save::check_save,
-            commands::save::save_item
+            commands::save::save_item,
+            commands::manage::open_manager,
+            commands::manage::list_items,
+            commands::manage::get_item,
+            commands::manage::update_item,
+            commands::manage::rename_branch,
+            commands::manage::delete_item,
+            commands::settings::get_settings,
+            commands::settings::set_hotkey,
+            commands::settings::suspend_hotkeys,
+            commands::settings::set_unlock_preset,
+            commands::settings::set_show_key_tips,
+            commands::settings::set_vault_path,
+            commands::settings::restart
         ])
         .run(tauri::generate_context!())?;
     Ok(())

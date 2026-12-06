@@ -9,7 +9,8 @@ use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
 use crate::platform::{self, autotype};
 use crate::state::{AppState, Mode};
 
-const POPUP: &str = "popup";
+/// The popup window's label, from tauri.conf.json.
+pub const POPUP: &str = "popup";
 
 /// Shows the popup in `mode`. `previous` is the window to auto-paste into: the
 /// one focused when the find hotkey was pressed, `None` otherwise.

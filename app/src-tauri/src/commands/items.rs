@@ -72,7 +72,7 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
     })
 }
 
-fn filter_names(query: &Query) -> Vec<&'static str> {
+pub(super) fn filter_names(query: &Query) -> Vec<&'static str> {
     let mut names: Vec<_> = query.kinds.iter().map(|kind| kind.filter_name()).collect();
     if query.secret_only {
         names.push("secret");

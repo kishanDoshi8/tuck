@@ -7,13 +7,13 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tuck_core::store::Vault;
 use zeroize::Zeroizing;
 
 use crate::config::Config;
 use crate::error::{CommandError, CommandResult};
-use crate::lock::Activity;
+use crate::lock::{Activity, Policy, Preset};
 use crate::platform::autotype::TargetWindow;
 use crate::platform::hello::{self, ProtectedPassword};
 
@@ -33,8 +33,14 @@ pub struct AppState {
     pub keep_open: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
-    /// Why the global hotkey could not be registered, if it could not.
-    pub hotkey_error: Option<String>,
+    /// The hotkeys in use, which the settings page can change while the app
+    /// runs.
+    pub hotkeys: Mutex<Hotkeys>,
+    /// The unlock preset in use; the settings page can change it.
+    pub preset: Mutex<Preset>,
+    /// The vault path in config.json. It takes effect at the next start, so
+    /// it can differ from `config.vault_path`, the vault in use.
+    pub next_vault_path: Mutex<PathBuf>,
     pub vault: Mutex<Option<Vault>>,
     /// When the open vault was unlocked and last used; `None` while locked.
     /// Lock order: `vault` before `activity`.
@@ -46,6 +52,25 @@ pub struct AppState {
     pub mode: Mutex<Mode>,
 }
 
+/// The global hotkeys in use, as written in config.json (`Ctrl+Alt+K`).
+#[derive(Debug, Clone)]
+pub struct Hotkeys {
+    pub find: String,
+    pub save: String,
+    /// Why a hotkey could not be registered at startup, if one could not.
+    pub error: Option<String>,
+}
+
+impl Hotkeys {
+    /// The hotkey for `mode`.
+    pub fn get(&self, mode: Mode) -> &str {
+        match mode {
+            Mode::Find => &self.find,
+            Mode::Save => &self.save,
+        }
+    }
+}
+
 /// The master password kept for quick unlock, and when it was typed.
 pub struct QuickUnlock {
     password: ProtectedPassword,
@@ -53,7 +78,7 @@ pub struct QuickUnlock {
 }
 
 /// What the popup is open for: finding an item or saving the clipboard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     Find,
@@ -65,17 +90,38 @@ impl AppState {
     pub fn new(config: Config, config_path: PathBuf, hotkey_error: Option<String>) -> Self {
         Self {
             show_key_tips: AtomicBool::new(config.show_key_tips),
+            hotkeys: Mutex::new(Hotkeys {
+                find: config.hotkey.clone(),
+                save: config.save_hotkey.clone(),
+                error: hotkey_error,
+            }),
+            preset: Mutex::new(config.unlock_preset),
+            next_vault_path: Mutex::new(config.vault_path.clone()),
             keep_open: AtomicBool::new(false),
             hello_available: hello::is_available().unwrap_or(false),
             quick_unlock: Mutex::new(None),
             config,
             config_path,
-            hotkey_error,
             vault: Mutex::new(None),
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
             mode: Mutex::new(Mode::Find),
         }
+    }
+
+    /// The rules of the unlock preset in use. A poisoned lock (a thread
+    /// panicked while holding it) falls back to the strictest rules.
+    pub fn policy(&self) -> Policy {
+        self.preset
+            .lock()
+            .map_or_else(|_| Preset::Strict.policy(), |preset| preset.policy())
+    }
+
+    /// The hotkeys in use.
+    pub fn hotkeys(&self) -> CommandResult<MutexGuard<'_, Hotkeys>> {
+        self.hotkeys
+            .lock()
+            .map_err(|_| CommandError::internal("hotkey lock poisoned"))
     }
 
     /// The vault, for a command acting on the user's behalf: counts as use
@@ -107,7 +153,7 @@ impl AppState {
     /// After a password unlock: keeps the password for Windows Hello, if the
     /// preset allows quick unlock and Hello is set up.
     pub fn remember_for_quick_unlock(&self, password: &str, entered_at: SystemTime) {
-        if !(self.config.unlock_preset.policy().quick_unlock && self.hello_available) {
+        if !(self.policy().quick_unlock && self.hello_available) {
             return;
         }
         // Without it, the next unlock simply asks for the password again.
