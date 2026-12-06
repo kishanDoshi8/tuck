@@ -1,21 +1,4 @@
-// Small building blocks for keyboard hints and icons, so the popup needs no
-// icon or UI library.
-
-export function Kbd({ children }: { children: string }) {
-  return <kbd className="kbd">{children}</kbd>;
-}
-
-/** A key hint: one or more keys followed by what they do. */
-export function Hint({ keys, label }: { keys: string[]; label: string }) {
-  return (
-    <span className="hint-item">
-      {keys.map((key) => (
-        <Kbd key={key}>{key}</Kbd>
-      ))}
-      <span className="hint-label">{label}</span>
-    </span>
-  );
-}
+// Inline SVG icons, so the UI needs no icon library.
 
 export function SearchIcon() {
   return (

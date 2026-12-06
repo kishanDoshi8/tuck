@@ -43,6 +43,8 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src/                frontend: receives keys and metadata only, never values
+    popup/            the popup: Popup.tsx switches between Search, Save and Unlock views
+    shared/           code for every window: api.ts (typed commands), key hints, icons
   src-tauri/src/      Rust side; main.rs only wires the modules together
     commands/         commands the frontend calls, by area (app, vault, items, save)
     state.rs          shared state: open vault, lock timing, quick unlock

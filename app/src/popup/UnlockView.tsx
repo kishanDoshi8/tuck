@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { createVault, errorText, unlock, unlockWithHello } from "./api";
-import { Hint, LockIcon } from "./Kbd";
+import { createVault, errorText, unlock, unlockWithHello } from "../shared/api";
+import { Hint } from "../shared/Kbd";
+import { LockIcon } from "../shared/icons";
 
 interface Props {
   mode: "create" | "unlock";
@@ -11,7 +12,7 @@ interface Props {
   onDone: () => void;
 }
 
-export function PasswordForm({ mode, vaultPath, hotkey, quickUnlock, onDone }: Props) {
+export function UnlockView({ mode, vaultPath, hotkey, quickUnlock, onDone }: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -80,7 +81,7 @@ export function PasswordForm({ mode, vaultPath, hotkey, quickUnlock, onDone }: P
   const action = mode === "create" ? "Create" : "Unlock";
 
   return (
-    <form className="palette password-form" onSubmit={submit} onKeyDown={onKeyDown}>
+    <form className="palette unlock-view" onSubmit={submit} onKeyDown={onKeyDown}>
       <div className="search-bar">
         <LockIcon />
         <input

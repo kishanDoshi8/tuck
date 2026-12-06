@@ -298,7 +298,7 @@ body,
 
 /* Centered with a lock badge, so a locked vault looks different from the
    result list at a glance. */
-.password-form .form-body {
+.unlock-view .form-body {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -324,13 +324,13 @@ body,
   stroke: var(--accent);
 }
 
-.password-form h1 {
+.unlock-view h1 {
   margin: 0 0 4px;
   font-size: 17px;
   font-weight: 600;
 }
 
-.password-form .search-bar input {
+.unlock-view .search-bar input {
   caret-color: var(--accent);
 }
 
@@ -341,7 +341,7 @@ body,
   word-break: break-all;
 }
 
-.password-form .status {
+.unlock-view .status {
   margin-top: 12px;
   padding: 0;
   border: none;

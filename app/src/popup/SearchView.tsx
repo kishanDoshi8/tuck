@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { copy, errorText, lock, reveal, search, pasteValue, type ItemSummary } from "./api";
+import { copy, errorText, lock, reveal, search, pasteValue, type ItemSummary } from "../shared/api";
 import { HighlightedKey } from "./HighlightedKey";
-import { Hint, Kbd, LockIcon, SearchIcon } from "./Kbd";
+import { Hint, Kbd } from "../shared/Kbd";
+import { LockIcon, SearchIcon } from "../shared/icons";
 
 const REVEAL_MS = 10_000;
 const NOTICE_MS = 2_000;

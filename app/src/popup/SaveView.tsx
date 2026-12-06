@@ -8,8 +8,9 @@ import {
   saveItem,
   utcOffsetSeconds,
   type SaveCheck,
-} from "./api";
-import { Hint, Kbd, SaveIcon } from "./Kbd";
+} from "../shared/api";
+import { Hint, Kbd } from "../shared/Kbd";
+import { SaveIcon } from "../shared/icons";
 
 /** How long the "Saved" line stays before the popup closes. */
 const DONE_MS = 900;
