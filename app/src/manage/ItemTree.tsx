@@ -3,7 +3,7 @@
 // and ↑ on its first row moves back; in the tree ←/→ close and open branches.
 import { useEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from "react";
 import type { TreeItem } from "../shared/api";
-import { ChevronIcon, ClockIcon, GearIcon, LockIcon, SearchIcon } from "../shared/icons";
+import { ChevronIcon, ClockIcon, GearIcon, LockIcon, PlusIcon, SearchIcon } from "../shared/icons";
 import { buildTree, pathId, visibleRows, type TreeNode, type TreeRow } from "./tree";
 
 /** The fallback type; not worth a badge. */
@@ -22,6 +22,8 @@ interface Props {
   onOpen: (path: string, open: boolean) => void;
   settingsOpen: boolean;
   onSettings: () => void;
+  addOpen: boolean;
+  onAdd: () => void;
   onLock: () => void;
   filterRef: RefObject<HTMLInputElement | null>;
 }
@@ -145,7 +147,7 @@ export function ItemTree(props: Props) {
         ))}
         {props.loaded && rows.length === 0 && !props.error && (
           <p className="tree-empty">
-            {filtering ? "Nothing matches this filter." : "The vault is empty. Save something with the save hotkey."}
+            {filtering ? "Nothing matches this filter." : "The vault is empty. Use + to add items."}
           </p>
         )}
         {props.error && <p className="tree-empty status-error">{props.error}</p>}
@@ -165,6 +167,16 @@ export function ItemTree(props: Props) {
         <span className="count">
           {items.length} {items.length === 1 ? "item" : "items"}
         </span>
+        <button
+          type="button"
+          className={props.addOpen ? "toggle on" : "toggle"}
+          onClick={props.onAdd}
+          aria-pressed={props.addOpen}
+          title="Add items one after another"
+        >
+          <PlusIcon />
+          Add
+        </button>
         <button
           type="button"
           className={props.settingsOpen ? "toggle on" : "toggle"}
