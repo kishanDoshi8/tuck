@@ -272,7 +272,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 | Question | Decision |
 | --- | --- |
-| Name | Tuck (working name) |
+| Name | Tuck; the command is `tuck`. Data stays under the platform's app data folder, not `~/.tuck` (a dotfiles tool uses that path) |
 | Vault file format | KeePass KDBX 4 via the `keepass` crate; no custom format |
 | JSON child items | Stay linked to the parent |
 | Template placeholders | `{{name}}`, matching Postman; templates are not in v1 |

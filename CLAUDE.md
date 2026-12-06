@@ -4,7 +4,7 @@ Guidance for Claude Code (and humans) working in this repository.
 
 ## Project
 
-**tuck** (working name) is a keyboard-first, encrypted, local-only vault for the
+**tuck** is a keyboard-first, encrypted, local-only vault for the
 credentials, IDs, commands and links developers need rarely but urgently: save in
 two seconds, find in three, months later.
 
@@ -138,9 +138,3 @@ with it. If code and spec disagree, point it out rather than silently picking on
 - **When Claude finishes a task** (`Stop`): `cargo clippy` (warnings as errors) and
   `cargo test` run on the workspace. On failure Claude is told to keep going and must
   report the failures to the maintainer (fixing them only if they are in scope).
-
-## Renaming the project
-
-"tuck" appears only in: crate folder and package names (`crates/tuck-*`,
-`Cargo.toml` files, `tuck_core` in `crates/tuck-cli/src/main.rs`), README.md title,
-this file, and docs prose. A global search for `tuck` finds them all.

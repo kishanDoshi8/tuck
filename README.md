@@ -1,6 +1,6 @@
 # tuck
 
-> Working name. Pre-alpha. Not audited. **Do not store real secrets in it yet.**
+> Pre-alpha. Not audited. **Do not store real secrets in it yet.**
 
 A keyboard-first, encrypted vault for the credentials, IDs, commands and links
 developers need rarely but urgently. Save in two seconds, find in three, months later.
