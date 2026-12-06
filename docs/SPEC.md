@@ -163,7 +163,7 @@ Detection is deterministic and local: parsers first, heuristics second, the user
 | Email | `email:` | Address syntax | No |
 | UUID | `uuid:` | 8-4-4-4-12 hex pattern | No |
 | JSON | `json:` | Parses as a JSON object or array | No (children judged separately) |
-| Env lines | `env:` | Every line is `KEY=value` | No (children judged separately) |
+| Env lines | `dotenv:` | Every line is `KEY=value` | No (children judged separately) |
 | Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | No |
 | Secret | `secret:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
 | Text | `text:` | Fallback | No |
@@ -255,7 +255,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Templates with Tab-through blanks | Later | Explicit template type at save time; placeholders written as `{{name}}` |
 | Inline `;` template filling | Later | Positional and named (`;database=x`) |
 | Templates that reference vault fields | Later | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
-| `#tags` and `env:` filters | Later |  |
+| `#tags` and `env:` (environment, e.g. `env:prod`) filters | Later | `.env`-style values use `dotenv:` so `env:` stays free |
 | Drag-and-drop reorganizing and bulk edits | Later | Built on dotted keys |
 | Export to Postman environment and `.env` | Later | Good first contributor issue |
 | Import from CSV and `.env` files | Later |  |

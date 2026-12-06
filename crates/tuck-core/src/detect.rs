@@ -38,7 +38,7 @@ pub enum ValueKind {
     Uuid,
     /// `json:` a JSON object or array.
     Json,
-    /// `env:` every line is `KEY=value`.
+    /// `dotenv:` every line is `KEY=value`.
     EnvLines,
     /// `cmd:` starts with a known binary (`ssh`, `curl`, `docker`, ...) or has flags.
     Command,
@@ -60,11 +60,30 @@ impl ValueKind {
             Self::Email => "email",
             Self::Uuid => "uuid",
             Self::Json => "json",
-            Self::EnvLines => "env",
+            Self::EnvLines => "dotenv",
             Self::Command => "cmd",
             Self::Secret => "secret",
             Self::Text => "text",
         }
+    }
+
+    /// The name saved in the vault file. Unlike [`ValueKind::filter_name`],
+    /// these never change, so vaults written by older versions still read
+    /// back: `.env` lines were saved as `env` before the filter became
+    /// `dotenv:`.
+    pub fn stored_name(self) -> &'static str {
+        match self {
+            Self::EnvLines => "env",
+            other => other.filter_name(),
+        }
+    }
+
+    /// The kind saved under `name` in the vault file, or `None` if unknown.
+    pub fn from_stored_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .find(|kind| kind.stored_name().eq_ignore_ascii_case(name))
+            .copied()
     }
 
     /// Every kind, in detection priority order.
@@ -500,6 +519,19 @@ mod tests {
         assert_eq!(ValueKind::from_filter_name("Cmd"), Some(ValueKind::Command));
         assert_eq!(ValueKind::from_filter_name("nope"), None);
         assert_eq!(ValueKind::from_filter_name(""), None);
+    }
+
+    #[test]
+    fn stored_names_stay_stable_when_filter_names_change() {
+        assert_eq!(ValueKind::EnvLines.filter_name(), "dotenv");
+        assert_eq!(ValueKind::EnvLines.stored_name(), "env");
+        assert_eq!(
+            ValueKind::from_stored_name("env"),
+            Some(ValueKind::EnvLines)
+        );
+        for kind in ValueKind::ALL {
+            assert_eq!(ValueKind::from_stored_name(kind.stored_name()), Some(kind));
+        }
     }
 
     #[test]

@@ -478,7 +478,7 @@ fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
     let value = Zeroizing::new(source.get_password().unwrap_or_default().to_string());
     let kind = source
         .get(FIELD_TYPE)
-        .and_then(ValueKind::from_filter_name)
+        .and_then(ValueKind::from_stored_name)
         .unwrap_or_else(|| detect(&value));
     // Missing flag (entry added in another KeePass app): mask to be safe.
     let secret = source.get(FIELD_SECRET) != Some("false");
@@ -531,7 +531,7 @@ fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
 fn write_entry(target: &mut keepass::db::Entry, entry: &Entry) {
     target.set_unprotected(fields::TITLE, entry.key.to_string());
     target.set_protected(fields::PASSWORD, entry.value.as_str());
-    target.set_unprotected(FIELD_TYPE, entry.kind.filter_name());
+    target.set_unprotected(FIELD_TYPE, entry.kind.stored_name());
     target.set_unprotected(FIELD_SECRET, if entry.secret { "true" } else { "false" });
     if entry.aliases.is_empty() {
         target.fields.remove(FIELD_ALIASES);
