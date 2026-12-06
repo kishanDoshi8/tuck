@@ -12,6 +12,7 @@ use tuck_core::search::match_positions;
 use zeroize::Zeroizing;
 
 use crate::clipboard;
+use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::state::AppState;
 
 const MAX_RESULTS: usize = 50;
@@ -34,10 +35,10 @@ pub struct ItemSummary {
 }
 
 #[tauri::command]
-pub fn search(state: State<'_, AppState>, query: &str) -> Result<Vec<ItemSummary>, String> {
+pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<Vec<ItemSummary>> {
     let guard = state.vault()?;
-    let vault = guard.as_ref().ok_or("the vault is locked")?;
-    let abbreviations = vault.abbreviations().map_err(|e| e.to_string())?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    let abbreviations = vault.abbreviations()?;
     let query = query.trim();
 
     let mut found: Vec<_> = vault
@@ -80,10 +81,10 @@ pub fn copy(
     state: State<'_, AppState>,
     key: &str,
     close: bool,
-) -> Result<(), String> {
-    let key = Key::parse(key).map_err(|e| e.to_string())?;
+) -> CommandResult<()> {
+    let key = Key::parse(key)?;
     let value = value_of(&state, &key)?;
-    clipboard::copy_and_clear_later(value).map_err(|e| e.to_string())?;
+    clipboard::copy_and_clear_later(value)?;
     if close {
         crate::popup::hide(&app);
     }
@@ -94,24 +95,29 @@ pub fn copy(
 /// Never touches the clipboard. Async because it waits for the user to let
 /// go of Shift.
 #[tauri::command]
-pub async fn paste_value(state: State<'_, AppState>, key: String) -> Result<(), String> {
-    let key = Key::parse(&key).map_err(|e| e.to_string())?;
+pub async fn paste_value(state: State<'_, AppState>, key: String) -> CommandResult<()> {
+    let key = Key::parse(&key)?;
     let target = state
         .previous_window
         .lock()
-        .map_err(|_| String::from("internal error: window lock poisoned"))?
-        .ok_or("pasting works when the popup is opened with the hotkey")?;
+        .map_err(|_| CommandError::internal("window lock poisoned"))?
+        .ok_or_else(|| {
+            CommandError::new(
+                ErrorCode::Unavailable,
+                "pasting works when the popup is opened with the hotkey",
+            )
+        })?;
     let value = value_of(&state, &key)?;
     // Focusing the target takes focus from the popup, which hides it.
-    clipboard::paste_into(target, value).map_err(|e| e.to_string())?;
+    clipboard::paste_into(target, value)?;
     record_use(&state, &key)
 }
 
 /// The value itself, for Ctrl+R. The only command that sends a value to the
 /// frontend; the popup shows it briefly and then forgets it.
 #[tauri::command]
-pub fn reveal(state: State<'_, AppState>, key: &str) -> Result<String, String> {
-    let key = Key::parse(key).map_err(|e| e.to_string())?;
+pub fn reveal(state: State<'_, AppState>, key: &str) -> CommandResult<String> {
+    let key = Key::parse(key)?;
     let value = value_of(&state, &key)?;
     Ok(value.as_str().to_string())
 }
@@ -127,20 +133,21 @@ pub(super) fn preview(value: &str) -> String {
     shown
 }
 
-fn value_of(state: &AppState, key: &Key) -> Result<Zeroizing<String>, String> {
+fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
     let guard = state.vault()?;
-    let vault = guard.as_ref().ok_or("the vault is locked")?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
     let entry = vault
         .get(key)
-        .ok_or_else(|| format!("no item named {key}"))?;
+        .ok_or_else(|| CommandError::new(ErrorCode::NotFound, format!("no item named {key}")))?;
     Ok(entry.value.clone())
 }
 
-fn record_use(state: &AppState, key: &Key) -> Result<(), String> {
+fn record_use(state: &AppState, key: &Key) -> CommandResult<()> {
     let mut guard = state.vault()?;
-    let vault = guard.as_mut().ok_or("the vault is locked")?;
-    vault.mark_used(key).map_err(|e| e.to_string())?;
-    vault.save().map_err(|e| e.to_string())
+    let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+    vault.mark_used(key)?;
+    vault.save()?;
+    Ok(())
 }
 
 #[cfg(test)]

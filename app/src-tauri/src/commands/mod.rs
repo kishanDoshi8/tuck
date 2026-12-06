@@ -1,6 +1,6 @@
-//! Commands the frontend can call, grouped by area. They return `String`
-//! errors because Tauri sends errors to the frontend as JSON; messages never
-//! contain values.
+//! Commands the frontend can call, grouped by area. Every command returns
+//! `CommandResult`: errors reach the frontend as `{ code, message }`
+//! (see `error.rs`); messages never contain values.
 
 pub mod app;
 pub mod items;

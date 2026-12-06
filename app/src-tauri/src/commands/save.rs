@@ -15,6 +15,7 @@ use zeroize::Zeroizing;
 
 use super::items::preview;
 use crate::clipboard;
+use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::state::AppState;
 
 /// How many parent keys the save box suggests.
@@ -60,10 +61,10 @@ pub fn check_save(
     state: State<'_, AppState>,
     input: &str,
     value: &str,
-) -> Result<SaveCheck, String> {
+) -> CommandResult<SaveCheck> {
     let guard = state.vault()?;
-    let vault = guard.as_ref().ok_or("the vault is locked")?;
-    let abbreviations = vault.abbreviations().map_err(|e| e.to_string())?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    let abbreviations = vault.abbreviations()?;
     let kind = detect(value);
     let suggestions = parent_suggestions(&vault.keys(), typed_key(input));
 
@@ -122,16 +123,19 @@ pub async fn save_item(
     overwrite: bool,
     from_clipboard: bool,
     utc_offset_seconds: i32,
-) -> Result<SaveOutcome, String> {
+) -> CommandResult<SaveOutcome> {
     let value = Zeroizing::new(value);
     if value.trim().is_empty() {
-        return Err(String::from("the value is empty"));
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            "the value is empty",
+        ));
     }
-    let request = parse_save_input(&input).map_err(|e| e.to_string())?;
+    let request = parse_save_input(&input)?;
     {
         let mut guard = state.vault()?;
-        let vault = guard.as_mut().ok_or("the vault is locked")?;
-        let abbreviations = vault.abbreviations().map_err(|e| e.to_string())?;
+        let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+        let abbreviations = vault.abbreviations()?;
         let kind = detect(&value);
         let mut entry = Entry::new(
             request.key.clone(),
@@ -145,16 +149,19 @@ pub async fn save_item(
 
         match vault.get(&request.key) {
             Some(_) if !overwrite => {
-                return Err(format!("{} already exists", request.key));
+                return Err(CommandError::new(
+                    ErrorCode::AlreadyExists,
+                    format!("{} already exists", request.key),
+                ));
             }
             Some(old) => {
                 entry.aliases.clone_from(&old.aliases);
                 entry.note.clone_from(&old.note);
-                vault.update(&entry).map_err(|e| e.to_string())?;
+                vault.update(&entry)?;
             }
-            None => vault.insert(&entry).map_err(|e| e.to_string())?,
+            None => vault.insert(&entry)?,
         }
-        vault.save().map_err(|e| e.to_string())?;
+        vault.save()?;
     }
 
     let clipboard_note =

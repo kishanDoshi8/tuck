@@ -45,7 +45,35 @@ export const reveal = (key: string) => invoke<string>("reveal", { key });
 export const hide = () => invoke<void>("hide");
 
 /** Tauri rejects with the Rust error string. */
+/** Mirrors `ErrorCode` in app/src-tauri/src/error.rs. */
+export type ErrorCode =
+  | "locked"
+  | "wrongPassword"
+  | "notFound"
+  | "alreadyExists"
+  | "invalidInput"
+  | "changedOnDisk"
+  | "unavailable"
+  | "internal";
+
+/** What a failed command rejects with. */
+export interface CommandError {
+  code: ErrorCode;
+  message: string;
+}
+
+function isCommandError(error: unknown): error is CommandError {
+  return typeof error === "object" && error !== null && "code" in error && "message" in error;
+}
+
+/** The error's code, or null for errors that did not come from a command. */
+export function errorCode(error: unknown): ErrorCode | null {
+  return isCommandError(error) ? error.code : null;
+}
+
+/** A message to show for any error. */
 export function errorText(error: unknown): string {
+  if (isCommandError(error)) return error.message;
   return typeof error === "string" ? error : String(error);
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { copy, errorText, lock, reveal, search, pasteValue, type ItemSummary } from "../shared/api";
+import { copy, errorCode, errorText, lock, reveal, search, pasteValue, type ItemSummary } from "../shared/api";
 import { HighlightedKey } from "./HighlightedKey";
 import { Hint, Kbd } from "../shared/Kbd";
 import { LockIcon, SearchIcon } from "../shared/icons";
@@ -76,7 +76,9 @@ export function SearchView({ onLocked }: Props) {
       setError("");
       if (done) setNotice(done);
     } catch (e) {
-      setError(errorText(e));
+      // The vault locked by itself (sleep, idle) while the popup was open.
+      if (errorCode(e) === "locked") onLocked();
+      else setError(errorText(e));
     }
   }
 

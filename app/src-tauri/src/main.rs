@@ -9,6 +9,7 @@
 mod clipboard;
 mod commands;
 mod config;
+mod error;
 mod hotkeys;
 mod lock;
 mod platform;

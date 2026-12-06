@@ -48,6 +48,7 @@ app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src-tauri/src/      Rust side; main.rs only wires the modules together
     commands/         commands the frontend calls, by area (app, vault, items, save)
     state.rs          shared state: open vault, lock timing, quick unlock
+    error.rs          CommandError { code, message } returned by every command
     popup.rs, tray.rs, hotkeys.rs, clipboard.rs, lock.rs (unlock policy), config.rs
     platform/         OS integration (auto-paste, session lock, Windows Hello); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs)
@@ -78,7 +79,9 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
   only exception is `app/src-tauri/src/platform/` (Win32/COM calls): each file there
   opts in with `#![allow(unsafe_code)]`, and every `unsafe` block has a `// SAFETY:`
   comment. Ask before adding `unsafe` anywhere else.
-- Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. No `unwrap`/`expect`
+- Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. Tauri commands return
+  `CommandResult` (`app/src-tauri/src/error.rs`); the frontend branches on `code`, never
+  on message text. No `unwrap`/`expect`
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
 - Prefer simple, idiomatic code over clever code: plain loops and `match` are fine.

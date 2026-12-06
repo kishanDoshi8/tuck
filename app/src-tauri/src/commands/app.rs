@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::error::CommandResult;
 use crate::state::{AppState, Mode};
 
 #[derive(Serialize)]
@@ -26,7 +27,7 @@ pub struct Status {
 }
 
 #[tauri::command]
-pub fn status(state: State<'_, AppState>) -> Result<Status, String> {
+pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
     let unlocked = state.vault()?.is_some();
     let state_name = if unlocked {
         "unlocked"
@@ -49,10 +50,10 @@ pub fn status(state: State<'_, AppState>) -> Result<Status, String> {
 
 /// Turns off the key tips in the save popup and remembers it in config.json.
 #[tauri::command]
-pub fn hide_key_tips(state: State<'_, AppState>) -> Result<(), String> {
+pub fn hide_key_tips(state: State<'_, AppState>) -> CommandResult<()> {
     state.show_key_tips.store(false, Ordering::Relaxed);
-    crate::config::set_setting(&state.config_path, "show_key_tips", false.into())
-        .map_err(|e| e.to_string())
+    crate::config::set_setting(&state.config_path, "show_key_tips", false.into())?;
+    Ok(())
 }
 
 #[tauri::command]

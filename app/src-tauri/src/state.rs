@@ -12,6 +12,7 @@ use tuck_core::store::Vault;
 use zeroize::Zeroizing;
 
 use crate::config::Config;
+use crate::error::{CommandError, CommandResult};
 use crate::lock::Activity;
 use crate::platform::autotype::TargetWindow;
 use crate::platform::hello::{self, ProtectedPassword};
@@ -79,11 +80,11 @@ impl AppState {
 
     /// The vault, for a command acting on the user's behalf: counts as use
     /// for the idle lock.
-    pub fn vault(&self) -> Result<MutexGuard<'_, Option<Vault>>, String> {
+    pub fn vault(&self) -> CommandResult<MutexGuard<'_, Option<Vault>>> {
         let guard = self
             .vault
             .lock()
-            .map_err(|_| String::from("internal error: vault lock poisoned"))?;
+            .map_err(|_| CommandError::internal("vault lock poisoned"))?;
         if let Ok(mut activity) = self.activity.lock()
             && let Some(activity) = activity.as_mut()
         {
@@ -94,11 +95,7 @@ impl AppState {
 
     /// Keeps a freshly unlocked or created vault open. `password_entered_at`
     /// is now for a password unlock, or the original time for a Hello one.
-    pub fn set_unlocked(
-        &self,
-        vault: Vault,
-        password_entered_at: SystemTime,
-    ) -> Result<(), String> {
+    pub fn set_unlocked(&self, vault: Vault, password_entered_at: SystemTime) -> CommandResult<()> {
         let mut guard = self.vault()?;
         *guard = Some(vault);
         if let Ok(mut activity) = self.activity.lock() {
@@ -149,15 +146,15 @@ impl AppState {
 
     /// The kept master password and when it was typed, if quick unlock is
     /// still possible.
-    pub fn quick_unlock_password(&self) -> Result<Option<(Zeroizing<String>, SystemTime)>, String> {
+    pub fn quick_unlock_password(&self) -> CommandResult<Option<(Zeroizing<String>, SystemTime)>> {
         let slot = self
             .quick_unlock
             .lock()
-            .map_err(|_| String::from("internal error: quick unlock lock poisoned"))?;
+            .map_err(|_| CommandError::internal("quick unlock lock poisoned"))?;
         let Some(quick) = slot.as_ref() else {
             return Ok(None);
         };
-        let password = quick.password.reveal().map_err(|e| e.to_string())?;
+        let password = quick.password.reveal()?;
         Ok(Some((password, quick.entered_at)))
     }
 
