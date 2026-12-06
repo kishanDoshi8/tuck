@@ -52,6 +52,34 @@ impl Key {
     pub fn segments(&self) -> &[String] {
         &self.segments
     }
+
+    /// Whether this key is `prefix` itself or below it, ignoring case:
+    /// `acme.staging.token` is within `acme` and `acme.staging`, not `acm`.
+    pub fn is_within(&self, prefix: &Key) -> bool {
+        self.segments.len() >= prefix.segments.len()
+            && self
+                .segments
+                .iter()
+                .zip(&prefix.segments)
+                .all(|(own, wanted)| own.eq_ignore_ascii_case(wanted))
+    }
+
+    /// This key with `from` at its start replaced by `to`, for renaming a
+    /// whole branch (`acme.staging.token` moved from `acme` to `acme-corp`
+    /// is `acme-corp.staging.token`). `None` if the key is not within `from`.
+    pub fn moved(&self, from: &Key, to: &Key) -> Option<Key> {
+        if !self.is_within(from) {
+            return None;
+        }
+        let mut segments = to.segments.clone();
+        segments.extend_from_slice(&self.segments[from.segments.len()..]);
+        Some(Key { segments })
+    }
+
+    /// Whether two keys name the same item: keys are unique ignoring case.
+    pub fn same_as(&self, other: &Key) -> bool {
+        self.segments.len() == other.segments.len() && self.is_within(other)
+    }
 }
 
 /// Characters allowed inside a segment: ASCII letters (either case), digits, `_`, `-`.
@@ -113,5 +141,33 @@ mod tests {
         assert_eq!(Key::parse("acme.prod tax"), Err(KeyError::InvalidChar(' ')));
         assert_eq!(Key::parse("*acme.prod"), Err(KeyError::InvalidChar('*')));
         assert_eq!(Key::parse("café.wifi"), Err(KeyError::InvalidChar('é')));
+    }
+
+    #[test]
+    fn within_compares_whole_segments_ignoring_case() {
+        let key = Key::parse("acme.staging.token").unwrap();
+        assert!(key.is_within(&Key::parse("ACME").unwrap()));
+        assert!(key.is_within(&Key::parse("acme.staging.token").unwrap()));
+        assert!(!key.is_within(&Key::parse("acm").unwrap()));
+        assert!(!key.is_within(&Key::parse("acme.staging.token.x").unwrap()));
+    }
+
+    #[test]
+    fn moved_replaces_the_prefix() {
+        let key = Key::parse("acme.staging.token").unwrap();
+        let from = Key::parse("acme").unwrap();
+        let to = Key::parse("acme-corp.eu").unwrap();
+        assert_eq!(
+            key.moved(&from, &to).unwrap().to_string(),
+            "acme-corp.eu.staging.token"
+        );
+        assert!(key.moved(&Key::parse("stripe").unwrap(), &to).is_none());
+    }
+
+    #[test]
+    fn same_as_ignores_case_only() {
+        let key = Key::parse("GitHub.work.token").unwrap();
+        assert!(key.same_as(&Key::parse("github.WORK.token").unwrap()));
+        assert!(!key.same_as(&Key::parse("github.work").unwrap()));
     }
 }

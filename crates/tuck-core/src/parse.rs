@@ -136,7 +136,12 @@ fn strip_marker(input: &str, marker: char) -> (&str, bool) {
 }
 
 /// Parses the text after `@`: a duration (`2h`) or a date (`2027-03-31`).
-fn parse_expiry(text: &str) -> Result<Expiry, ParseError> {
+/// Also used on its own by the management window's expiry field.
+///
+/// # Errors
+///
+/// [`ParseError::InvalidExpiry`] if `text` is neither.
+pub fn parse_expiry(text: &str) -> Result<Expiry, ParseError> {
     if let Some(duration) = parse_duration(text) {
         return Ok(Expiry::After(duration));
     }

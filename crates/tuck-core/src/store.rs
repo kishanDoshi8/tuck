@@ -327,6 +327,67 @@ impl Vault {
         Ok(())
     }
 
+    /// Gives the item `old` the key `new`. The KDBX entry is changed in place
+    /// rather than removed and added again, so it keeps its identity, history
+    /// and usage count (what KeePass apps use to merge and sort). A rename
+    /// that only changes case is allowed.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no item has the key `old`;
+    /// [`StoreError::Duplicate`] if another item already has the key `new`.
+    pub fn rename(&mut self, old: &Key, new: &Key) -> Result<(), StoreError> {
+        if !old.same_as(new) && self.find(new).is_some() {
+            return Err(StoreError::Duplicate(new.to_string()));
+        }
+        let mut target = self.entry_mut(old)?;
+        set_title(&mut target, new);
+        Ok(())
+    }
+
+    /// Renames every item whose key is `from` or starts with it, replacing
+    /// that start with `to` (docs/SPEC.md, "Management window": renaming
+    /// `acme` to `acme-corp` renames all its children). Nothing changes if any
+    /// new key would collide with an item outside the branch. Returns how many
+    /// items were renamed.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no key is within `from`;
+    /// [`StoreError::Duplicate`] for the first new key that collides.
+    pub fn rename_branch(&mut self, from: &Key, to: &Key) -> Result<usize, StoreError> {
+        let Some(group) = self.group_id().and_then(|id| self.db.group(id)) else {
+            return Err(StoreError::NotFound(from.to_string()));
+        };
+        let mut moving: Vec<(EntryId, Key)> = Vec::new();
+        let mut staying: Vec<Key> = Vec::new();
+        for entry in group.entries() {
+            let Some(key) = entry.get_title().and_then(|title| Key::parse(title).ok()) else {
+                continue;
+            };
+            match key.moved(from, to) {
+                Some(new_key) => moving.push((entry.id(), new_key)),
+                None => staying.push(key),
+            }
+        }
+        if moving.is_empty() {
+            return Err(StoreError::NotFound(from.to_string()));
+        }
+        // Replacing a prefix never maps two keys to one, so only keys outside
+        // the branch can collide.
+        if let Some((_, taken)) = moving
+            .iter()
+            .find(|(_, new_key)| staying.iter().any(|key| key.same_as(new_key)))
+        {
+            return Err(StoreError::Duplicate(taken.to_string()));
+        }
+        for (id, new_key) in &moving {
+            let mut target = self.db.entry_mut(*id).ok_or(StoreError::Inconsistent)?;
+            set_title(&mut target, new_key);
+        }
+        Ok(moving.len())
+    }
+
     /// Records that the item's value was just copied or typed (for ranking).
     ///
     /// # Errors
@@ -560,6 +621,11 @@ fn write_entry(target: &mut keepass::db::Entry, entry: &Entry) {
     }
 }
 
+fn set_title(target: &mut keepass::db::Entry, key: &Key) {
+    target.set_unprotected(fields::TITLE, key.to_string());
+    target.times.last_modification = Some(Times::now());
+}
+
 /// The current time at whole seconds, the precision KDBX stores.
 fn now() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(since_epoch(SystemTime::now()).as_secs())
@@ -707,6 +773,97 @@ mod tests {
         assert_eq!(loaded.created_at, original.created_at);
         assert_eq!(loaded.last_used_at, None);
         assert!(!reopened.get(&key("postgres.local.host")).unwrap().secret);
+    }
+
+    fn plain(text: &str) -> Entry {
+        Entry::new(key(text), "fake-value", ValueKind::Text, false)
+    }
+
+    #[test]
+    fn rename_keeps_the_entry_and_its_fields() {
+        let dir = TestDir::new("rename");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.mark_used(&key("stripe.test.secret_key")).unwrap();
+        let id_before = vault.find(&key("stripe.test.secret_key"));
+
+        vault
+            .rename(
+                &key("stripe.test.secret_key"),
+                &key("stripe.sandbox.secret_key"),
+            )
+            .unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert!(reopened.get(&key("stripe.test.secret_key")).is_none());
+        let renamed = reopened.get(&key("stripe.sandbox.secret_key")).unwrap();
+        assert_eq!(renamed.aliases, sample().aliases);
+        assert!(renamed.last_used_at.is_some());
+        assert_eq!(id_before, reopened.find(&key("stripe.sandbox.secret_key")));
+    }
+
+    #[test]
+    fn rename_refuses_a_taken_key_but_allows_a_case_change() {
+        let dir = TestDir::new("rename-taken");
+        let mut vault = create(&dir);
+        vault.insert(&plain("github.work.token")).unwrap();
+        vault.insert(&plain("github.home.token")).unwrap();
+        assert!(matches!(
+            vault.rename(&key("github.work.token"), &key("GitHub.HOME.token")),
+            Err(StoreError::Duplicate(_))
+        ));
+        vault
+            .rename(&key("github.work.token"), &key("GitHub.work.token"))
+            .unwrap();
+        assert_eq!(vault.keys()[0].to_string(), "GitHub.work.token");
+    }
+
+    #[test]
+    fn rename_branch_moves_the_parent_and_children() {
+        let dir = TestDir::new("rename-branch");
+        let mut vault = create(&dir);
+        for text in [
+            "acme",
+            "acme.staging.token",
+            "acme.prod.host",
+            "acmex.other",
+        ] {
+            vault.insert(&plain(text)).unwrap();
+        }
+        let count = vault
+            .rename_branch(&key("acme"), &key("acme-corp"))
+            .unwrap();
+        assert_eq!(count, 3);
+        let mut keys: Vec<String> = vault.keys().iter().map(Key::to_string).collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "acme-corp",
+                "acme-corp.prod.host",
+                "acme-corp.staging.token",
+                "acmex.other"
+            ]
+        );
+    }
+
+    #[test]
+    fn rename_branch_changes_nothing_on_a_collision() {
+        let dir = TestDir::new("rename-branch-taken");
+        let mut vault = create(&dir);
+        for text in ["acme.staging.token", "acme.prod.host", "corp.prod.host"] {
+            vault.insert(&plain(text)).unwrap();
+        }
+        assert!(matches!(
+            vault.rename_branch(&key("acme"), &key("corp")),
+            Err(StoreError::Duplicate(taken)) if taken == "corp.prod.host"
+        ));
+        assert!(vault.get(&key("acme.staging.token")).is_some());
+        assert!(matches!(
+            vault.rename_branch(&key("nothing"), &key("corp")),
+            Err(StoreError::NotFound(_))
+        ));
     }
 
     #[test]
