@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { copy, errorText, lock, reveal, search, typeValue, type ItemSummary } from "./api";
+import { copy, errorText, lock, reveal, search, pasteValue, type ItemSummary } from "./api";
 import { HighlightedKey } from "./HighlightedKey";
 import { Hint, Kbd, LockIcon, SearchIcon } from "./Kbd";
 
@@ -93,7 +93,7 @@ export function SearchView({ onLocked }: Props) {
     } else if (event.key === "Enter" && item) {
       event.preventDefault();
       if (event.shiftKey) {
-        void run(() => typeValue(item.key));
+        void run(() => pasteValue(item.key));
       } else if (event.ctrlKey) {
         void run(() => copy(item.key, false), `Copied ${item.key} · clears in 30 s`);
       } else {
@@ -181,7 +181,7 @@ export function SearchView({ onLocked }: Props) {
 
       <footer className="legend">
         <Hint keys={["↵"]} label="Copy" />
-        <Hint keys={["⇧", "↵"]} label="Type" />
+        <Hint keys={["⇧", "↵"]} label="Paste" />
         <Hint keys={["Ctrl", "↵"]} label="Copy, stay" />
         <Hint keys={["Ctrl", "R"]} label="Reveal" />
         <Hint keys={["Esc"]} label="Close" />

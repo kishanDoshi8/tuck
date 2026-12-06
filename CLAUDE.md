@@ -15,7 +15,7 @@ two seconds, find in three, months later.
   `postgres.local.password`), filters like `ip:`, `*`, `@`, and an abbreviation table.
 - **Storage:** KeePass KDBX 4 via the `keepass` crate. No custom crypto.
 - **Clipboard hygiene:** exclude values from Win+V history and cloud sync,
-  auto-clear, auto-type.
+  auto-clear, auto-paste.
 - **Platform:** Windows first, macOS later. No cloud, sync or mobile.
 
 **[docs/SPEC.md](docs/SPEC.md) is the source of truth** for keys, grammar, detection,
@@ -43,7 +43,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
 crates/tuck-cli/      throwaway CLI to exercise tuck-core by hand
 app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src/                frontend: receives keys and metadata only, never values
-  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, auto-type, config.json
+  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, auto-paste, config.json
 docs/                 SPEC.md, decisions/ (ADRs), LEARNING.md
 .claude/              settings, hooks, skills for Claude Code
 ```
@@ -130,7 +130,7 @@ project. Act as a mentor:
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user
   is about to save. Non-secret items get a one-line preview (first line, at most
-  120 characters). Copying and auto-type happen in Rust.
+  120 characters). Copying and auto-paste happen in Rust.
 
 ## Docs rule
 

@@ -7,6 +7,8 @@ use anyhow::Result;
 use arboard::Clipboard;
 use zeroize::Zeroizing;
 
+use crate::autotype::{self, TargetWindow};
+
 /// Prototype value; the spec stores this setting in the vault.
 pub const CLEAR_AFTER: Duration = Duration::from_secs(30);
 
@@ -28,6 +30,45 @@ pub fn copy_and_clear_later(value: Zeroizing<String>) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// How long the value stays on the clipboard after Ctrl+V is sent. The
+/// target app reads the clipboard when it handles the key press, normally
+/// within milliseconds; the margin covers a slow or busy app.
+const RESTORE_AFTER: Duration = Duration::from_millis(1_500);
+
+/// Pastes `value` into `target`: puts it on the clipboard (excluded from
+/// history and cloud sync), presses Ctrl+V there, and shortly after puts
+/// back the text that was on the clipboard before, or clears it.
+///
+/// # Errors
+/// When the clipboard is unavailable or the target window cannot be
+/// focused; the clipboard is restored either way.
+pub fn paste_into(target: TargetWindow, value: Zeroizing<String>) -> Result<()> {
+    let mut clipboard = Clipboard::new()?;
+    let previous = clipboard.get_text().ok().map(Zeroizing::new);
+    set_excluded(&mut clipboard, &value)?;
+    drop(clipboard);
+
+    let pasted = autotype::paste_into(target);
+
+    thread::spawn(move || {
+        thread::sleep(RESTORE_AFTER);
+        let Ok(mut clipboard) = Clipboard::new() else {
+            return;
+        };
+        let current = clipboard.get_text().map(Zeroizing::new);
+        if !current.is_ok_and(|text| *text == *value) {
+            return;
+        }
+        // Restored with the exclusion too: history already has its own copy
+        // from when the user copied it.
+        let _ = match previous {
+            Some(text) => set_excluded(&mut clipboard, &text),
+            None => clipboard.clear().map_err(Into::into),
+        };
+    });
+    pasted
 }
 
 /// The clipboard's text, if it holds any (for the save box).

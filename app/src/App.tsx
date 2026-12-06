@@ -53,7 +53,7 @@ export function App() {
         </p>
       )}
       {status.state === "unlocked" && status.mode === "save" ? (
-        <SaveView key={`save-${openCount}`} />
+        <SaveView key={`save-${openCount}`} showTips={status.showKeyTips} />
       ) : status.state === "unlocked" ? (
         <SearchView key={`find-${openCount}`} onLocked={refresh} />
       ) : (

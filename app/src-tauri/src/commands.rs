@@ -4,6 +4,8 @@
 // Tauri passes `State` and `AppHandle` to commands by value.
 #![allow(clippy::needless_pass_by_value)]
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -16,7 +18,7 @@ use tuck_core::search::match_positions;
 use tuck_core::store::{Entry, Vault};
 use zeroize::Zeroizing;
 
-use crate::autotype::{self, TargetWindow};
+use crate::autotype::TargetWindow;
 use crate::clipboard;
 use crate::config::Config;
 use crate::lock::Activity;
@@ -27,7 +29,12 @@ const MAX_RESULTS: usize = 50;
 const PREVIEW_CHARS: usize = 120;
 
 pub struct AppState {
+    /// Settings as read at startup.
     pub config: Config,
+    /// Where `config` was read from, for settings changed in the popup.
+    pub config_path: PathBuf,
+    /// `config.show_key_tips`, which the popup can turn off.
+    pub show_key_tips: AtomicBool,
     /// Why the global hotkey could not be registered, if it could not.
     pub hotkey_error: Option<String>,
     pub vault: Mutex<Option<Vault>>,
@@ -35,7 +42,7 @@ pub struct AppState {
     /// Lock order: `vault` before `activity`.
     pub activity: Mutex<Option<Activity>>,
     /// The window that had focus when the hotkey opened the popup, for
-    /// auto-type. `None` when the popup was opened from the tray.
+    /// auto-paste. `None` when the popup was opened from the tray.
     pub previous_window: Mutex<Option<TargetWindow>>,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
@@ -102,6 +109,7 @@ pub struct Status {
     save_hotkey: String,
     hotkey_error: Option<String>,
     mode: Mode,
+    show_key_tips: bool,
 }
 
 /// What the popup shows for one item. Secret values are never included.
@@ -135,7 +143,16 @@ pub fn status(state: State<'_, AppState>) -> Result<Status, String> {
         save_hotkey: state.config.save_hotkey.clone(),
         hotkey_error: state.hotkey_error.clone(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
+        show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
     })
+}
+
+/// Turns off the key tips in the save popup and remembers it in config.json.
+#[tauri::command]
+pub fn hide_key_tips(state: State<'_, AppState>) -> Result<(), String> {
+    state.show_key_tips.store(false, Ordering::Relaxed);
+    crate::config::set_setting(&state.config_path, "show_key_tips", false.into())
+        .map_err(|e| e.to_string())
 }
 
 // Async so the Argon2 key derivation (about half a second) runs off the UI
@@ -223,16 +240,16 @@ pub fn copy(
 /// Never touches the clipboard. Async because it waits for the user to let
 /// go of Shift.
 #[tauri::command]
-pub async fn type_value(state: State<'_, AppState>, key: String) -> Result<(), String> {
+pub async fn paste_value(state: State<'_, AppState>, key: String) -> Result<(), String> {
     let key = Key::parse(&key).map_err(|e| e.to_string())?;
     let target = state
         .previous_window
         .lock()
         .map_err(|_| String::from("internal error: window lock poisoned"))?
-        .ok_or("auto-type works when the popup is opened with the hotkey")?;
+        .ok_or("pasting works when the popup is opened with the hotkey")?;
     let value = value_of(&state, &key)?;
     // Focusing the target takes focus from the popup, which hides it.
-    autotype::type_into(target, &value).map_err(|e| e.to_string())?;
+    clipboard::paste_into(target, value).map_err(|e| e.to_string())?;
     record_use(&state, &key)
 }
 

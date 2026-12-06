@@ -29,7 +29,7 @@ Keys read as `topic.context.field`: `github.work.token`, `postgres.local.passwor
 each field becomes its own item (`acme.staging.client_id`, `acme.staging.token_url`...).
 
 **Find:** press a hotkey, type a few letters per segment, Enter to copy or
-Shift+Enter to auto-type.
+Shift+Enter to paste it straight into the app you were in.
 
 ```
 stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
@@ -65,7 +65,7 @@ makes it into one goes. The vault is a standard KeePass file, so KeePassXC can o
 - JWT auto-expiry; expired items marked stale, never deleted automatically
 - Masked secrets in results; reveal for 10 seconds
 - Encrypted KDBX 4 vault, master password, auto-lock
-- Clipboard hygiene: excluded from Win+V history and cloud sync, auto-clear, auto-type
+- Clipboard hygiene: excluded from Win+V history and cloud sync, auto-clear, auto-paste
 - Management window: vault tree, edit, rename, stale view, settings, hotkey recorder
 
 Later: templates with `{{name}}` blanks, `#tags`, import/export (`.env`, CSV, Postman),

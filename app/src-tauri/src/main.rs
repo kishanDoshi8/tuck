@@ -1,7 +1,7 @@
 //! tuck desktop app (prototype): a background process with a tray icon and
 //! two global hotkeys, one opening the popup to find and one to save.
 //! Secret values never reach the web frontend unless revealed; copying and
-//! auto-type happen in Rust.
+//! auto-paste happen in Rust.
 
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -13,6 +13,7 @@ mod config;
 mod lock;
 
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -24,7 +25,7 @@ use crate::config::Config;
 
 const POPUP: &str = "popup";
 
-/// Shows the popup in `mode`. `previous` is the window to auto-type into: the
+/// Shows the popup in `mode`. `previous` is the window to auto-paste into: the
 /// one focused when the find hotkey was pressed, `None` otherwise.
 pub(crate) fn show_popup(app: &AppHandle, mode: Mode, previous: Option<autotype::TargetWindow>) {
     let state = app.state::<AppState>();
@@ -59,7 +60,7 @@ fn toggle_popup(app: &AppHandle, mode: Mode) {
     if visible && current == Some(mode) {
         hide_popup(app);
     } else if visible {
-        // Keep the auto-type target from when the popup first opened.
+        // Keep the auto-paste target from when the popup first opened.
         let previous = app
             .state::<AppState>()
             .previous_window
@@ -128,7 +129,8 @@ fn main() -> anyhow::Result<()> {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let paths = app.path();
-            let config = Config::load_or_create(&paths.app_config_dir()?, &paths.app_data_dir()?)?;
+            let config_dir = paths.app_config_dir()?;
+            let config = Config::load_or_create(&config_dir, &paths.app_data_dir()?)?;
 
             let errors: Vec<String> = [
                 register_hotkey(app.handle(), &config.hotkey, Mode::Find),
@@ -142,6 +144,8 @@ fn main() -> anyhow::Result<()> {
             let policy = config.unlock_preset.policy();
             let show_now = hotkey_error.is_some();
             app.manage(AppState {
+                config_path: config::file_path(&config_dir),
+                show_key_tips: AtomicBool::new(config.show_key_tips),
                 config,
                 hotkey_error,
                 vault: Mutex::new(None),
@@ -175,7 +179,8 @@ fn main() -> anyhow::Result<()> {
             commands::lock,
             commands::search,
             commands::copy,
-            commands::type_value,
+            commands::paste_value,
+            commands::hide_key_tips,
             commands::reveal,
             commands::hide,
             commands::clipboard_text,

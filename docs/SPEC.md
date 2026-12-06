@@ -76,7 +76,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 
 1. Copy the value in any app (Ctrl+C).
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
-3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired).
+3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
 4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it; further Tabs reach type, note, aliases and expiry.
 5. If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
 6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and note.
@@ -179,14 +179,16 @@ From the search popup, the selected value goes to the app the user was in before
 | Key | Action |
 | --- | --- |
 | Enter | Copy to clipboard, close popup |
-| Shift+Enter | Auto-type into the previous window; never touches the clipboard |
+| Shift+Enter | Paste into the previous window (auto-paste) |
 | Ctrl+Enter | Copy without closing, to grab several fields in a row |
 | Ctrl+R | Reveal a masked value in the popup for 10 seconds |
 | Esc | Close |
 
-Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-type; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
+Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-paste; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
 
-**Auto-type** returns focus to the window that was active when the hotkey was pressed, waits until Shift, Ctrl and Alt are released, and types the value as Unicode keystrokes (newline and tab as real keys). It works only when the popup was opened with the hotkey, not from the tray. Windows blocks typing into elevated (administrator) windows from a normal app; use Enter there.
+**Auto-paste** puts the value on the clipboard (with the exclusion format, so it stays out of history), returns focus to the window that was active when the hotkey was pressed, waits until Shift, Ctrl and Alt are released, and presses Ctrl+V. About 1.5 seconds later it puts back the text that was on the clipboard before (also excluded from history), or clears it if there was none or it was not text. It works only when the popup was opened with the hotkey, not from the tray. Windows blocks synthetic key presses into elevated (administrator) windows from a normal app; use Enter there.
+
+The first prototype typed the value as one Unicode keystroke per character instead, which keeps it off the clipboard. Long and multi-line values arrived garbled (dropped and repeated characters) in busy apps, Enter presses could submit forms, and typing is slow for long values. Typing as keystrokes may come back later as an option for fields that block pasting.
 
 **Clipboard rules for every copy**
 
@@ -214,7 +216,7 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 - **Cryptography:** KDBX 4's Argon2id key derivation and ChaCha20 encryption. No custom cryptography.
 - **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, and titles that are not valid keys, are left untouched and kept on save.
 - **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest). If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
-- **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-type happen in Rust, so a secret value crosses to the web frontend only when the user reveals it (Ctrl+R), and the popup drops it after 10 seconds.
+- **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-paste happen in Rust, so a secret value crosses to the web frontend only when the user reveals it (Ctrl+R), and the popup drops it after 10 seconds.
 - **Unlock policy:** a preset the user picks in settings (see docs/decisions/0002-unlock-policy.md). The default, **Balanced**, asks for the master password rarely:
 
   | Preset | Master password | Quick unlock (Windows Hello) | Locks |
@@ -247,7 +249,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | `*`, `!` and `@` modifiers; JWT auto-expiry; stale marking | v1 |  |
 | Masked secrets in the dropdown | v1 |  |
 | Encrypted KDBX vault, master password, auto-lock | v1 |  |
-| Clipboard history exclusion, auto-clear, auto-type | v1 |  |
+| Clipboard history exclusion, auto-clear, auto-paste | v1 |  |
 | Remove quick-saved values from Win+V history | v2 | Needs an STA thread; see "Clipboard history on save" |
 | Edit and delete from the popup; management window (tree, edit, settings, hotkeys) | v1 |  |
 | Templates with Tab-through blanks | Later | Explicit template type at save time; placeholders written as `{{name}}` |

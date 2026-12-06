@@ -1,14 +1,17 @@
-//! Auto-type (docs/SPEC.md, "Retrieval and clipboard hygiene"): give focus
-//! back to the window the user was in and type the value as keystrokes, so it
-//! never touches the clipboard.
+//! Auto-paste (docs/SPEC.md, "Retrieval and clipboard hygiene"): give focus
+//! back to the window the user was in and press Ctrl+V there. The caller puts
+//! the value on the clipboard first (see `clipboard::paste_into`).
+//!
+//! Typing the value as one synthetic keystroke per character was tried
+//! first: long or multi-line values arrived garbled (dropped and repeated
+//! characters) in busy apps, and real Enter presses could submit forms.
 //!
 //! This is the only module in the workspace allowed to use `unsafe`: Win32
 //! calls are `unsafe` in Rust because the compiler cannot check them. Each
 //! call has a SAFETY note.
 //!
 //! Limits: Windows blocks synthetic input into windows of elevated (admin)
-//! programs from a normal process, and keystrokes are visible to anything
-//! that watches the keyboard, like typing by hand.
+//! programs from a normal process, and some fields block pasting.
 
 #![allow(unsafe_code)]
 
@@ -29,8 +32,7 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-        KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_RETURN,
-        VK_SHIFT, VK_TAB,
+        KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 
@@ -76,58 +78,33 @@ mod imp {
         }
     }
 
-    /// Key down and up events for `text`. Characters are sent as Unicode
-    /// (independent of keyboard layout); newline and tab as real keys so
-    /// editors and forms react to them as usual.
-    fn events_for(text: &str) -> Vec<INPUT> {
-        let mut events = Vec::new();
-        for c in text.chars() {
-            match c {
-                '\r' => {}
-                '\n' | '\t' => {
-                    let vk = if c == '\n' { VK_RETURN } else { VK_TAB };
-                    events.push(key_event(vk, 0, KEYBD_EVENT_FLAGS(0)));
-                    events.push(key_event(vk, 0, KEYEVENTF_KEYUP));
-                }
-                _ => {
-                    let mut units = [0u16; 2];
-                    for unit in c.encode_utf16(&mut units).iter().copied() {
-                        events.push(key_event(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE));
-                        events.push(key_event(
-                            VIRTUAL_KEY(0),
-                            unit,
-                            KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                        ));
-                    }
-                }
-            }
-        }
-        events
-    }
-
-    pub fn send_text(text: &str) -> Result<()> {
-        let events = events_for(text);
-        if events.is_empty() {
-            return Ok(());
-        }
+    /// Ctrl+V as key events. `V` is the same virtual key on every layout.
+    pub fn send_paste() -> Result<()> {
+        let v = VIRTUAL_KEY(u16::from(b'V'));
+        let events = [
+            key_event(VK_CONTROL, 0, KEYBD_EVENT_FLAGS(0)),
+            key_event(v, 0, KEYBD_EVENT_FLAGS(0)),
+            key_event(v, 0, KEYEVENTF_KEYUP),
+            key_event(VK_CONTROL, 0, KEYEVENTF_KEYUP),
+        ];
         let size = i32::try_from(std::mem::size_of::<INPUT>())?;
         // SAFETY: `events` is a valid slice of initialized INPUT structs and
         // `size` is the size of one of them, as SendInput requires.
         let sent = unsafe { SendInput(&events, size) };
         if usize::try_from(sent)? != events.len() {
-            bail!("Windows accepted only part of the typed input");
+            bail!("Windows did not accept the Ctrl+V key presses");
         }
         Ok(())
     }
 
-    pub fn type_into(target: TargetWindow, text: &str) -> Result<()> {
+    pub fn paste_into(target: TargetWindow) -> Result<()> {
         if !focus(target) {
             bail!("could not switch back to the previous window");
         }
         let deadline = Instant::now() + Duration::from_secs(2);
         while modifiers_down() {
             if Instant::now() > deadline {
-                bail!("release Shift, Ctrl and Alt to auto-type");
+                bail!("release Shift, Ctrl and Alt to paste");
             }
             thread::sleep(Duration::from_millis(10));
         }
@@ -136,7 +113,7 @@ mod imp {
         if foreground_window() != Some(target) {
             bail!("the previous window did not take focus");
         }
-        send_text(text)
+        send_paste()
     }
 }
 
@@ -153,19 +130,19 @@ pub fn foreground_window() -> Option<TargetWindow> {
     }
 }
 
-/// Focuses `target` and types `text` into it.
+/// Focuses `target` and presses Ctrl+V in it.
 ///
 /// Waits for the user to release Shift/Ctrl/Alt first: they are still
-/// holding Shift from Shift+Enter, and a held modifier would turn typed
-/// characters into shortcuts.
-pub fn type_into(target: TargetWindow, text: &str) -> Result<()> {
+/// holding Shift from Shift+Enter, and Ctrl+Shift+V means "paste as plain
+/// text" or something else entirely in many apps.
+pub fn paste_into(target: TargetWindow) -> Result<()> {
     #[cfg(windows)]
     {
-        imp::type_into(target, text)
+        imp::paste_into(target)
     }
     #[cfg(not(windows))]
     {
-        let _ = (target, text);
-        bail!("auto-type is only implemented on Windows")
+        let _ = target;
+        bail!("auto-paste is only implemented on Windows")
     }
 }

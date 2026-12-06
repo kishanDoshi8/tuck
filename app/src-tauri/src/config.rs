@@ -31,6 +31,8 @@ pub struct Config {
     pub save_hotkey: String,
     /// When the vault locks again (docs/decisions/0002-unlock-policy.md).
     pub unlock_preset: Preset,
+    /// Shows the key tips box in the save popup.
+    pub show_key_tips: bool,
 }
 
 impl Default for Config {
@@ -40,6 +42,7 @@ impl Default for Config {
             hotkey: DEFAULT_HOTKEY.to_string(),
             save_hotkey: DEFAULT_SAVE_HOTKEY.to_string(),
             unlock_preset: Preset::default(),
+            show_key_tips: true,
         }
     }
 }
@@ -50,7 +53,7 @@ impl Config {
     /// from an existing file, such as ones added in a newer version, are
     /// written into it with their defaults so the user can see them.
     pub fn load_or_create(config_dir: &Path, data_dir: &Path) -> Result<Self> {
-        let path = config_dir.join(FILE_NAME);
+        let path = file_path(config_dir);
         if path.exists() {
             let text = fs::read_to_string(&path)
                 .with_context(|| format!("cannot read {}", path.display()))?;
@@ -72,6 +75,23 @@ impl Config {
             .with_context(|| format!("cannot write {}", path.display()))?;
         Ok(config)
     }
+}
+
+/// Where `config.json` lives in `config_dir`.
+pub fn file_path(config_dir: &Path) -> PathBuf {
+    config_dir.join(FILE_NAME)
+}
+
+/// Changes one setting in the file at `path`, keeping everything else in it
+/// as it is.
+pub fn set_setting(path: &Path, name: &str, value: serde_json::Value) -> Result<()> {
+    let text =
+        fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let mut file: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text)
+        .with_context(|| format!("invalid settings in {}", path.display()))?;
+    file.insert(name.to_string(), value);
+    fs::write(path, serde_json::to_string_pretty(&file)?)
+        .with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// The file's text with every setting of `config` it lacks added, or `None`

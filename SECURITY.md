@@ -29,7 +29,7 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 
 - Values in the vault (credentials, tokens, IDs, commands, links) and their keys,
   since keys alone reveal which systems you have access to.
-- Values while they pass through the clipboard and the auto-type path.
+- Values while they pass through the clipboard and the auto-paste path.
 - The master password.
 
 ### Protects against
@@ -39,8 +39,8 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 | Someone reading the vault file | stolen disk, backup, synced folder | KDBX 4 (Argon2id + ChaCha20) |
 | Clipboard history | Win+V history, clipboard managers | `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0` on every copy |
 | Cloud clipboard sync | Windows "sync across devices" | `CanUploadToCloudClipboard = 0` |
-| Value captured on quick save | you copied it before pressing the save hotkey | after saving: clear the clipboard and remove the item from Win+V history (`Clipboard.DeleteItemFromHistory`, to be verified); or type short values into the popup |
-| Values left on the clipboard | pasting into the wrong window later | auto-clear after 30 s, only if the clipboard still holds our value; Shift+Enter auto-types without the clipboard |
+| Value captured on quick save | you copied it before pressing the save hotkey | after saving: clear the clipboard (removing the Win+V history item is planned for v2); or type short values into the popup |
+| Values left on the clipboard | pasting into the wrong window later | auto-clear after 30 s, only if the clipboard still holds our value; Shift+Enter puts the value on the clipboard only for about 1.5 s around its Ctrl+V, then restores what was there |
 | Shoulder surfing / screen sharing | popup shows the value | secrets masked; reveal is explicit and lasts 10 s |
 | Wrong environment | `stripe.test` vs `stripe.live` | close matches are both shown; the fully resolved key is always visible before copying |
 | Leaks through our own code | logs, crash dumps, `Debug` output, error messages | redacted `Debug`, no logging of values, review rule in CONTRIBUTING |
@@ -58,7 +58,8 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 
 - Memory wiping is best-effort: Rust can leave copies behind (reallocations, swap, the
   OS clipboard, the webview).
-- Auto-type can type into the wrong window if focus changes.
+- Auto-paste can paste into the wrong window if focus changes, and during its 1.5 s
+  window another program reading the clipboard could read the value.
 - Can a Tauri app call `GetHistoryItemsAsync` / `DeleteItemFromHistory` reliably, and
   must the popup be in the foreground? (spike in the spec)
 - macOS has no equivalent of the Windows exclusion formats beyond conventions such as

@@ -4,6 +4,7 @@ import {
   clipboardText,
   errorText,
   hide,
+  hideKeyTips,
   saveItem,
   utcOffsetSeconds,
   type SaveCheck,
@@ -22,7 +23,8 @@ const SAMPLE_KEY = "github.work.token";
  * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
  * user types a key with optional modifiers and presses Enter.
  */
-export function SaveView() {
+export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
+  const [showTips, setShowTips] = useState(initialShowTips);
   const [input, setInput] = useState("");
   const [value, setValue] = useState("");
   // True while the value is the untouched clipboard text: only then is the
@@ -239,7 +241,15 @@ export function SaveView() {
           </div>
         )}
 
-        {!editingValue && <KeyTips typedKey={check?.key ?? null} />}
+        {!editingValue && showTips && (
+          <KeyTips
+            typedKey={check?.key ?? null}
+            onHide={() => {
+              setShowTips(false);
+              hideKeyTips().catch((e) => setError(errorText(e)));
+            }}
+          />
+        )}
       </div>
 
       {message && (
@@ -263,7 +273,7 @@ export function SaveView() {
  * A few save box options in plain words (docs/SPEC.md, "Inline modifiers"),
  * shown with the key being typed so the effect is easy to picture.
  */
-function KeyTips({ typedKey }: { typedKey: string | null }) {
+function KeyTips({ typedKey, onHide }: { typedKey: string | null; onHide: () => void }) {
   const key = typedKey ?? SAMPLE_KEY;
   const tips = [
     { example: `${key}*`, meaning: "Hide the value (a password or token)" },
@@ -273,7 +283,19 @@ function KeyTips({ typedKey }: { typedKey: string | null }) {
   ];
   return (
     <section className="tips">
-      <h2>Key tips</h2>
+      <header className="tips-header">
+        <h2>Key tips</h2>
+        <button
+          type="button"
+          className="tips-hide"
+          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onHide}
+          title="Turn on again with show_key_tips in config.json"
+        >
+          Hide tips
+        </button>
+      </header>
       <p className="tips-intro">
         Name keys with dots, from general to specific: <code>{SAMPLE_KEY}</code>. Add to the end:
       </p>
