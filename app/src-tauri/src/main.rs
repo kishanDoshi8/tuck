@@ -11,6 +11,7 @@ mod clipboard;
 mod commands;
 mod config;
 mod lock;
+mod session;
 
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -155,6 +156,16 @@ fn main() -> anyhow::Result<()> {
             });
             setup_tray(app.handle())?;
             lock::start_watcher(app.handle().clone(), policy);
+            if policy.lock_with_windows {
+                let handle = app.handle().clone();
+                // Not fatal: the vault still locks after sleep and by hand.
+                if let Err(error) = session::on_session_lock(move || {
+                    handle.state::<AppState>().lock_vault();
+                    let _ = handle.emit(lock::LOCKED_EVENT, lock::Reason::WindowsLock);
+                }) {
+                    eprintln!("tuck: cannot watch for Windows lock: {error:#}");
+                }
+            }
             if show_now {
                 show_popup(app.handle(), Mode::Find, None);
             }

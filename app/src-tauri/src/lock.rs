@@ -1,9 +1,9 @@
 //! Unlock policy (docs/decisions/0002-unlock-policy.md): when the open vault
 //! is locked again. A background thread checks the rules every few seconds.
 //!
-//! Not yet: locking when Windows locks (needs a session-change window
-//! message) and Windows Hello quick unlock. Until quick unlock exists, every
-//! unlock asks for the master password.
+//! Locking when Windows locks is reported by `session`. Not yet: Windows
+//! Hello quick unlock; until it exists, every unlock asks for the master
+//! password.
 
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -40,7 +40,8 @@ pub enum Preset {
 /// The rules a preset stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
-    pub lock_on_sleep: bool,
+    /// Lock when Windows locks or the machine sleeps.
+    pub lock_with_windows: bool,
     /// Lock after this long without using tuck.
     pub idle_lock: Option<Duration>,
     /// The master password must be typed again after this long, even if the
@@ -52,12 +53,12 @@ impl Preset {
     pub fn policy(self) -> Policy {
         match self {
             Self::Convenient => Policy {
-                lock_on_sleep: false,
+                lock_with_windows: false,
                 idle_lock: None,
                 password_max_age: 30 * DAY,
             },
             Self::Balanced => Policy {
-                lock_on_sleep: true,
+                lock_with_windows: true,
                 idle_lock: None,
                 password_max_age: 14 * DAY,
             },
@@ -65,7 +66,7 @@ impl Preset {
             // sure unlocks are not far apart; the age limit then never fires
             // before the idle lock does.
             Self::Strict => Policy {
-                lock_on_sleep: true,
+                lock_with_windows: true,
                 idle_lock: Some(10 * MINUTE),
                 password_max_age: DAY,
             },
@@ -94,6 +95,7 @@ impl Activity {
 #[serde(rename_all = "camelCase")]
 pub enum Reason {
     Sleep,
+    WindowsLock,
     Idle,
     PasswordAge,
 }
@@ -104,7 +106,7 @@ pub fn check(policy: Policy, activity: Activity, now: SystemTime, slept: bool) -
     // A clock set backwards gives an error here; treat it as no time passed.
     let since = |time: SystemTime| now.duration_since(time).unwrap_or_default();
 
-    if slept && policy.lock_on_sleep {
+    if slept && policy.lock_with_windows {
         Some(Reason::Sleep)
     } else if policy
         .idle_lock

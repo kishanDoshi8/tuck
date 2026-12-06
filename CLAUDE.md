@@ -69,8 +69,9 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
 - `tuck-core` stays pure: no UI, OS, clipboard or network code. Only `store` does
   file I/O. Everything else takes `&str`/values and returns values, so it is easy to test.
 - `unsafe` is denied workspace-wide and forbidden in `tuck-core` and `tuck-cli`. The
-  only exception is `app/src-tauri/src/autotype.rs` (Win32 calls); every `unsafe` block
-  there has a `// SAFETY:` comment. Ask before adding `unsafe` anywhere else.
+  only exceptions are `autotype.rs` and `session.rs` in `app/src-tauri/src/` (Win32
+  calls); every `unsafe` block there has a `// SAFETY:` comment. Ask before adding
+  `unsafe` anywhere else.
 - Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. No `unwrap`/`expect`
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.
