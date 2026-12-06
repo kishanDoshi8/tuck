@@ -1,5 +1,6 @@
 //! App settings that are needed before the vault is unlocked (docs/SPEC.md,
-//! "Where settings live"): vault location, hotkeys and unlock preset. Everything about the
+//! "Where settings live"): vault location, hotkeys, unlock preset, key tips
+//! and start with Windows. Everything about the
 //! data itself is stored inside the vault instead.
 
 use std::fs;
@@ -12,9 +13,8 @@ use crate::lock::Preset;
 
 const FILE_NAME: &str = "config.json";
 
-/// Prototype default; the final defaults are still an open question in the
-/// spec. Ctrl+Alt+Space was tried first and is often taken (it was on the
-/// maintainer's machine).
+/// Ctrl+Alt+Space was tried first and is often taken (it was on the
+/// maintainer's machine). See docs/SPEC.md, "Default hotkeys".
 const DEFAULT_HOTKEY: &str = "Ctrl+Alt+K";
 /// Three keys like the find hotkey, next to K on the home row. Letters that
 /// AltGr (Ctrl+Alt) turns into characters on common layouts, such as S, L,

@@ -44,15 +44,15 @@ export const lock = () => invoke<void>("lock");
 export const search = (query: string) => invoke<SearchResults>("search", { query });
 /** Enter (close = true) or Ctrl+Enter (close = false). */
 export const copy = (key: string, close: boolean) => invoke<void>("copy", { key, close });
-/** Shift+Enter: types into the previous window; never touches the clipboard. */
 export const unlockWithHello = () => invoke<boolean>("unlock_with_hello");
 export const hideKeyTips = () => invoke<void>("hide_key_tips");
+/** Shift+Enter: pastes into the previous window through the clipboard, then
+ * puts back what was there. */
 export const pasteValue = (key: string) => invoke<void>("paste_value", { key });
 /** Ctrl+R: the only call that returns a value. Show briefly, then drop it. */
 export const reveal = (key: string) => invoke<string>("reveal", { key });
 export const hide = () => invoke<void>("hide");
 
-/** Tauri rejects with the Rust error string. */
 /** Mirrors `ErrorCode` in app/src-tauri/src/error.rs. */
 export type ErrorCode =
   | "locked"
