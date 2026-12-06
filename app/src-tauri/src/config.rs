@@ -33,6 +33,8 @@ pub struct Config {
     pub unlock_preset: Preset,
     /// Shows the key tips box in the save popup.
     pub show_key_tips: bool,
+    /// Starts tuck when the user signs in to Windows, once a vault exists.
+    pub start_with_windows: bool,
 }
 
 impl Default for Config {
@@ -43,6 +45,7 @@ impl Default for Config {
             save_hotkey: DEFAULT_SAVE_HOTKEY.to_string(),
             unlock_preset: Preset::default(),
             show_key_tips: true,
+            start_with_windows: true,
         }
     }
 }

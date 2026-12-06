@@ -25,6 +25,7 @@ pub struct Settings {
     hotkey_error: Option<String>,
     unlock_preset: Preset,
     show_key_tips: bool,
+    start_with_windows: bool,
     /// The vault path in config.json, used from the next start.
     vault_path: String,
     /// The vault open now; differs from `vault_path` until a restart.
@@ -50,6 +51,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
             .lock()
             .map_err(|_| CommandError::internal("settings lock poisoned"))?,
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
+        start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
         running_vault_path: state.config.vault_path.display().to_string(),
         hello_available: state.hello_available,
@@ -105,6 +107,35 @@ pub fn set_unlock_preset(state: State<'_, AppState>, preset: Preset) -> CommandR
 pub fn set_show_key_tips(state: State<'_, AppState>, show: bool) -> CommandResult<()> {
     set_setting(&state.config_path, "show_key_tips", show.into())?;
     state.show_key_tips.store(show, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Turns starting with Windows on or off at once.
+#[tauri::command]
+pub fn set_start_with_windows(state: State<'_, AppState>, enabled: bool) -> CommandResult<()> {
+    set_setting(&state.config_path, "start_with_windows", enabled.into())?;
+    state.start_with_windows.store(enabled, Ordering::Relaxed);
+    state.sync_start_with_windows();
+    Ok(())
+}
+
+/// Opens the folder with tuck's log in File Explorer, for bug reports.
+#[tauri::command]
+pub fn open_log_folder() -> CommandResult<()> {
+    let dir = crate::log::dir()
+        .ok_or_else(|| CommandError::new(ErrorCode::Unavailable, "logging is not running"))?;
+    if !cfg!(windows) {
+        return Err(CommandError::new(
+            ErrorCode::Unavailable,
+            format!("the log is in {}", dir.display()),
+        ));
+    }
+    // Explorer reports odd exit codes even on success, so only a failure to
+    // start it counts.
+    std::process::Command::new("explorer")
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| CommandError::internal(format!("cannot open File Explorer: {e}")))?;
     Ok(())
 }
 

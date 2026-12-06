@@ -199,6 +199,7 @@ export interface Settings {
   hotkeyError: string | null;
   unlockPreset: UnlockPreset;
   showKeyTips: boolean;
+  startWithWindows: boolean;
   /** Used from the next start. */
   vaultPath: string;
   /** The vault open now. */
@@ -216,6 +217,9 @@ export const setUnlockPreset = (preset: UnlockPreset) =>
   invoke<void>("set_unlock_preset", { preset });
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
+export const setStartWithWindows = (enabled: boolean) =>
+  invoke<void>("set_start_with_windows", { enabled });
+export const openLogFolder = () => invoke<void>("open_log_folder");
 export const restartApp = () => invoke<void>("restart");
 
 /** Type filter names for the type picker; mirrors `ValueKind::filter_name` in tuck-core. */

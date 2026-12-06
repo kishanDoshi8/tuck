@@ -3,7 +3,7 @@
 //! `activity`.
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -14,6 +14,8 @@ use zeroize::Zeroizing;
 use crate::config::Config;
 use crate::error::{CommandError, CommandResult};
 use crate::lock::{Activity, Policy, Preset};
+use crate::log;
+use crate::platform::autostart;
 use crate::platform::autotype::TargetWindow;
 use crate::platform::hello::{self, ProtectedPassword};
 
@@ -33,6 +35,8 @@ pub struct AppState {
     pub keep_open: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
+    /// `config.start_with_windows`, which the settings page can change.
+    pub start_with_windows: AtomicBool,
     /// The hotkeys in use, which the settings page can change while the app
     /// runs.
     pub hotkeys: Mutex<Hotkeys>,
@@ -90,6 +94,7 @@ impl AppState {
     pub fn new(config: Config, config_path: PathBuf, hotkey_error: Option<String>) -> Self {
         Self {
             show_key_tips: AtomicBool::new(config.show_key_tips),
+            start_with_windows: AtomicBool::new(config.start_with_windows),
             hotkeys: Mutex::new(Hotkeys {
                 find: config.hotkey.clone(),
                 save: config.save_hotkey.clone(),
@@ -106,6 +111,17 @@ impl AppState {
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
             mode: Mutex::new(Mode::Find),
+        }
+    }
+
+    /// Makes the Windows startup entry match the setting. It is only added
+    /// once the vault exists, so a fresh install that was never set up does
+    /// not start at every sign-in. Failures are logged, not fatal.
+    pub fn sync_start_with_windows(&self) {
+        let wanted =
+            self.start_with_windows.load(Ordering::Relaxed) && self.config.vault_path.exists();
+        if let Err(error) = autostart::set(wanted) {
+            log::error(&format!("{error:#}"));
         }
     }
 

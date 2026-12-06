@@ -30,7 +30,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             "save" => popup::show(app, Mode::Save, None),
             "manage" => {
                 if let Err(error) = manager::open(app, None) {
-                    eprintln!("tuck: cannot open the management window: {error}");
+                    crate::log::error(&format!("cannot open the management window: {error}"));
                 }
             }
             "lock" => {

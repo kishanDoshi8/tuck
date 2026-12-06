@@ -42,10 +42,17 @@ pub type CommandResult<T> = Result<T, CommandError>;
 
 impl CommandError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self {
+        let message = message.into();
+        // Only failures worth a bug report. The other codes are everyday
+        // events (locked, wrong password) or carry key names and user input
+        // (not found, already exists, invalid input), which the log never holds.
+        if matches!(
             code,
-            message: message.into(),
+            ErrorCode::Internal | ErrorCode::Unavailable | ErrorCode::ChangedOnDisk
+        ) {
+            crate::log::error(&format!("{code:?}: {message}"));
         }
+        Self { code, message }
     }
 
     pub fn locked() -> Self {

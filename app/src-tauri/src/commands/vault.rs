@@ -28,7 +28,10 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Comma
     let vault = Vault::create(&state.config.vault_path, &password)?;
     let now = SystemTime::now();
     state.remember_for_quick_unlock(&password, now);
-    state.set_unlocked(vault, now)
+    state.set_unlocked(vault, now)?;
+    // Start with Windows waits for a vault to exist (see the setting).
+    state.sync_start_with_windows();
+    Ok(())
 }
 
 #[tauri::command]

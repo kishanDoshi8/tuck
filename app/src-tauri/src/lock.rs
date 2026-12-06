@@ -140,10 +140,11 @@ pub fn start(app: &AppHandle) {
         let state = on_lock.state::<AppState>();
         if state.policy().lock_with_windows {
             state.lock_vault();
+            crate::log::info("locked: Windows lock");
             let _ = on_lock.emit(LOCKED_EVENT, Reason::WindowsLock);
         }
     }) {
-        eprintln!("tuck: cannot watch for Windows lock: {error:#}");
+        crate::log::error(&format!("cannot watch for Windows lock: {error:#}"));
     }
 }
 
@@ -166,6 +167,7 @@ fn start_watcher(app: AppHandle) {
             };
             if let Some(reason) = check(policy, activity, now, slept) {
                 state.lock_vault();
+                crate::log::info(&format!("locked: {reason:?}"));
                 let _ = app.emit(LOCKED_EVENT, reason);
             }
         }

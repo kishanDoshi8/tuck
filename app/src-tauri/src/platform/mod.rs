@@ -1,13 +1,16 @@
 //! Operating system integration: auto-paste key presses, session lock
-//! notifications and Windows Hello. All `unsafe` code in the app lives in
+//! notifications, Windows Hello, start with Windows and the single-instance
+//! check. All `unsafe` code in the app lives in
 //! this module; each file that needs it opts in with
 //! `#![allow(unsafe_code)]` and explains every block with a SAFETY note.
 //!
 //! The functions here have no-op or error fallbacks on other platforms, so
 //! the rest of the app compiles everywhere.
 
+pub mod autostart;
 pub mod autotype;
 pub mod hello;
+pub mod instance;
 pub mod session;
 
 /// The native window handle as a plain number, for Win32 calls. `None` on

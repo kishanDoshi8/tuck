@@ -7,6 +7,8 @@ import {
   restartApp,
   setHotkey,
   setShowKeyTips,
+  setStartWithWindows,
+  openLogFolder,
   setUnlockPreset,
   setVaultPath,
   suspendHotkeys,
@@ -96,6 +98,22 @@ export function SettingsPage() {
           </p>
         )}
 
+        <h2>Startup</h2>
+        <label className="field field-check">
+          <span className="field-name">Start with Windows</span>
+          <input
+            type="checkbox"
+            checked={settings.startWithWindows}
+            onChange={(e) => {
+              const enabled = e.target.checked;
+              void apply(() => setStartWithWindows(enabled));
+            }}
+          />
+          <span className="field-help">
+            Run tuck in the tray when you sign in, so the hotkeys always work
+          </span>
+        </label>
+
         <h2>Popup</h2>
         <label className="field field-check">
           <span className="field-name">Key tips</span>
@@ -123,6 +141,16 @@ export function SettingsPage() {
             </button>
           </p>
         )}
+
+        <h2>Troubleshooting</h2>
+        <p className="field-help">
+          tuck keeps a small log of errors for bug reports. It never contains values or key names.
+        </p>
+        <p>
+          <button type="button" className="button" onClick={() => void apply(openLogFolder)}>
+            Open log folder
+          </button>
+        </p>
       </div>
     </section>
   );
