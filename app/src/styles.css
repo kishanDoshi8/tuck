@@ -1,37 +1,48 @@
-/* Command-palette look: one search bar, a list, a key legend. Dark by
-   default, light when Windows is in light mode. */
+/* Shared by the popup and the management window. A developer utility that
+   should feel like part of Windows 11: its neutral greys, Segoe UI Variable
+   for text, small radii. Keys and values are code, so they use Cascadia
+   Mono. The one accent is brass (keys, locks, key tags): it marks the
+   selection and focus, nothing decorative. Dark by default, light when
+   Windows is in light mode. */
 
 :root {
   color-scheme: dark light;
-  --bg: #1c1c1e;
-  --bg-raised: #26262a;
-  --selected: #2f2f35;
-  --hover: #26262b;
-  --fg: #ececf1;
-  --muted: #8e8e99;
-  --faint: #5c5c66;
-  --border: #34343a;
-  --accent: #3fc6d4;
-  --error: #f08080;
-  --warn: #e8a33d;
-  --radius: 10px;
+  --bg: #1f1f1f;
+  --bg-raised: #272727;
+  --bg-sunken: #1a1a1a;
+  --selected: #323232;
+  --hover: #2a2a2a;
+  --fg: #ededed;
+  --muted: #a0a0a0;
+  --faint: #6e6e6e;
+  --border: #363636;
+  --accent: #d9a548;
+  --on-accent: #1f1a10;
+  --error: #ff99a4;
+  /* Expired items and overwrites: a warm red, kept apart from the brass. */
+  --warn: #f08a76;
+  --radius: 8px;
+  --radius-small: 4px;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #ffffff;
-    --bg-raised: #f4f4f6;
-    --selected: #ececf0;
-    --hover: #f6f6f8;
-    --fg: #1c1c1e;
-    --muted: #6b6b76;
-    --faint: #a0a0aa;
-    --border: #e2e2e7;
-    --accent: #0a8796;
-    --error: #c0392b;
-    --warn: #b8741a;
+    --bg: #fbfbfb;
+    --bg-raised: #f3f3f3;
+    --bg-sunken: #f0f0f0;
+    --selected: #e8e8e8;
+    --hover: #f0f0f0;
+    --fg: #1b1b1b;
+    --muted: #5f5f5f;
+    --faint: #9a9a9a;
+    --border: #e0e0e0;
+    --accent: #8f5f0b;
+    --on-accent: #ffffff;
+    --error: #c42b1c;
+    --warn: #b4442f;
   }
 }
 
@@ -139,7 +150,7 @@ body,
 }
 
 .filter-hint code {
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   color: var(--fg);
 }
 
@@ -165,13 +176,38 @@ body,
   gap: 12px;
   min-height: 46px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   cursor: default;
   transition: background-color 80ms ease;
 }
 
 .results li.selected {
   background: var(--selected);
+}
+
+/* The selection marker shared with the management window's tree: a short
+   brass bar, like the Windows 11 navigation pane. */
+.results li,
+.tree-row {
+  position: relative;
+}
+
+.results li.selected::before,
+.tree-row.selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .results li.hovered {
@@ -194,7 +230,7 @@ body,
 }
 
 .key {
-  font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
@@ -203,7 +239,7 @@ body,
 
 .preview {
   margin-top: 1px;
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
@@ -357,6 +393,7 @@ body,
 
 .unlock-view h1 {
   margin: 0 0 4px;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-size: 17px;
   font-weight: 600;
 }
@@ -429,7 +466,7 @@ body,
 .value-preview {
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   background: var(--bg-raised);
   cursor: text;
 }
@@ -447,12 +484,12 @@ body,
 .value-editor {
   width: 100%;
   padding: 8px 10px;
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--fg);
   background: var(--bg-raised);
   border: 1px solid var(--accent);
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   outline: none;
   resize: none;
   user-select: text;
@@ -471,7 +508,7 @@ body,
   align-items: baseline;
   padding: 8px 10px;
   border: 1px solid var(--warn);
-  border-radius: 7px;
+  border-radius: var(--radius-small);
 }
 
 .existing .preview {
@@ -484,7 +521,7 @@ body,
   margin-top: auto;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   font-size: 12px;
 }
 
@@ -526,7 +563,7 @@ body,
 
 .tips code,
 .tip dt {
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   color: var(--fg);
 }
 
