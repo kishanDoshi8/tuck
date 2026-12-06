@@ -29,11 +29,17 @@ export interface ItemSummary {
   preview: string | null;
 }
 
+export interface SearchResults {
+  items: ItemSummary[];
+  /** Filters the query turned on: type names, then "secret" and "expiring". */
+  filters: string[];
+}
+
 export const getStatus = () => invoke<Status>("status");
 export const createVault = (password: string) => invoke<void>("create_vault", { password });
 export const unlock = (password: string) => invoke<void>("unlock", { password });
 export const lock = () => invoke<void>("lock");
-export const search = (query: string) => invoke<ItemSummary[]>("search", { query });
+export const search = (query: string) => invoke<SearchResults>("search", { query });
 /** Enter (close = true) or Ctrl+Enter (close = false). */
 export const copy = (key: string, close: boolean) => invoke<void>("copy", { key, close });
 /** Shift+Enter: types into the previous window; never touches the clipboard. */

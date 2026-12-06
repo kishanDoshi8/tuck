@@ -4,6 +4,7 @@
 use serde::Serialize;
 use tuck_core::key::KeyError;
 use tuck_core::parse::ParseError;
+use tuck_core::query::QueryError;
 use tuck_core::store::StoreError;
 
 /// What kind of failure a command hit. The frontend decides what to do from
@@ -77,6 +78,12 @@ impl From<KeyError> for CommandError {
 
 impl From<ParseError> for CommandError {
     fn from(error: ParseError) -> Self {
+        Self::new(ErrorCode::InvalidInput, error.to_string())
+    }
+}
+
+impl From<QueryError> for CommandError {
+    fn from(error: QueryError) -> Self {
         Self::new(ErrorCode::InvalidInput, error.to_string())
     }
 }

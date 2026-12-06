@@ -8,7 +8,8 @@ use std::time::SystemTime;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tuck_core::key::Key;
-use tuck_core::search::match_positions;
+use tuck_core::query::{Query, parse_query};
+use tuck_core::search;
 use zeroize::Zeroizing;
 
 use crate::clipboard;
@@ -34,42 +35,52 @@ pub struct ItemSummary {
     preview: Option<String>,
 }
 
+/// Results for one search box input.
+#[derive(Serialize)]
+pub struct SearchResults {
+    items: Vec<ItemSummary>,
+    /// Filters the query turned on, for chips in the search bar: type filter
+    /// names, then `secret` for `*` and `expiring` for `@`.
+    filters: Vec<&'static str>,
+}
+
 #[tauri::command]
-pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<Vec<ItemSummary>> {
+pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchResults> {
+    // Locked wins over a bad query, so the popup switches to the unlock view.
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    let query = parse_query(query)?;
     let abbreviations = vault.abbreviations()?;
-    let query = query.trim();
-
-    let mut found: Vec<_> = vault
-        .entries()
-        .into_iter()
-        .filter_map(|entry| {
-            let highlights = match_positions(query, &entry.key, &abbreviations)?;
-            Some((entry, highlights))
-        })
-        .collect();
-    // Placeholder ranking until search scoring exists in tuck-core: most
-    // recently used first, then alphabetical.
-    found.sort_by(|(a, _), (b, _)| {
-        b.last_used_at
-            .cmp(&a.last_used_at)
-            .then_with(|| a.key.to_string().cmp(&b.key.to_string()))
-    });
+    let entries = vault.entries();
 
     let now = SystemTime::now();
-    Ok(found
+    let items = search::search(&query, &entries, &abbreviations)
         .into_iter()
         .take(MAX_RESULTS)
-        .map(|(entry, highlights)| ItemSummary {
-            key: entry.key.to_string(),
-            highlights,
-            kind: entry.kind.filter_name(),
-            secret: entry.secret,
-            expired: entry.expires_at.is_some_and(|at| at <= now),
-            preview: (!entry.secret).then(|| preview(&entry.value)),
+        .map(|hit| ItemSummary {
+            key: hit.entry.key.to_string(),
+            highlights: hit.highlights,
+            kind: hit.entry.kind.filter_name(),
+            secret: hit.entry.secret,
+            expired: hit.entry.expires_at.is_some_and(|at| at <= now),
+            preview: (!hit.entry.secret).then(|| preview(&hit.entry.value)),
         })
-        .collect())
+        .collect();
+    Ok(SearchResults {
+        items,
+        filters: filter_names(&query),
+    })
+}
+
+fn filter_names(query: &Query) -> Vec<&'static str> {
+    let mut names: Vec<_> = query.kinds.iter().map(|kind| kind.filter_name()).collect();
+    if query.secret_only {
+        names.push("secret");
+    }
+    if query.expiring {
+        names.push("expiring");
+    }
+    names
 }
 
 /// Copies the item's value; `close` hides the popup (Enter) or keeps it open

@@ -46,20 +46,22 @@ export function SearchView({ onLocked }: Props) {
     search(query).then(
       (found) => {
         if (current) {
-          setItems(found);
+          setItems(found.items);
           setSelected(0);
           setError("");
           setLoaded(true);
         }
       },
       (e) => {
-        if (current) setError(errorText(e));
+        if (!current) return;
+        if (errorCode(e) === "locked") onLocked();
+        else setError(errorText(e));
       },
     );
     return () => {
       current = false;
     };
-  }, [query]);
+  }, [query, onLocked]);
 
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SKELETON_DELAY_MS);
