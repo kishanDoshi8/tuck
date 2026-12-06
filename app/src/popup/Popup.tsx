@@ -76,8 +76,8 @@ export function Popup() {
       ))}
       {status.hotkeyError && (
         <p className="banner">
-          {status.hotkeyError}. Open tuck from the tray icon, or set another "hotkey" in
-          config.json and restart.
+          {status.hotkeyError}. Open tuck from the tray icon, and pick another hotkey in
+          Manage, Settings.
         </p>
       )}
       {status.state === "unlocked" && status.mode === "save" ? (

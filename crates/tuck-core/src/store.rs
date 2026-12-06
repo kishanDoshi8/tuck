@@ -79,7 +79,9 @@ pub enum StoreError {
     AlreadyExists(PathBuf),
     /// The file was changed (or deleted) by something else since it was
     /// opened or last saved; saving would lose those changes.
-    #[error("the vault file changed on disk since it was opened; reopen it before saving")]
+    #[error(
+        "the vault file changed on disk since it was opened, so this change was not saved; lock and unlock to load the file, then make the change again"
+    )]
     ChangedOnDisk,
     /// An item with this key exists already (keys are unique ignoring case).
     #[error("an item named {0} already exists")]

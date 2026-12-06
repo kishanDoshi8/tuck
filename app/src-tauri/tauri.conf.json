@@ -32,7 +32,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "tuck contributors",
-    "copyright": "MIT License",
+    "copyright": "Copyright (c) 2026 Kishan Doshi. MIT License.",
     "category": "DeveloperTool",
     "shortDescription": "Keyboard-first local vault for developer credentials and snippets",
     "homepage": "https://github.com/kishanDoshi8/tuck",
