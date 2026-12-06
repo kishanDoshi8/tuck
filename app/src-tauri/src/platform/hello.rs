@@ -26,6 +26,8 @@ pub enum Outcome {
 ///
 /// # Errors
 /// When Windows cannot be asked.
+// Off Windows these always succeed, but they share the Windows signature.
+#[cfg_attr(not(windows), allow(clippy::unnecessary_wraps))]
 pub fn is_available() -> Result<bool> {
     #[cfg(windows)]
     {
@@ -42,6 +44,8 @@ pub fn is_available() -> Result<bool> {
 ///
 /// # Errors
 /// When the prompt cannot be shown.
+// Off Windows these always succeed, but they share the Windows signature.
+#[cfg_attr(not(windows), allow(clippy::unnecessary_wraps))]
 pub fn verify(window: isize, message: &str) -> Result<Outcome> {
     #[cfg(windows)]
     {

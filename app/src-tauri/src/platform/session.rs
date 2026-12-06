@@ -15,6 +15,8 @@ use anyhow::Result;
 /// # Errors
 /// When the hidden window cannot be created or registered for session
 /// notifications.
+// Off Windows these always succeed, but they share the Windows signature.
+#[cfg_attr(not(windows), allow(clippy::unnecessary_wraps))]
 pub fn on_session_lock(on_lock: impl Fn() + Send + 'static) -> Result<()> {
     #[cfg(windows)]
     {
