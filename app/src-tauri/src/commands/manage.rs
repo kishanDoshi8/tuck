@@ -125,7 +125,9 @@ pub enum ExpiryChange {
     Keep,
     Clear,
     /// The save box's grammar without the `@`: `2h`, `7d`, `2027-03-31`.
-    Set { text: String },
+    Set {
+        text: String,
+    },
 }
 
 /// The details form as saved. Everything is sent, changed or not, except
@@ -166,7 +168,12 @@ pub async fn update_item(
         let entry = vault.get(&old_key).ok_or_else(|| not_found(&old_key))?;
         // Everything is checked before the vault changes, so a bad field
         // leaves nothing half-applied.
-        let updated = apply_update(&entry, &update, value.as_deref().map(String::as_str), SystemTime::now())?;
+        let updated = apply_update(
+            &entry,
+            &update,
+            value.as_deref().map(String::as_str),
+            SystemTime::now(),
+        )?;
         if updated.key.to_string() != old_key.to_string() {
             vault.rename(&old_key, &updated.key)?;
         }
@@ -369,13 +376,20 @@ mod tests {
     fn expiry_can_be_cleared_or_set_with_the_save_grammar() {
         let mut update = unchanged();
         update.expiry = ExpiryChange::Clear;
-        assert_eq!(apply_update(&entry(), &update, None, now()).unwrap().expires_at, None);
+        assert_eq!(
+            apply_update(&entry(), &update, None, now())
+                .unwrap()
+                .expires_at,
+            None
+        );
 
         update.expiry = ExpiryChange::Set {
             text: String::from("@2h"),
         };
         assert_eq!(
-            apply_update(&entry(), &update, None, now()).unwrap().expires_at,
+            apply_update(&entry(), &update, None, now())
+                .unwrap()
+                .expires_at,
             Some(now() + Duration::from_secs(7_200))
         );
 

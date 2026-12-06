@@ -1,0 +1,635 @@
+/* The management window. Uses the tokens in styles.css; the layout follows
+   Windows 11 list-detail apps: a navigation pane with the tree, a content
+   pane with the form, actions in a bar at the bottom. */
+
+.manager {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  height: 100%;
+}
+
+.manager-locked {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  background: var(--bg-sunken);
+}
+
+.unlock-card {
+  display: flex;
+  width: min(560px, 92vw);
+  height: min(400px, 80vh);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* Navigation pane */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+
+.tree {
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.tree:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding-right: 8px;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.tree-row:hover {
+  background: var(--hover);
+}
+
+.tree-row.selected {
+  background: var(--selected);
+}
+
+.tree-row.stale .tree-name {
+  opacity: 0.55;
+}
+
+/* A branch with no item of its own: a heading for its children. */
+.tree-row.branch-only .tree-name {
+  color: var(--muted);
+}
+
+.twisty {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-small);
+}
+
+.twisty:not(.none):hover {
+  background: var(--selected);
+}
+
+.twisty .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.twisty.open .chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chevron {
+    transition: transform 120ms ease;
+  }
+}
+
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.tree-count {
+  min-width: 18px;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: right;
+}
+
+.secret-mark .icon {
+  width: 13px;
+  height: 13px;
+  stroke: var(--faint);
+}
+
+.tree-empty {
+  margin: 16px 10px;
+  color: var(--muted);
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-footer .count {
+  flex: 1;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.toggle .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.toggle:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.toggle.on {
+  background: var(--selected);
+  color: var(--fg);
+}
+
+.toggle.on .icon {
+  stroke: var(--accent);
+}
+
+/* Content pane */
+
+.main-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.details-body {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 28px 24px;
+  overflow-y: auto;
+}
+
+/* The form stays at reading width on wide windows. */
+.details-body > * {
+  max-width: 720px;
+}
+
+.details-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.key-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono) !important;
+  font-size: 18px !important;
+}
+
+.branch-title,
+.page-title {
+  margin: 0;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.branch-title {
+  font-family: var(--mono);
+  font-size: 18px;
+}
+
+.page-title {
+  margin-bottom: 8px;
+}
+
+.settings h2 {
+  margin: 24px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lead {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+/* Inputs: Windows 11 text boxes, with an accent underline when focused. */
+.details input:not([type]),
+.details input[type="text"],
+.details select,
+.details textarea {
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--faint);
+  border-radius: var(--radius-small);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  user-select: text;
+}
+
+.details input:focus,
+.details select:focus,
+.details textarea:focus {
+  border-bottom: 2px solid var(--accent);
+  outline: none;
+}
+
+.details textarea {
+  resize: vertical;
+}
+
+.details input[type="checkbox"],
+.details input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.value-box {
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.value-shown {
+  margin: 0 0 8px;
+  max-height: 220px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.value-shown.masked {
+  color: var(--faint);
+  letter-spacing: 1px;
+  user-select: none;
+}
+
+.value-shown.revealed {
+  color: var(--accent);
+}
+
+.value-box .value-editor {
+  margin-bottom: 8px;
+  border-color: var(--border);
+  border-bottom: 2px solid var(--accent);
+  background: var(--bg);
+  resize: vertical;
+}
+
+.value-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.value-actions .hint {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.field {
+  display: contents;
+}
+
+.field > :not(.field-name) {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.field > input:not([type]),
+.field > textarea,
+.field > select {
+  justify-self: stretch;
+}
+
+.field > select {
+  justify-self: start;
+  min-width: 140px;
+}
+
+.field-name {
+  grid-column: 1;
+  color: var(--muted);
+}
+
+.field-top .field-name {
+  align-self: start;
+  padding-top: 6px;
+}
+
+.field-check {
+  display: contents;
+}
+
+.field-check input {
+  margin: 0;
+}
+
+.field-check .field-help {
+  grid-column: 2;
+  margin-top: -6px;
+}
+
+.field-help {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field-help code,
+.branch-link code,
+.action-text code,
+.restart code,
+.lead code {
+  font-family: var(--mono);
+  color: var(--fg);
+}
+
+/* Settings page outside the item grid: a field is a row of its own. */
+.settings > .details-body > .field,
+.path-field {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.settings > .details-body > .field-check {
+  grid-template-columns: 110px auto 1fr;
+}
+
+.settings > .details-body > .field-check .field-help {
+  grid-column: 3;
+  margin: 0;
+}
+
+.path-field > * {
+  grid-column: auto !important;
+}
+
+.path-field input {
+  justify-self: stretch;
+}
+
+.expiry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.expiry input {
+  width: 240px;
+}
+
+.expiry-text {
+  margin-right: 4px;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 4px 14px;
+  margin: 22px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.times dt {
+  margin: 0;
+}
+
+.times dd {
+  margin: 0;
+  color: var(--fg);
+}
+
+.branch-link {
+  margin: 18px 0 0;
+  color: var(--muted);
+}
+
+/* Buttons: Windows 11 standard and accent buttons. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--selected);
+}
+
+.button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.button .kbd {
+  height: 18px;
+  min-width: 18px;
+  margin-left: 2px;
+}
+
+.button-primary:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.button-primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg));
+}
+
+.button-primary:not(:disabled) .kbd {
+  border-color: color-mix(in srgb, var(--on-accent) 30%, transparent);
+  background: transparent;
+  color: var(--on-accent);
+}
+
+.button-danger {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* The bar of actions at the bottom of a pane. */
+.action-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px 28px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.action-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.action-bar.danger {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.discard-bar {
+  border-top: none;
+  border-bottom: 1px solid var(--border);
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.empty-pane {
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty-pane p {
+  margin: 4px;
+}
+
+/* Settings */
+
+.presets {
+  display: grid;
+  gap: 6px;
+}
+
+.preset {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.preset input {
+  grid-row: span 2;
+  margin: 2px 0 0;
+}
+
+.preset.on {
+  border-color: var(--accent);
+}
+
+.preset-name {
+  font-weight: 600;
+}
+
+.preset-text {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.hotkey {
+  min-width: 160px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-family: var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hotkey.recording {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-family: inherit;
+}
+
+.restart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  color: var(--muted);
+}

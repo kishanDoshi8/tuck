@@ -1,0 +1,278 @@
+// The management window: the vault as a tree on the left, the selected
+// item, branch or the settings on the right. Locked, it shows the same
+// unlock screen as the popup. Locking drops every edit and revealed value,
+// because the panes holding them are unmounted.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { errorCode, errorText, getStatus, listItems, lock, type Status, type TreeItem } from "../shared/api";
+import { UnlockView } from "../shared/UnlockView";
+import { BranchDetails } from "./BranchDetails";
+import { ItemDetails } from "./ItemDetails";
+import { ItemTree } from "./ItemTree";
+import { SettingsPage } from "./SettingsPage";
+import { ancestors, buildTree, findNode, pathId } from "./tree";
+
+export function Manager() {
+  const [status, setStatus] = useState<Status | null>(null);
+  // Windows Hello is asked for only when the window has just opened, as in
+  // the popup; after a lock in the window, Ctrl+H asks again.
+  const [justOpened, setJustOpened] = useState(true);
+
+  const refresh = useCallback(() => {
+    getStatus().then(setStatus, () => setStatus(null));
+  }, []);
+  const onLocked = useCallback(() => {
+    setJustOpened(false);
+    refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    refresh();
+    const unlisten = listen("vault-locked", onLocked);
+    return () => void unlisten.then((stop) => stop());
+  }, [refresh, onLocked]);
+
+  if (!status) return <main className="manager" />;
+  if (status.state !== "unlocked") {
+    return (
+      <main className="manager manager-locked">
+        <div className="unlock-card">
+          <UnlockView
+            mode={status.state === "noVault" ? "create" : "unlock"}
+            vaultPath={status.vaultPath}
+            hotkey={status.hotkey}
+            quickUnlock={status.quickUnlock}
+            askHelloNow={justOpened}
+            onDone={refresh}
+            escCloses={false}
+          />
+        </div>
+      </main>
+    );
+  }
+  return <Workspace onLocked={onLocked} />;
+}
+
+/** What the right pane shows. */
+type Pane = { kind: "item" | "branch"; path: string } | { kind: "settings" } | { kind: "none" };
+
+/** The item to select first: Ctrl+O in the popup passes it in the URL. */
+function initialPane(): Pane {
+  const select = new URLSearchParams(window.location.search).get("select");
+  return select ? { kind: "item", path: select } : { kind: "none" };
+}
+
+function Workspace({ onLocked }: { onLocked: () => void }) {
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<TreeItem[]>([]);
+  const [filters, setFilters] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
+  const [pane, setPane] = useState<Pane>(initialPane);
+  const [open, setOpen] = useState<Set<string>>(() => {
+    const first = initialPane();
+    return new Set(first.kind === "item" ? ancestors(first.path).map(pathId) : []);
+  });
+  // Bumped when the vault changes, so the list and details reload.
+  const [version, setVersion] = useState(0);
+  // Unsaved edits in the right pane, and the action waiting for the user to
+  // discard them.
+  const dirty = useRef(false);
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const filterRef = useRef<HTMLInputElement>(null);
+
+  const onDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+
+  /** Runs `action` now, or after the user agrees to drop unsaved edits. */
+  const guard = useCallback((action: () => void) => {
+    if (dirty.current) setPending(() => action);
+    else action();
+  }, []);
+
+  const showItem = useCallback((path: string, kind: "item" | "branch" = "item") => {
+    setPane({ kind, path });
+    setOpen((current) => {
+      const next = new Set(current);
+      for (const parent of ancestors(path)) next.add(pathId(parent));
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    listItems(query).then(
+      (found) => {
+        if (!current) return;
+        setItems(found.items);
+        setFilters(found.filters);
+        setError("");
+        setLoaded(true);
+      },
+      (e) => {
+        if (!current) return;
+        if (errorCode(e) === "locked") onLocked();
+        else {
+          setItems([]);
+          setFilters([]);
+          setError(errorText(e));
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [query, version, onLocked]);
+
+  // Typing a filter selects the best match, unless that would drop edits.
+  const best = items[0]?.key;
+  useEffect(() => {
+    if (query.trim() && best && !dirty.current) setPane({ kind: "item", path: best });
+  }, [query, best]);
+
+  useEffect(() => {
+    const changed = listen("vault-changed", () => setVersion((v) => v + 1));
+    // The popup's Ctrl+O while this window is already open.
+    const select = listen<string>("manage-select", (event) => guard(() => showItem(event.payload)));
+    // Closing with unsaved edits asks first.
+    const closing = getCurrentWindow().onCloseRequested((event) => {
+      if (!dirty.current) return;
+      event.preventDefault();
+      setPending(() => () => {
+        dirty.current = false;
+        void getCurrentWindow().destroy();
+      });
+    });
+    return () => {
+      for (const stop of [changed, select, closing]) void stop.then((f) => f());
+    };
+  }, [guard, showItem]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        filterRef.current?.focus();
+        filterRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const nodes = useMemo(() => buildTree(items), [items]);
+  const selectedPath = pane.kind === "item" || pane.kind === "branch" ? pane.path : null;
+  const node = selectedPath ? findNode(nodes, selectedPath) : null;
+
+  function select(path: string) {
+    const target = findNode(nodes, path);
+    // A branch that is not an item itself shows the branch pane.
+    guard(() => showItem(path, target && !target.item ? "branch" : "item"));
+  }
+
+  async function onLock() {
+    dirty.current = false;
+    await lock();
+    onLocked();
+  }
+
+  return (
+    <main className="manager">
+      <ItemTree
+        items={items}
+        filters={filters}
+        query={query}
+        onQuery={setQuery}
+        error={error}
+        loaded={loaded}
+        selected={selectedPath}
+        onSelect={select}
+        open={open}
+        onOpen={(path, isOpen) =>
+          setOpen((current) => {
+            const next = new Set(current);
+            if (isOpen) next.add(pathId(path));
+            else next.delete(pathId(path));
+            return next;
+          })
+        }
+        settingsOpen={pane.kind === "settings"}
+        onSettings={() => guard(() => setPane({ kind: "settings" }))}
+        onLock={() => void onLock()}
+        filterRef={filterRef}
+      />
+
+      <div className="main-pane">
+        {pending && (
+          <div className="action-bar discard-bar" role="alert">
+            <span className="action-text">You have unsaved changes.</span>
+            <button type="button" className="button" onClick={() => setPending(null)} autoFocus>
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="button button-danger"
+              onClick={() => {
+                const action = pending;
+                setPending(null);
+                dirty.current = false;
+                action();
+              }}
+            >
+              Discard changes
+            </button>
+          </div>
+        )}
+
+        {pane.kind === "settings" ? (
+          <SettingsPage />
+        ) : pane.kind === "branch" && node ? (
+          <BranchDetails
+            path={node.path}
+            count={node.count}
+            isItem={node.item !== null}
+            onRenamed={(path) => showItem(path, "branch")}
+            onShowItem={() => showItem(node.path)}
+            onDirty={onDirty}
+            onLocked={onLocked}
+          />
+        ) : pane.kind === "item" ? (
+          // Shown even when the filter hides the item: filtering should not
+          // take away what the user is looking at.
+          <ItemDetails
+            key={pathId(pane.path)}
+            itemKey={pane.path}
+            version={version}
+            childCount={node ? node.count - 1 : 0}
+            onSaved={(key) => showItem(key)}
+            onDeleted={() => setPane({ kind: "none" })}
+            onDirty={onDirty}
+            onLocked={onLocked}
+            onRenameBranch={() => showItem(pane.path, "branch")}
+          />
+        ) : (
+          <EmptyPane count={items.length} filtering={query.trim() !== ""} />
+        )}
+      </div>
+    </main>
+  );
+}
+
+function EmptyPane({ count, filtering }: { count: number; filtering: boolean }) {
+  return (
+    <section className="details empty-pane">
+      <p>
+        {count === 0 && !filtering
+          ? "Nothing saved yet. Copy a value and press the save hotkey."
+          : "Select an item to see and edit it."}
+      </p>
+      <p className="field-help">
+        <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> move,{" "}
+        <kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> close and open branches,{" "}
+        <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">F</kbd> filter.
+      </p>
+    </section>
+  );
+}

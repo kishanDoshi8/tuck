@@ -52,8 +52,12 @@ fn main() -> anyhow::Result<()> {
         })
         .on_window_event(|window, event| {
             // The management window is an ordinary window: it closes for
-            // real and stays open when it loses focus.
+            // real and stays open when it loses focus. If it closes while
+            // the settings page records a hotkey, turn the hotkeys back on.
             if window.label() != popup::POPUP {
+                if let WindowEvent::Destroyed = event {
+                    hotkeys::suspend(window.app_handle(), false);
+                }
                 return;
             }
             match event {

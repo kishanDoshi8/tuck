@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { copy, errorCode, errorText, lock, reveal, search, pasteValue, type ItemSummary } from "../shared/api";
-import { HighlightedKey } from "./HighlightedKey";
+import {
+  copy,
+  errorCode,
+  errorText,
+  lock,
+  openManager,
+  pasteValue,
+  reveal,
+  search,
+  type ItemSummary,
+} from "../shared/api";
+import { HighlightedKey } from "../shared/HighlightedKey";
 import { Hint, Kbd } from "../shared/Kbd";
 import { LockIcon, SearchIcon } from "../shared/icons";
 
@@ -128,6 +138,11 @@ export function SearchView({ onLocked }: Props) {
       } else {
         void run(() => copy(item.key, true));
       }
+    } else if (event.ctrlKey && event.key.toLowerCase() === "o") {
+      // Open the management window on the selected item. Marked as handled
+      // so the popup's own Ctrl+O (no item) does not run as well.
+      event.preventDefault();
+      void run(() => openManager(item?.key ?? null));
     } else if (event.ctrlKey && event.key.toLowerCase() === "r" && item) {
       event.preventDefault();
       void run(async () => setRevealed({ key: item.key, value: await reveal(item.key) }));
@@ -222,6 +237,7 @@ export function SearchView({ onLocked }: Props) {
         <Hint keys={["⇧", "↵"]} label="Paste" />
         <Hint keys={["Ctrl", "↵"]} label="Copy, stay" />
         <Hint keys={["Ctrl", "R"]} label="Reveal" />
+        <Hint keys={["Ctrl", "O"]} label="Manage" />
         <Hint keys={["Esc"]} label="Close" />
       </footer>
     </section>

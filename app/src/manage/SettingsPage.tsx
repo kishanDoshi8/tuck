@@ -1,0 +1,235 @@
+// Settings: the fields of config.json. Hotkeys, the unlock preset and the
+// key tips apply at once; the vault path applies after a restart.
+import { useEffect, useState, type KeyboardEvent } from "react";
+import {
+  errorText,
+  getSettings,
+  restartApp,
+  setHotkey,
+  setShowKeyTips,
+  setUnlockPreset,
+  setVaultPath,
+  suspendHotkeys,
+  type Mode,
+  type Settings,
+  type UnlockPreset,
+} from "../shared/api";
+
+const PRESETS: { id: UnlockPreset; name: string; text: string }[] = [
+  {
+    id: "convenient",
+    name: "Convenient",
+    text: "Master password once per Windows sign-in, at least every 30 days. Never locks while you are signed in.",
+  },
+  {
+    id: "balanced",
+    name: "Balanced",
+    text: "Master password once per Windows sign-in, at least every 14 days. Locks with Windows and on sleep; Windows Hello unlocks.",
+  },
+  {
+    id: "strict",
+    name: "Strict",
+    text: "Master password every time. Locks with Windows, on sleep and after 10 minutes without using tuck.",
+  },
+];
+
+export function SettingsPage() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [error, setError] = useState("");
+
+  const reload = () => getSettings().then(setSettings, (e) => setError(errorText(e)));
+  useEffect(() => {
+    void reload();
+  }, []);
+
+  if (!settings) {
+    return <section className="details settings">{error && <p className="status-error">{error}</p>}</section>;
+  }
+
+  async function apply(action: () => Promise<void>) {
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(errorText(e));
+    }
+    await reload();
+  }
+
+  const restartNeeded = settings.vaultPath !== settings.runningVaultPath;
+
+  return (
+    <section className="details settings" aria-label="Settings">
+      <div className="details-body">
+        <h1 className="page-title">Settings</h1>
+        {error && <p className="status-error">{error}</p>}
+
+        <h2>Hotkeys</h2>
+        <p className="field-help">Click a hotkey, then press the new combination. Esc cancels.</p>
+        {settings.hotkeyError && <p className="status-error">{settings.hotkeyError}</p>}
+        <div className="fields">
+          <HotkeyField label="Find" mode="find" value={settings.hotkey} onSaved={reload} />
+          <HotkeyField label="Save clipboard" mode="save" value={settings.saveHotkey} onSaved={reload} />
+        </div>
+
+        <h2>Unlock</h2>
+        <div className="presets" role="radiogroup" aria-label="Unlock preset">
+          {PRESETS.map((preset) => (
+            <label
+              key={preset.id}
+              className={settings.unlockPreset === preset.id ? "preset on" : "preset"}
+            >
+              <input
+                type="radio"
+                name="preset"
+                checked={settings.unlockPreset === preset.id}
+                onChange={() => void apply(() => setUnlockPreset(preset.id))}
+              />
+              <span className="preset-name">{preset.name}</span>
+              <span className="preset-text">{preset.text}</span>
+            </label>
+          ))}
+        </div>
+        {!settings.helloAvailable && (
+          <p className="field-help">
+            Windows Hello is not set up on this PC, so tuck asks for the master password instead.
+          </p>
+        )}
+
+        <h2>Popup</h2>
+        <label className="field field-check">
+          <span className="field-name">Key tips</span>
+          <input
+            type="checkbox"
+            checked={settings.showKeyTips}
+            onChange={(e) => {
+              const show = e.target.checked;
+              void apply(() => setShowKeyTips(show));
+            }}
+          />
+          <span className="field-help">Show naming tips in the save popup</span>
+        </label>
+
+        <h2>Vault file</h2>
+        <VaultPathField
+          value={settings.vaultPath}
+          onSave={(path) => apply(() => setVaultPath(path))}
+        />
+        {restartNeeded && (
+          <p className="restart">
+            tuck uses <code>{settings.runningVaultPath}</code> until it restarts.
+            <button type="button" className="button" onClick={() => void restartApp()}>
+              Restart now
+            </button>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface HotkeyProps {
+  label: string;
+  mode: Mode;
+  value: string;
+  onSaved: () => void;
+}
+
+/** Click, then press a combination. The global hotkeys are off meanwhile,
+ * so pressing the current one reaches this field instead of the popup. */
+function HotkeyField({ label, mode, value, onSaved }: HotkeyProps) {
+  const [recording, setRecording] = useState(false);
+  const [error, setError] = useState("");
+
+  // Leaving the page mid-recording must not leave the hotkeys off. (Closing
+  // the window is handled in Rust, when the window is destroyed.)
+  useEffect(() => {
+    if (!recording) return;
+    return () => void suspendHotkeys(false);
+  }, [recording]);
+
+  function start() {
+    setError("");
+    setRecording(true);
+    void suspendHotkeys(true);
+  }
+
+  function stop() {
+    setRecording(false);
+    void suspendHotkeys(false);
+  }
+
+  async function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!recording) return;
+    event.preventDefault();
+    if (event.key === "Escape") {
+      stop();
+      return;
+    }
+    const combo = comboOf(event);
+    if (!combo) return;
+    // Registering needs the old hotkeys back first, so a failed change keeps them.
+    setRecording(false);
+    await suspendHotkeys(false);
+    try {
+      await setHotkey(mode, combo);
+      onSaved();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <div className="field">
+      <span className="field-name">{label}</span>
+      <button
+        type="button"
+        className={recording ? "hotkey recording" : "hotkey"}
+        onClick={() => (recording ? stop() : start())}
+        onKeyDown={(e) => void onKeyDown(e)}
+        onBlur={() => recording && stop()}
+      >
+        {recording ? "Press a combination…" : value}
+      </button>
+      {error && <span className="field-help status-error">{error}</span>}
+    </div>
+  );
+}
+
+/** `Ctrl+Alt+K` from a key press, in the form config.json uses; null until a
+ * non-modifier key is pressed with at least one modifier. */
+function comboOf(event: KeyboardEvent): string | null {
+  const modifiers = [
+    event.ctrlKey && "Ctrl",
+    event.altKey && "Alt",
+    event.shiftKey && "Shift",
+    event.metaKey && "Super",
+  ].filter(Boolean);
+  const code = event.code;
+  if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(code) || modifiers.length === 0) {
+    return null;
+  }
+  const key = /^Key([A-Z])$/.exec(code)?.[1] ?? /^Digit(\d)$/.exec(code)?.[1] ?? code;
+  return [...modifiers, key].join("+");
+}
+
+function VaultPathField({ value, onSave }: { value: string; onSave: (path: string) => Promise<void> }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const changed = text.trim() !== value;
+  return (
+    <form
+      className="field path-field"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changed) void onSave(text.trim());
+      }}
+    >
+      <span className="field-name">Path</span>
+      <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+      <button type="submit" className="button" disabled={!changed}>
+        Save path
+      </button>
+    </form>
+  );
+}

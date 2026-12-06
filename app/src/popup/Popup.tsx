@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getStatus, hide, type Mode, type Status } from "../shared/api";
-import { UnlockView } from "./UnlockView";
+import { getStatus, hide, openManager, type Mode, type Status } from "../shared/api";
+import { UnlockView } from "../shared/UnlockView";
 import { SaveView } from "./SaveView";
 import { SearchView } from "./SearchView";
 
@@ -53,6 +53,10 @@ export function Popup() {
       if (event.key === "Escape") {
         event.preventDefault();
         void hide();
+      } else if (event.ctrlKey && event.key.toLowerCase() === "o" && !event.defaultPrevented) {
+        // From any view; the search view handles it first to pass its item.
+        event.preventDefault();
+        void openManager(null);
       }
     };
     window.addEventListener("keydown", onKey);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { createVault, errorText, unlock, unlockWithHello } from "../shared/api";
-import { Hint } from "../shared/Kbd";
-import { LockIcon } from "../shared/icons";
+import { createVault, errorText, unlock, unlockWithHello } from "./api";
+import { Hint } from "./Kbd";
+import { LockIcon } from "./icons";
 
 interface Props {
   mode: "create" | "unlock";
@@ -9,12 +9,22 @@ interface Props {
   hotkey: string;
   /** Windows Hello can unlock instead of the master password. */
   quickUnlock: boolean;
-  /** Ask Windows Hello as soon as the view appears (the popup just opened). */
+  /** Ask Windows Hello as soon as the view appears (the window just opened). */
   askHelloNow: boolean;
   onDone: () => void;
+  /** Esc closes the popup; the management window closes like any window. */
+  escCloses?: boolean;
 }
 
-export function UnlockView({ mode, vaultPath, hotkey, quickUnlock, askHelloNow, onDone }: Props) {
+export function UnlockView({
+  mode,
+  vaultPath,
+  hotkey,
+  quickUnlock,
+  askHelloNow,
+  onDone,
+  escCloses = true,
+}: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -122,7 +132,7 @@ export function UnlockView({ mode, vaultPath, hotkey, quickUnlock, askHelloNow, 
       <footer className="legend">
         <Hint keys={["↵"]} label={action} />
         {canUseHello && <Hint keys={["Ctrl", "H"]} label="Windows Hello" />}
-        <Hint keys={["Esc"]} label="Close" />
+        {escCloses && <Hint keys={["Esc"]} label="Close" />}
         <span className="legend-right">{hotkey} opens tuck</span>
       </footer>
     </form>

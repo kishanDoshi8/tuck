@@ -125,3 +125,111 @@ export function utcOffsetSeconds(date: [number, number, number] | null): number 
   const at = date ? new Date(date[0], date[1] - 1, date[2], 23, 59, 59) : new Date();
   return -at.getTimezoneOffset() * 60;
 }
+
+// Management window (src-tauri/src/commands/manage.rs and settings.rs).
+
+/** Ctrl+O in the popup, or the tray: opens the window with `select` selected. */
+export const openManager = (select: string | null) => invoke<void>("open_manager", { select });
+
+/** One item in the tree: like a search row, but never a value or preview. */
+export interface TreeItem {
+  key: string;
+  highlights: number[][];
+  kind: string;
+  secret: boolean;
+  expired: boolean;
+}
+
+export interface TreeItems {
+  /** Best match first. */
+  items: TreeItem[];
+  filters: string[];
+}
+
+/** Times are milliseconds since 1970. */
+export interface ItemDetails {
+  key: string;
+  kind: string;
+  secret: boolean;
+  expiresAt: number | null;
+  expired: boolean;
+  aliases: string[];
+  note: string | null;
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+  /** First line of a non-secret value; the full value only via reveal(). */
+  preview: string | null;
+}
+
+export type ExpiryChange =
+  | { change: "keep" }
+  | { change: "clear" }
+  /** The save box grammar without `@`: 2h, 7d, 2027-03-31. */
+  | { change: "set"; text: string };
+
+export interface ItemUpdate {
+  key: string;
+  /** A type picked by hand; null keeps it, or detects it again for a new value. */
+  kind: string | null;
+  secret: boolean;
+  expiry: ExpiryChange;
+  aliases: string[];
+  note: string;
+  /** Only when the user edited the value. */
+  value: string | null;
+  utcOffsetSeconds: number;
+}
+
+export const listItems = (query: string) => invoke<TreeItems>("list_items", { query });
+export const getItem = (key: string) => invoke<ItemDetails>("get_item", { key });
+/** Returns the key the item is saved under (it may have been renamed). */
+export const updateItem = (key: string, update: ItemUpdate) =>
+  invoke<string>("update_item", { key, update });
+/** Returns how many items were renamed. */
+export const renameBranch = (from: string, to: string) =>
+  invoke<number>("rename_branch", { from, to });
+export const deleteItem = (key: string) => invoke<void>("delete_item", { key });
+
+export type UnlockPreset = "convenient" | "balanced" | "strict";
+
+export interface Settings {
+  hotkey: string;
+  saveHotkey: string;
+  hotkeyError: string | null;
+  unlockPreset: UnlockPreset;
+  showKeyTips: boolean;
+  /** Used from the next start. */
+  vaultPath: string;
+  /** The vault open now. */
+  runningVaultPath: string;
+  helloAvailable: boolean;
+}
+
+export const getSettings = () => invoke<Settings>("get_settings");
+export const setHotkey = (mode: Mode, hotkey: string) =>
+  invoke<void>("set_hotkey", { mode, hotkey });
+/** Turns the global hotkeys off while one is being recorded. */
+export const suspendHotkeys = (suspended: boolean) =>
+  invoke<void>("suspend_hotkeys", { suspended });
+export const setUnlockPreset = (preset: UnlockPreset) =>
+  invoke<void>("set_unlock_preset", { preset });
+export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
+export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
+export const restartApp = () => invoke<void>("restart");
+
+/** Type filter names for the type picker; mirrors `ValueKind::filter_name` in tuck-core. */
+export const KINDS = [
+  "text",
+  "secret",
+  "url",
+  "ip",
+  "email",
+  "uuid",
+  "cmd",
+  "conn",
+  "jwt",
+  "key",
+  "json",
+  "dotenv",
+] as const;
