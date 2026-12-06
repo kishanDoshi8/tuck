@@ -2,12 +2,12 @@
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::AppHandle;
 
 use crate::lock;
 use crate::manager;
 use crate::popup;
-use crate::state::{AppState, Mode};
+use crate::state::Mode;
 
 /// Adds the tray icon.
 ///
@@ -34,8 +34,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
             "lock" => {
-                app.state::<AppState>().lock_vault();
-                let _ = app.emit(lock::LOCKED_EVENT, ());
+                lock::lock_now(app, lock::Reason::Manual);
             }
             "quit" => app.exit(0),
             _ => {}
