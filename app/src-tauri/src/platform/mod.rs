@@ -1,0 +1,25 @@
+//! Operating system integration: auto-paste key presses, session lock
+//! notifications and Windows Hello. All `unsafe` code in the app lives in
+//! this module; each file that needs it opts in with
+//! `#![allow(unsafe_code)]` and explains every block with a SAFETY note.
+//!
+//! The functions here have no-op or error fallbacks on other platforms, so
+//! the rest of the app compiles everywhere.
+
+pub mod autotype;
+pub mod hello;
+pub mod session;
+
+/// The native window handle as a plain number, for Win32 calls. `None` on
+/// other platforms.
+pub fn raw_handle(window: &tauri::Window) -> Option<isize> {
+    #[cfg(windows)]
+    {
+        window.hwnd().ok().map(|handle| handle.0 as isize)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        None
+    }
+}

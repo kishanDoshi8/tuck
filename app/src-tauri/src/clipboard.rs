@@ -7,7 +7,7 @@ use anyhow::Result;
 use arboard::Clipboard;
 use zeroize::Zeroizing;
 
-use crate::autotype::{self, TargetWindow};
+use crate::platform::autotype::{self, TargetWindow};
 
 /// Prototype value; the spec stores this setting in the vault.
 pub const CLEAR_AFTER: Duration = Duration::from_secs(30);

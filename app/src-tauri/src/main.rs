@@ -6,13 +6,11 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod autotype;
 mod clipboard;
 mod commands;
 mod config;
-mod hello;
 mod lock;
-mod session;
+mod platform;
 
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -24,6 +22,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::commands::{AppState, Mode};
 use crate::config::Config;
+use crate::platform::{autotype, hello, session};
 
 const POPUP: &str = "popup";
 
@@ -147,25 +146,11 @@ fn hide_unless_still_in_front(window: &tauri::Window) {
             .state::<AppState>()
             .keep_open
             .load(std::sync::atomic::Ordering::Relaxed);
-        let in_front = raw_handle(&window).is_some_and(autotype::is_foreground);
+        let in_front = platform::raw_handle(&window).is_some_and(autotype::is_foreground);
         if !keep_open && !in_front {
             let _ = window.hide();
         }
     });
-}
-
-/// The native window handle as a plain number, for Win32 calls. `None` on
-/// other platforms.
-pub(crate) fn raw_handle(window: &tauri::Window) -> Option<isize> {
-    #[cfg(windows)]
-    {
-        window.hwnd().ok().map(|handle| handle.0 as isize)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = window;
-        None
-    }
 }
 
 /// How long to wait after a focus loss before checking the foreground window.

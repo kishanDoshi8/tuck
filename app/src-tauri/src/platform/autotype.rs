@@ -6,10 +6,6 @@
 //! first: long or multi-line values arrived garbled (dropped and repeated
 //! characters) in busy apps, and real Enter presses could submit forms.
 //!
-//! This is the only module in the workspace allowed to use `unsafe`: Win32
-//! calls are `unsafe` in Rust because the compiler cannot check them. Each
-//! call has a SAFETY note.
-//!
 //! Limits: Windows blocks synthetic input into windows of elevated (admin)
 //! programs from a normal process, and some fields block pasting.
 

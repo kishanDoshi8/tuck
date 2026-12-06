@@ -43,7 +43,8 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app (prototype); React + TypeScript popup
   src/                frontend: receives keys and metadata only, never values
-  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, auto-paste, config.json
+  src-tauri/src/      Rust side: commands, hotkey, tray, clipboard, config.json
+    platform/         OS integration (auto-paste, session lock, Windows Hello); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs)
 .claude/              settings, hooks, skills for Claude Code
 ```
@@ -69,9 +70,9 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
 - `tuck-core` stays pure: no UI, OS, clipboard or network code. Only `store` does
   file I/O. Everything else takes `&str`/values and returns values, so it is easy to test.
 - `unsafe` is denied workspace-wide and forbidden in `tuck-core` and `tuck-cli`. The
-  only exceptions are `autotype.rs`, `session.rs` and `hello.rs` in
-  `app/src-tauri/src/` (Win32/COM calls); every `unsafe` block there has a `// SAFETY:` comment. Ask before adding
-  `unsafe` anywhere else.
+  only exception is `app/src-tauri/src/platform/` (Win32/COM calls): each file there
+  opts in with `#![allow(unsafe_code)]`, and every `unsafe` block has a `// SAFETY:`
+  comment. Ask before adding `unsafe` anywhere else.
 - Errors: `thiserror` enums in `tuck-core`, `anyhow` in binaries. No `unwrap`/`expect`
   outside tests; return a `Result` instead.
 - `pub` items get a `///` doc comment. Fallible functions document `# Errors`.

@@ -5,8 +5,7 @@
 //! the `IUserConsentVerifierInterop` COM interface. Between a password
 //! unlock and a Hello unlock, the master password is kept encrypted with
 //! `CryptProtectMemory` (this process only), so memory dumps and the page
-//! file do not hold it in plain text. Like `autotype` and `session`, this
-//! module is allowed `unsafe` for those calls; each has a SAFETY note.
+//! file do not hold it in plain text.
 
 #![allow(unsafe_code)]
 

@@ -3,9 +3,7 @@
 //!
 //! Windows announces session changes only as a window message
 //! (`WM_WTSSESSION_CHANGE`) to windows that registered for it. This module
-//! runs a hidden message-only window on its own thread for that. Like
-//! `autotype`, it is allowed `unsafe` for the Win32 calls; each block has a
-//! SAFETY note.
+//! runs a hidden message-only window on its own thread for that.
 
 #![allow(unsafe_code)]
 

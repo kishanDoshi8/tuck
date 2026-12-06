@@ -18,11 +18,11 @@ use tuck_core::search::match_positions;
 use tuck_core::store::{Entry, StoreError, Vault};
 use zeroize::Zeroizing;
 
-use crate::autotype::TargetWindow;
 use crate::clipboard;
 use crate::config::Config;
-use crate::hello::{self, Outcome, ProtectedPassword};
 use crate::lock::Activity;
+use crate::platform::autotype::TargetWindow;
+use crate::platform::hello::{self, Outcome, ProtectedPassword};
 
 const MAX_RESULTS: usize = 50;
 /// Characters of a value shown in the result list. The row shows one line,
@@ -254,7 +254,7 @@ pub async fn unlock_with_hello(
     if !window.is_visible().unwrap_or(false) {
         return Ok(false);
     }
-    let handle = crate::raw_handle(&window.as_ref().window())
+    let handle = crate::platform::raw_handle(&window.as_ref().window())
         .ok_or("Windows Hello needs the popup window")?;
     state.keep_open.store(true, Ordering::Relaxed);
     let outcome = hello::verify(handle, "Unlock tuck");
