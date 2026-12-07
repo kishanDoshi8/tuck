@@ -171,8 +171,15 @@ export function SearchView({ onLocked }: Props) {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
           spellCheck={false}
+          aria-label="Search"
         />
-        <button type="button" className="icon-button" onClick={onLock} title="Lock the vault">
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onLock}
+          title="Lock the vault"
+          aria-label="Lock the vault"
+        >
           <LockIcon />
         </button>
       </div>
@@ -229,7 +236,9 @@ export function SearchView({ onLocked }: Props) {
       </ul>
 
       {(error || notice) && (
-        <p className={error ? "status status-error" : "status"}>{error || notice}</p>
+        <p className={error ? "status status-error" : "status"} role="status">
+          {error || notice}
+        </p>
       )}
 
       <footer className="legend">
