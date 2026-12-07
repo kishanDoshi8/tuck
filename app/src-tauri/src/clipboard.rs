@@ -1,5 +1,7 @@
 //! Clipboard hygiene (docs/SPEC.md, "Retrieval and clipboard hygiene").
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
@@ -20,12 +22,79 @@ pub const CLEAR_AFTER: Duration = Duration::from_secs(30);
 /// skipping, and leaving the restored value on the clipboard for good.
 static PASTES_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 
+/// Values tuck put on the clipboard that may still be there, by fingerprint
+/// only (the values themselves stay with the threads that clear them). Used
+/// to clear the clipboard when tuck quits, and so a paste never puts back a
+/// value an earlier paste left.
+static PLACED: Mutex<Vec<Placed>> = Mutex::new(Vec::new());
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Placed {
+    fingerprint: u64,
+    /// A copy has its own clear timer; a paste's value is only removed by
+    /// its restore.
+    pasted: bool,
+}
+
+impl Placed {
+    fn new(value: &str, pasted: bool) -> Self {
+        Self {
+            fingerprint: fingerprint(value),
+            pasted,
+        }
+    }
+
+    fn add(self) {
+        if let Ok(mut placed) = PLACED.lock() {
+            placed.push(self);
+        }
+    }
+
+    fn remove(self) {
+        if let Ok(mut placed) = PLACED.lock()
+            && let Some(index) = placed.iter().position(|p| *p == self)
+        {
+            placed.remove(index);
+        }
+    }
+}
+
+fn fingerprint(value: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Whether `text` is a value tuck placed, optionally only pasted ones.
+fn is_placed(text: &str, only_pasted: bool) -> bool {
+    let wanted = fingerprint(text);
+    PLACED.lock().is_ok_and(|placed| {
+        placed
+            .iter()
+            .any(|p| p.fingerprint == wanted && (p.pasted || !only_pasted))
+    })
+}
+
+/// When tuck quits: clears the clipboard if it still holds a value tuck put
+/// there, since the timers that would have cleared it stop with the process.
+pub fn clear_on_exit() {
+    let Ok(mut clipboard) = Clipboard::new() else {
+        return;
+    };
+    let current = clipboard.get_text().map(Zeroizing::new);
+    if current.is_ok_and(|text| is_placed(&text, false)) {
+        let _ = clipboard.clear();
+    }
+}
+
 /// Copies `value` so Windows keeps it out of Win+V history, cloud clipboard
 /// sync and clipboard managers, then clears it after [`CLEAR_AFTER`] unless
 /// the user has copied something else in the meantime.
 pub fn copy_and_clear_later(value: Zeroizing<String>) -> Result<()> {
     let mut clipboard = Clipboard::new()?;
     set_excluded(&mut clipboard, &value)?;
+    let placed = Placed::new(&value, false);
+    placed.add();
 
     thread::spawn(move || {
         thread::sleep(CLEAR_AFTER);
@@ -36,13 +105,13 @@ pub fn copy_and_clear_later(value: Zeroizing<String>) -> Result<()> {
             }
             thread::sleep(Duration::from_millis(250));
         }
-        let Ok(mut clipboard) = Clipboard::new() else {
-            return;
-        };
-        let current = clipboard.get_text().map(Zeroizing::new);
-        if current.is_ok_and(|text| *text == *value) {
-            let _ = clipboard.clear();
+        if let Ok(mut clipboard) = Clipboard::new() {
+            let current = clipboard.get_text().map(Zeroizing::new);
+            if current.is_ok_and(|text| *text == *value) {
+                let _ = clipboard.clear();
+            }
         }
+        placed.remove();
     });
     Ok(())
 }
@@ -61,9 +130,19 @@ const RESTORE_AFTER: Duration = Duration::from_millis(1_500);
 /// focused; the clipboard is restored either way.
 pub fn paste_into(target: TargetWindow, value: Zeroizing<String>) -> Result<()> {
     let mut clipboard = Clipboard::new()?;
-    let previous = clipboard.get_text().ok().map(Zeroizing::new);
+    // Two pastes in quick succession: the second would save the first's
+    // value as "previous" and put it back for good, with no timer left to
+    // clear it. A value from an earlier paste is cleared instead. (A copied
+    // value is restored; its own timer still clears it.)
+    let previous = clipboard
+        .get_text()
+        .ok()
+        .map(Zeroizing::new)
+        .filter(|text| !is_placed(text, true));
     set_excluded(&mut clipboard, &value)?;
     drop(clipboard);
+    let placed = Placed::new(&value, true);
+    placed.add();
     PASTES_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
 
     let pasted = autotype::paste_into(target);
@@ -71,6 +150,7 @@ pub fn paste_into(target: TargetWindow, value: Zeroizing<String>) -> Result<()> 
     thread::spawn(move || {
         thread::sleep(RESTORE_AFTER);
         restore(&value, previous);
+        placed.remove();
         PASTES_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
     });
     pasted
@@ -133,6 +213,22 @@ fn set_excluded(clipboard: &mut Clipboard, value: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placed_values_are_tracked_by_kind() {
+        let copied = Placed::new("fake-copied-value-123", false);
+        let pasted = Placed::new("fake-pasted-value-123", true);
+        copied.add();
+        pasted.add();
+        assert!(is_placed("fake-copied-value-123", false));
+        assert!(!is_placed("fake-copied-value-123", true));
+        assert!(is_placed("fake-pasted-value-123", true));
+        assert!(!is_placed("fake-other-value-123", false));
+        copied.remove();
+        pasted.remove();
+        assert!(!is_placed("fake-copied-value-123", false));
+        assert!(!is_placed("fake-pasted-value-123", false));
+    }
 
     /// Touches the real clipboard, so it only runs on request:
     /// `cargo test -p tuck-app -- --ignored`.

@@ -19,7 +19,7 @@ mod popup;
 mod state;
 mod tray;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 use crate::config::Config;
 use crate::state::{AppState, Mode};
@@ -140,6 +140,13 @@ fn main() -> anyhow::Result<()> {
             commands::settings::open_log_folder,
             commands::settings::restart
         ])
-        .run(tauri::generate_context!())?;
+        .build(tauri::generate_context!())?
+        .run(|_app, event| {
+            // Quit from the tray, a restart, or Windows ending the session:
+            // the clear timers die with the process, so clear now.
+            if let RunEvent::Exit = event {
+                clipboard::clear_on_exit();
+            }
+        });
     Ok(())
 }
