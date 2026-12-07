@@ -14,6 +14,8 @@ things).
   programs. In the Store build, Start with Windows uses a startup task. See
   docs/RELEASING-STORE.md.
 - The release workflow can be run by hand to build both packages without a release.
+- A run by hand can also rehearse the release job (no attestation, no release),
+  and docs/RELEASE-CHECKLIST.md lists the manual test of an installer.
 - Editing or renaming an item keeps its previous version in the vault's KeePass
   history (up to 10), so an overwritten value can be recovered in KeePassXC.
 
@@ -26,6 +28,9 @@ things).
   used, so items rank where they should.
 - `@` durations are limited to 100 years.
 - The popup and management windows get only the app permissions they use.
+- CI and releases fail if `Cargo.lock` is out of date. A release tag also
+  fails without a CHANGELOG section for its version, or with only some of the
+  Store identity variables set.
 - The `secret:` type filter is now `token:`, so the type is not confused with
   the secret flag (`*`). Vaults are unchanged: the type is still stored as
   `secret`.

@@ -24,7 +24,8 @@ that block unsigned programs. Why: [ADR 0004](decisions/0004-msix-store-package.
    | `MSIX_DISPLAY_NAME` | the reserved name | `tuck` |
 
    Without them the workflow still builds a package, with test placeholders that
-   Partner Center rejects.
+   Partner Center rejects, and the run shows a warning. Setting only some of them
+   fails the run.
 
 ## Each release
 

@@ -59,12 +59,17 @@ ignored by default; run them by hand on Windows with
 1. Set the version in `Cargo.toml` (`[workspace.package]`) and `app/package.json`,
    run `cargo build` and `npm install` so the lockfiles follow, and move the
    CHANGELOG's Unreleased section under the new version.
-2. Merge that to `main`, then push a tag `v<version>`. The release workflow checks
-   the tag against the version, builds the installer, attests it and drafts a
-   release (a pre-release for tags like `v1.1.0-rc.1`).
-   It also builds the Microsoft Store package as a workflow artifact.
-3. Review the draft on GitHub and publish it.
-4. For a final (non-`rc`) version, submit the Store package in Partner Center:
+2. Merge that to `main`. Rehearse the release: Actions, Release, Run workflow on
+   `main` with "rehearse" ticked. It builds both packages, checks the release
+   files and prints the release notes, without attesting or creating a release.
+   Install the `installer` artifact and go through
+   [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
+3. Push a tag `v<version>` on the same commit. The release workflow checks the
+   tag against the version and the CHANGELOG, builds the installer, attests it
+   and drafts a release (a pre-release for tags like `v1.1.0-rc.1`). It also
+   builds the Microsoft Store package as a workflow artifact.
+4. Review the draft on GitHub and publish it.
+5. For a final (non-`rc`) version, submit the Store package in Partner Center:
    [docs/RELEASING-STORE.md](docs/RELEASING-STORE.md).
 
 ## Design decisions (ADRs)
