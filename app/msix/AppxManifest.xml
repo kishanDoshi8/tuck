@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX package manifest for the Microsoft Store build of tuck. build-msix.ps1
+  fills in the placeholder values: the Store assigns the identity name, publisher
+  and display name when the app name is reserved in Partner Center, and the
+  version comes from Cargo.toml. See docs/decisions/0004-msix-store-package.md.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="__IDENTITY_NAME__"
+    Publisher="__PUBLISHER__"
+    Version="__VERSION__"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>__DISPLAY_NAME__</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 10 1809: the oldest version WebView2 and tuck support. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="tuck" Executable="tuck.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="__DISPLAY_NAME__"
+        Description="Keyboard-first local vault for developer credentials and snippets"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!--
+          Start with Windows for the packaged app (platform/autostart.rs).
+          Off until a vault exists; the app turns it on, as with the Run key.
+          TaskId must match STARTUP_TASK_ID there.
+        -->
+        <desktop:Extension Category="windows.startupTask" Executable="tuck.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="tuckStartup" Enabled="false" DisplayName="__DISPLAY_NAME__" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!--
+      tuck is a normal Win32 desktop app (global hotkeys, auto-paste key
+      presses, session lock notifications, Windows Hello), not a sandboxed
+      UWP app. The Store asks why on submission; see the ADR.
+    -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

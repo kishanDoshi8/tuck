@@ -43,6 +43,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app; React + TypeScript frontend
+  msix/               Microsoft Store package: manifest + build-msix.ps1
   src/                frontend: receives keys and metadata only, never values
     popup/            the popup: Popup.tsx switches between Search, Save and Unlock views
     manage/           the management window: tree, details, quick add, settings
@@ -56,7 +57,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     lock.rs (unlock policy), config.rs, log.rs (error log)
     platform/         OS integration (auto-paste, session lock, Windows Hello, start
                       with Windows, single instance); all unsafe code
-docs/                 SPEC.md, decisions/ (ADRs)
+docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md
 .claude/              settings, hooks, skills for Claude Code
 ```
 

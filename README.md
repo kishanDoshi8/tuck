@@ -98,7 +98,13 @@ current user in `%LOCALAPPDATA%\tuck`, no administrator rights needed. tuck uses
 Microsoft Edge WebView2 runtime, which Windows 10 and 11 normally have; if it is
 missing, the installer downloads it from Microsoft.
 
-Builds are not code-signed yet, so Windows SmartScreen warns before installing
+A Microsoft Store version, signed by Microsoft, is on its way (see
+[docs/RELEASING-STORE.md](docs/RELEASING-STORE.md)). It installs on work laptops
+that block unsigned programs, and IT can deploy it with Intune. Install either the
+Store version or the installer, not both: they are separate apps with separate
+settings.
+
+The installer is not code-signed yet, so Windows SmartScreen warns before installing
 ("Windows protected your PC"): choose **More info**, then **Run anyway**. To check
 the download, compare it with `SHA256SUMS.txt` from the same release:
 
@@ -119,6 +125,9 @@ Where things live:
 | Vault (new installs) | `Documents\tuck\vault.kdbx`, plus `vault.backup-1.kdbx` … `-5` |
 | Settings | `config.json` in `%APPDATA%\dev.tuck.app` (also editable in Manage, Settings) |
 | Error log | `%LOCALAPPDATA%\dev.tuck.app\logs` (Manage, Settings, Open log folder) |
+
+The Store version keeps settings and the log in its package folder
+(`%LOCALAPPDATA%\Packages\…\LocalCache`) and removes them when uninstalled.
 
 Upgrading keeps everything. Uninstalling (Settings, Apps) removes the app and its
 startup entry but never the vault in Documents; ticking "delete application data"

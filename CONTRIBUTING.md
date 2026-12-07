@@ -62,7 +62,10 @@ ignored by default; run them by hand on Windows with
 2. Merge that to `main`, then push a tag `v<version>`. The release workflow checks
    the tag against the version, builds the installer, attests it and drafts a
    release (a pre-release for tags like `v1.1.0-rc.1`).
+   It also builds the Microsoft Store package as a workflow artifact.
 3. Review the draft on GitHub and publish it.
+4. For a final (non-`rc`) version, submit the Store package in Partner Center:
+   [docs/RELEASING-STORE.md](docs/RELEASING-STORE.md).
 
 ## Design decisions (ADRs)
 
