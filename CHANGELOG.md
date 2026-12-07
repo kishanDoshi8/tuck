@@ -7,8 +7,19 @@ things).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+Release candidate for 1.0, for a week of testing.
+
 ### Added
 
+- Quick add in the management window: save items one after another without the
+  save hotkey; the key keeps its parent between saves.
+- Start with Windows (on by default, in Settings), once a vault exists.
+- Only one copy of tuck runs; starting it again opens the running copy's popup.
+- A small error log with an "Open log folder" button in Settings. It never holds
+  values or key names.
+- The tuck icon.
 - A Microsoft Store (MSIX) package, built by the release workflow and signed by
   Microsoft when published, so tuck installs on machines that block unsigned
   programs. In the Store build, Start with Windows uses a startup task. See
@@ -21,6 +32,14 @@ things).
 
 ### Changed
 
+- New vaults are created in `Documents\tuck`, outside the app data folder that the
+  uninstaller can delete.
+- Copying an item no longer rotates the vault's five rolling backups, so they keep
+  real edits.
+- If config.json has an error, tuck starts with default settings and shows the
+  problem instead of not starting.
+- Release builds are made by a build job without write access, then attested and
+  drafted by a separate job.
 - Values that hold a secret among other text are now secret: URLs with a
   password (`smtp://user:pw@host`), `.env` lines, JSON and commands with a
   secret-named field (`DB_PASSWORD=`, `"clientSecret"`, `--token=`, `mysql -p…`).
@@ -43,6 +62,11 @@ things).
 
 ### Fixed
 
+- Locking from the popup now also locks an open management window.
+- A Windows lock during an unlock no longer leaves the vault open.
+- A value put back on the clipboard after auto-paste is now cleared like any copy.
+- A failed save no longer leaves a temporary copy of the vault behind.
+- Settings errors no longer quote stored key names.
 - A very long expiry (such as `@99999w`), a token expiring after year 9999, or
   such a date in the vault no longer crashes tuck; dates are capped at the end
   of 9999.
@@ -77,39 +101,6 @@ things).
   capital everywhere.
 - Faint text (placeholders, paths, counts) is easier to read in both themes,
   and the popup's fields have names for screen readers.
-
-## [0.2.0] - 2026-12-07
-
-Release candidate for 1.0, for a week of testing.
-
-### Added
-
-- Quick add in the management window: save items one after another without the
-  save hotkey; the key keeps its parent between saves.
-- Start with Windows (on by default, in Settings), once a vault exists.
-- Only one copy of tuck runs; starting it again opens the running copy's popup.
-- A small error log with an "Open log folder" button in Settings. It never holds
-  values or key names.
-- The tuck icon.
-
-### Changed
-
-- New vaults are created in `Documents\tuck`, outside the app data folder that the
-  uninstaller can delete.
-- Copying an item no longer rotates the vault's five rolling backups, so they keep
-  real edits.
-- If config.json has an error, tuck starts with default settings and shows the
-  problem instead of not starting.
-- Release builds are made by a build job without write access, then attested and
-  drafted by a separate job.
-
-### Fixed
-
-- Locking from the popup now also locks an open management window.
-- A Windows lock during an unlock no longer leaves the vault open.
-- A value put back on the clipboard after auto-paste is now cleared like any copy.
-- A failed save no longer leaves a temporary copy of the vault behind.
-- Settings errors no longer quote stored key names.
 
 ## [0.1.0]
 
