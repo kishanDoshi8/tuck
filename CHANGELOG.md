@@ -25,6 +25,7 @@ things).
 - When a search word could match more than one part of a key, the best match is
   used, so items rank where they should.
 - `@` durations are limited to 100 years.
+- The popup and management windows get only the app permissions they use.
 
 ### Fixed
 
@@ -39,6 +40,19 @@ things).
   the first save.
 - Keys repeated in another case in a file edited in KeePassXC no longer make
   items unreachable; the later copies are ignored.
+- Quitting tuck clears a value it copied from the clipboard, instead of leaving
+  it there when the 30-second timer stops with the app.
+- Two auto-pastes in quick succession no longer leave the first value on the
+  clipboard.
+- A change in the management window or save box whose save fails (the file is
+  locked or changed on disk) is undone, instead of showing as done until the
+  next unlock.
+- A `config.json` without `vault_path`, or with a relative one, uses the vault
+  folder in Documents instead of the folder tuck was started from.
+- Restarting from Settings (after changing the vault) starts tuck again instead
+  of quitting.
+- Turning on Start with Windows shows why when Windows refuses it (for example,
+  tuck turned off in Windows startup apps) instead of showing it as on.
 
 ## [0.2.0] - 2026-12-07
 
