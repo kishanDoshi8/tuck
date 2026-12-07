@@ -37,6 +37,17 @@ pub struct CommandError {
     pub message: String,
 }
 
+/// `message` as the app shows it: starting with a capital letter. Errors from
+/// the core and from libraries start in lower case (the Rust convention, so
+/// they read well inside other messages); the user sees them on their own.
+pub fn sentence(message: &str) -> String {
+    let mut chars = message.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 /// The result type of every command.
 pub type CommandResult<T> = Result<T, CommandError>;
 
@@ -52,7 +63,10 @@ impl CommandError {
         ) {
             crate::log::error(&format!("{code:?}: {message}"));
         }
-        Self { code, message }
+        Self {
+            code,
+            message: sentence(&message),
+        }
     }
 
     pub fn locked() -> Self {
@@ -106,6 +120,18 @@ impl From<anyhow::Error> for CommandError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn messages_start_with_a_capital_letter() {
+        assert_eq!(sentence("the vault is locked"), "The vault is locked");
+        assert_eq!(sentence("Already capital"), "Already capital");
+        assert_eq!(sentence("`key` quoted"), "`key` quoted");
+        assert_eq!(sentence(""), "");
+        assert_eq!(
+            CommandError::new(ErrorCode::NotFound, "no item has the key a.b").message,
+            "No item has the key a.b"
+        );
+    }
 
     #[test]
     fn store_errors_map_to_codes() {

@@ -11,6 +11,7 @@ import {
   getItem,
   KINDS,
   reveal,
+  typeLabel,
   updateItem,
   utcOffsetSeconds,
   type ExpiryChange,
@@ -337,7 +338,7 @@ export function ItemDetails(props: Props) {
             <select value={kind} onChange={(e) => set({ kind: e.target.value === details.kind ? null : e.target.value })}>
               {KINDS.map((name) => (
                 <option key={name} value={name}>
-                  {name}
+                  {typeLabel(name)}
                 </option>
               ))}
             </select>
@@ -418,7 +419,7 @@ export function ItemDetails(props: Props) {
             Cancel
           </button>
           <button type="button" className="button button-danger" onClick={() => void remove()} disabled={busy} autoFocus>
-            Delete item
+            Delete
           </button>
         </footer>
       ) : (

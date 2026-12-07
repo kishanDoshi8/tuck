@@ -215,7 +215,7 @@ body,
   background: var(--hover);
 }
 
-.results li.stale .row-main {
+.results li.expired .row-main {
   opacity: 0.55;
 }
 

@@ -73,7 +73,7 @@ pub const ABBREVIATIONS: &[AbbreviationRow] = &[
     },
 ];
 
-/// Known secret-token prefixes (`secret:`). Case-sensitive. Grow from public
+/// Known token prefixes (`token:`). Case-sensitive. Grow from public
 /// secret-scanner rules such as gitleaks.
 pub const TOKEN_PREFIXES: &[&str] = &[
     "ghp_",

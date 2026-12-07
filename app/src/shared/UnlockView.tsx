@@ -126,7 +126,7 @@ export function UnlockView({
         <h1>{title}</h1>
         <p className="path">{vaultPath}</p>
         {helloOpen && <p className="status">Waiting for Windows Hello…</p>}
-        {busy && <p className="status">Deriving key…</p>}
+        {busy && <p className="status">Opening vault…</p>}
         {error && <p className="status status-error">{error}</p>}
       </div>
       <footer className="legend">

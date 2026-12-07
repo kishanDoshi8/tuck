@@ -26,6 +26,15 @@ things).
   used, so items rank where they should.
 - `@` durations are limited to 100 years.
 - The popup and management windows get only the app permissions they use.
+- The `secret:` type filter is now `token:`, so the type is not confused with
+  the secret flag (`*`). Vaults are unchanged: the type is still stored as
+  `secret`.
+- Badges and the type picker show readable type names (`PEM key`, `IP address`,
+  `Env lines`); filter chips keep the filter names.
+- Wording: items are "expired", not "stale"; messages say "the item with the
+  key …"; errors start with a capital letter; Windows Hello errors no longer
+  repeat "Windows Hello"; unlocking shows "Opening vault…"; the discard and
+  delete buttons read "Discard" and "Delete".
 
 ### Fixed
 

@@ -242,7 +242,7 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
                 action();
               }}
             >
-              Discard changes
+              Discard
             </button>
           </div>
         )}

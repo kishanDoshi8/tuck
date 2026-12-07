@@ -130,7 +130,7 @@ export function SettingsPage() {
               void apply(() => setShowKeyTips(show));
             }}
           />
-          <span className="field-help">Show naming tips in the save popup</span>
+          <span className="field-help">Show key tips in the save box</span>
         </label>
 
         <h2>Vault file</h2>

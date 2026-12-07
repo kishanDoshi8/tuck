@@ -148,13 +148,13 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             for hit in search(&query, &entries, &abbreviations, now) {
                 let entry = hit.entry;
                 let secret = if entry.secret { "*" } else { " " };
-                let stale = if entry.expires_at.is_some_and(|at| at <= now) {
+                let expired = if entry.expires_at.is_some_and(|at| at <= now) {
                     "  (expired)"
                 } else {
                     ""
                 };
                 println!(
-                    "{secret} {:<40} {}{stale}",
+                    "{secret} {:<40} {}{expired}",
                     entry.key.to_string(),
                     entry.kind.filter_name()
                 );
@@ -187,7 +187,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             let mut vault = open(&path)?;
             let entry = vault
                 .get(&key)
-                .with_context(|| format!("no item named {key}"))?;
+                .with_context(|| format!("no item has the key {key}"))?;
             print_entry(&entry, show);
             if show {
                 vault.mark_used(&key)?;
@@ -241,7 +241,7 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Fake items in `topic.context.field` shape, the same every run. Some are
 /// recently used, some expire (a few already have), some have notes, so
-/// ranking, `@` and stale rows all have something to show.
+/// ranking, `@` and expired rows all have something to show.
 fn fake_entries(
     count: usize,
     now: SystemTime,

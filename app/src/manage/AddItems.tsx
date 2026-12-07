@@ -10,6 +10,7 @@ import {
   saveItem,
   utcOffsetSeconds,
   type SaveCheck,
+  typeLabel,
 } from "../shared/api";
 import { Kbd } from "../shared/Kbd";
 
@@ -130,7 +131,7 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
             aria-label="Key"
           />
           {check && check.kind !== PLAIN_KIND && value.trim() !== "" && (
-            <span className="badge">{check.kind}</span>
+            <span className="badge">{typeLabel(check.kind)}</span>
           )}
           {check?.secret && value.trim() !== "" && <span className="badge">secret</span>}
           {check?.expiry && <span className="badge">{check.expiry}</span>}

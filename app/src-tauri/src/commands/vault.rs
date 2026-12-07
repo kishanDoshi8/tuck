@@ -84,10 +84,7 @@ pub async fn unlock_with_hello(
         Outcome::Verified => {}
         Outcome::Canceled => return Ok(false),
         Outcome::Unavailable(why) => {
-            return Err(CommandError::new(
-                ErrorCode::Unavailable,
-                format!("Windows Hello: {why}"),
-            ));
+            return Err(CommandError::new(ErrorCode::Unavailable, why));
         }
     }
 

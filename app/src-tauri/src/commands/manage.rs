@@ -294,7 +294,7 @@ fn millis(time: SystemTime) -> u64 {
 }
 
 fn not_found(key: &Key) -> CommandError {
-    CommandError::new(ErrorCode::NotFound, format!("no item named {key}"))
+    CommandError::new(ErrorCode::NotFound, format!("no item has the key {key}"))
 }
 
 fn invalid(message: impl Into<String>) -> CommandError {

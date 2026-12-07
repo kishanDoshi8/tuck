@@ -2,7 +2,7 @@
 // vault as a tree of key segments. ↓ in the filter box moves into the tree
 // and ↑ on its first row moves back; in the tree ←/→ close and open branches.
 import { useEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from "react";
-import type { TreeItem } from "../shared/api";
+import { typeLabel, type TreeItem } from "../shared/api";
 import { ChevronIcon, ClockIcon, GearIcon, LockIcon, PlusIcon, SearchIcon } from "../shared/icons";
 import { buildTree, pathId, visibleRows, type TreeNode, type TreeRow } from "./tree";
 
@@ -159,7 +159,7 @@ export function ItemTree(props: Props) {
           className={expiringOn ? "toggle on" : "toggle"}
           onClick={toggleExpiring}
           aria-pressed={expiringOn}
-          title="Show items that expire (the @ filter); stale ones are listed last"
+          title="Show items that expire (the @ filter); expired ones are listed last"
         >
           <ClockIcon />
           Expiring
@@ -212,7 +212,7 @@ function Row({ node, depth, isOpen, isSelected, onSelect, onToggle }: RowProps) 
       className={[
         "tree-row",
         isSelected ? "selected" : "",
-        item?.expired ? "stale" : "",
+        item?.expired ? "expired" : "",
         item ? "" : "branch-only",
       ].join(" ")}
       style={{ paddingLeft: 8 + depth * 16 }}
@@ -241,7 +241,7 @@ function Row({ node, depth, isOpen, isSelected, onSelect, onToggle }: RowProps) 
       </span>
       <span className="tree-meta">
         {item?.expired && <span className="badge badge-warn">expired</span>}
-        {item && item.kind !== PLAIN_KIND && <span className="badge">{item.kind}</span>}
+        {item && item.kind !== PLAIN_KIND && <span className="badge">{typeLabel(item.kind)}</span>}
         {item?.secret && (
           <span className="secret-mark" title="Secret">
             <LockIcon />

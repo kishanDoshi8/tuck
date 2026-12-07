@@ -45,8 +45,10 @@ pub enum ValueKind {
     EnvLines,
     /// `cmd:` starts with a known binary (`ssh`, `curl`, `docker`, ...) or has flags.
     Command,
-    /// `secret:` high-entropy string or a known token prefix. Secret by default.
-    Secret,
+    /// `token:` high-entropy string or a known token prefix. Secret by default.
+    /// Called `Secret` before 1.0; renamed so the type is not confused with the
+    /// secret flag, which any type can have.
+    Token,
     /// `text:` the fallback.
     Text,
 }
@@ -65,7 +67,7 @@ impl ValueKind {
             Self::Json => "json",
             Self::EnvLines => "dotenv",
             Self::Command => "cmd",
-            Self::Secret => "secret",
+            Self::Token => "token",
             Self::Text => "text",
         }
     }
@@ -73,10 +75,11 @@ impl ValueKind {
     /// The name saved in the vault file. Unlike [`ValueKind::filter_name`],
     /// these never change, so vaults written by older versions still read
     /// back: `.env` lines were saved as `env` before the filter became
-    /// `dotenv:`.
+    /// `dotenv:`, and tokens as `secret` before it became `token:`.
     pub fn stored_name(self) -> &'static str {
         match self {
             Self::EnvLines => "env",
+            Self::Token => "secret",
             other => other.filter_name(),
         }
     }
@@ -101,7 +104,7 @@ impl ValueKind {
         Self::Json,
         Self::EnvLines,
         Self::Command,
-        Self::Secret,
+        Self::Token,
         Self::Text,
     ];
 
@@ -121,7 +124,7 @@ impl ValueKind {
     pub fn is_secret_by_default(self) -> bool {
         matches!(
             self,
-            Self::Jwt | Self::PemKey | Self::ConnectionString | Self::Secret
+            Self::Jwt | Self::PemKey | Self::ConnectionString | Self::Token
         )
     }
 }
@@ -141,7 +144,7 @@ const DETECTORS: [(ValueKind, Detector); 11] = [
     (ValueKind::Json, is_json),
     (ValueKind::EnvLines, is_env_lines),
     (ValueKind::Command, is_command),
-    (ValueKind::Secret, is_secret),
+    (ValueKind::Token, is_token),
 ];
 
 /// Detects the kind of `value`. Falls back to [`ValueKind::Text`].
@@ -161,7 +164,7 @@ pub fn detect(value: &str) -> ValueKind {
 
 /// When a JWT expires, from its `exp` claim (seconds since 1970, UTC).
 /// `None` if `value` is not a JWT or has no usable `exp`. The signature is not
-/// checked: the expiry only decides when the item shows as stale.
+/// checked: the expiry only decides when the item shows as expired.
 pub fn jwt_expiry(value: &str) -> Option<SystemTime> {
     let value = value.trim();
     if !is_jwt(value) {
@@ -346,7 +349,7 @@ fn is_flag(word: &str) -> bool {
 }
 
 /// A known token prefix, or a long, random-looking string.
-fn is_secret(value: &str) -> bool {
+fn is_token(value: &str) -> bool {
     if has_whitespace(value) {
         return false;
     }
@@ -575,10 +578,10 @@ mod tests {
     #[test]
     fn detects_secrets_by_prefix_and_entropy() {
         // Underscores keep these from matching real token formats.
-        assert_eq!(detect("ghp_fake_token_for_tests"), ValueKind::Secret);
-        assert_eq!(detect("sk_test_fake_value_for_tests"), ValueKind::Secret);
+        assert_eq!(detect("ghp_fake_token_for_tests"), ValueKind::Token);
+        assert_eq!(detect("sk_test_fake_value_for_tests"), ValueKind::Token);
         // Random characters typed for this test; not a credential.
-        assert_eq!(detect("q8Zr2LmX9vTn4KpW7sYb3HcJ6dFg"), ValueKind::Secret);
+        assert_eq!(detect("q8Zr2LmX9vTn4KpW7sYb3HcJ6dFg"), ValueKind::Token);
     }
 
     #[test]
@@ -640,6 +643,8 @@ mod tests {
     fn stored_names_stay_stable_when_filter_names_change() {
         assert_eq!(ValueKind::EnvLines.filter_name(), "dotenv");
         assert_eq!(ValueKind::EnvLines.stored_name(), "env");
+        assert_eq!(ValueKind::Token.filter_name(), "token");
+        assert_eq!(ValueKind::Token.stored_name(), "secret");
         assert_eq!(
             ValueKind::from_stored_name("env"),
             Some(ValueKind::EnvLines)

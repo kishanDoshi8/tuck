@@ -65,7 +65,7 @@
   background: var(--selected);
 }
 
-.tree-row.stale .tree-name {
+.tree-row.expired .tree-name {
   opacity: 0.55;
 }
 
