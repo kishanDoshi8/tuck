@@ -6,6 +6,8 @@
 A keyboard-first, encrypted vault for the credentials, IDs, commands and links
 developers need rarely but urgently. Save in two seconds, find in three, months later.
 
+![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/1-search.png)
+
 ## The problem
 
 Developers collect dozens of values spread across files, notes and apps: API keys,
@@ -89,6 +91,16 @@ crypto, no AI in v1.
 Beta, Windows 10 and 11. Everything listed under Features works and is being tested
 before 1.0. The code has had internal security reviews but no independent audit. See
 [SECURITY.md](SECURITY.md) for the threat model and known limitations.
+
+## Screenshots
+
+All values shown are fake.
+
+![The save popup: a kubectl command from the clipboard saved as k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/2-save.png)
+
+![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
+
+![The management window: a tree of keys on the left, the selected item's value, type, aliases, note and history on the right](docs/screenshots/4-manage.png)
 
 ## Install
 
