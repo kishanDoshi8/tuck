@@ -32,11 +32,13 @@ tauri-plugin-global-shortcut = "2"
 thiserror = "2"
 # Same major version Tauri already pulls in, so it is not compiled twice.
 windows = { version = "0.62", features = [
+    "ApplicationModel",
     "Foundation",
     "Security_Credentials_UI",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security_Cryptography",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_RemoteDesktop",

@@ -74,7 +74,8 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   the save box text, the master password while unlocking) are not wiped.
 - Notes are stored inside the encrypted file but are not a protected field, and are
   shown in full in the management window; do not put secrets in notes.
-- The installer is not code-signed yet, so Windows SmartScreen warns about it.
+- The installer is not code-signed yet, so Windows SmartScreen warns about it. The
+  Microsoft Store package (once published) is signed by Microsoft.
 - Windows Hello quick unlock keeps the master password in memory (encrypted for this
   process with `CryptProtectMemory`) while the app runs. Hello is a consent check: code
   running as the user could decrypt it without passing Hello.

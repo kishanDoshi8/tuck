@@ -7,6 +7,14 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- A Microsoft Store (MSIX) package, built by the release workflow and signed by
+  Microsoft when published, so tuck installs on machines that block unsigned
+  programs. In the Store build, Start with Windows uses a startup task. See
+  docs/RELEASING-STORE.md.
+- The release workflow can be run by hand to build both packages without a release.
+
 ## [0.2.0] - 2026-12-07
 
 Release candidate for 1.0, for a week of testing.

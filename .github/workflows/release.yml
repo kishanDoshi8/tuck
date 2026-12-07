@@ -4,6 +4,11 @@ name: Release
 # draft release (a pre-release when the tag has a suffix, like v1.1.0-rc.1).
 # Review the draft on GitHub, then publish it by hand.
 #
+# It also builds the Microsoft Store package (MSIX) from the same tuck.exe and
+# keeps it as a workflow artifact, not a release file: it is unsigned until
+# the Store signs it, so Windows would refuse to install the download. Upload
+# it in Partner Center by hand (docs/RELEASING-STORE.md).
+#
 # Two jobs, so the code that runs during the build (npm install scripts,
 # Cargo build scripts and proc macros of every dependency) never holds a
 # token that can write to the repository or sign an attestation. The build
@@ -11,9 +16,13 @@ name: Release
 #
 # Actions are pinned to commit SHAs (a tag can be moved); Dependabot keeps
 # them current.
+#
+# Run it by hand (Actions, Release, Run workflow) to build both packages from
+# a branch without a release, for testing: the artifacts are kept on the run.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -37,16 +46,19 @@ jobs:
       # The Cargo workspace version is the only version (tauri.conf.json reads
       # it), so a mistyped tag cannot publish a mislabeled installer.
       - name: Tag must match the version
+        id: version
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
         run: |
           version=$(cargo metadata --no-deps --locked --format-version 1 \
             | jq -r '.packages[] | select(.name == "tuck-app") | .version')
-          if [ "v$version" != "$TAG" ]; then
+          if [ "$IS_TAG" = "true" ] && [ "v$version" != "$TAG" ]; then
             echo "::error::tag $TAG does not match version $version"
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # No build cache here: a release is built from a clean checkout so
       # nothing from other workflow runs can end up in the installer.
@@ -66,6 +78,19 @@ jobs:
         working-directory: app
         run: npx tauri build --bundles nsis -- --locked
 
+      # Identity values come from Partner Center once the app name is
+      # reserved; they are public (shown in the Store), so repository
+      # variables, not secrets. Unset, the package gets test placeholders.
+      - name: Build Store package
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: app/msix/build-msix.ps1 -Version $env:VERSION -OutDir target/msix
+
       - name: Checksums
         shell: pwsh
         run: |
@@ -84,8 +109,16 @@ jobs:
             SHA256SUMS.txt
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-package
+          path: target/msix/*.msix
+          if-no-files-found: error
+
   release:
     needs: build
+    # A run by hand only builds; releases come from tags.
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the draft release and upload files
@@ -97,11 +130,18 @@ jobs:
           name: installer
           path: dist
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: store-package
+          path: store
+
       # Records, signed by GitHub, that this workflow built the installer from
       # this commit; anyone can check it with `gh attestation verify`.
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
-          subject-path: dist/**/*.exe
+          subject-path: |
+            dist/**/*.exe
+            store/*.msix
 
       - name: Draft release
         env:
