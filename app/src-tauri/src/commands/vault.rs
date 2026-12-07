@@ -37,7 +37,8 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Comma
     state.remember_for_quick_unlock(&password, now);
     state.set_unlocked(vault, now, epoch)?;
     // Start with Windows waits for a vault to exist (see the setting).
-    state.sync_start_with_windows();
+    // Logged inside; a refused startup entry must not fail vault creation.
+    let _ = state.sync_start_with_windows();
     Ok(())
 }
 

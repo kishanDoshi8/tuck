@@ -26,7 +26,8 @@ use crate::state::{AppState, Mode};
 
 fn main() -> anyhow::Result<()> {
     // A second start only brings up the running copy's popup.
-    let Some(first) = platform::instance::claim() else {
+    let restarted = std::env::args().any(|arg| arg == platform::instance::RESTARTED_ARG);
+    let Some(first) = platform::instance::claim(restarted) else {
         return Ok(());
     };
     tauri::Builder::default()
@@ -77,7 +78,8 @@ fn main() -> anyhow::Result<()> {
                 app.state::<AppState>().warn(error);
             }
             // Also repairs the entry if tuck was moved or reinstalled elsewhere.
-            app.state::<AppState>().sync_start_with_windows();
+            // Logged inside; the settings page shows it when the user changes it.
+            let _ = app.state::<AppState>().sync_start_with_windows();
             tray::setup(app.handle())?;
             lock::start(app.handle());
             let show_now = has_hotkey_error || !app.state::<AppState>().warnings().is_empty();
