@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, SystemTime};
 
+use crate::parse::LATEST_TIME_SECONDS;
 use crate::tables;
 
 /// The kinds of value the detector knows. The spec calls this the item's
@@ -175,7 +176,9 @@ pub fn jwt_expiry(value: &str) -> Option<SystemTime> {
             .filter(|s| s.is_finite() && *s >= 0.0)
             .map(seconds_from_float)
     })?;
-    SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds))
+    // A pasted token is outside data: an `exp` past what a vault can store
+    // is ignored rather than clamped, since it is not a real expiry.
+    (seconds <= LATEST_TIME_SECONDS).then(|| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -493,6 +496,11 @@ mod tests {
         assert_eq!(jwt_expiry(&fake_jwt_with("eyJleHAiOiJzb29uIn0")), None);
         assert_eq!(jwt_expiry("not a token"), None);
         assert_eq!(jwt_expiry(&fake_jwt_with("not-base64!")), None);
+        // {"exp":99999999999999}: past year 9999, so not a real expiry
+        assert_eq!(
+            jwt_expiry(&fake_jwt_with("eyJleHAiOjk5OTk5OTk5OTk5OTk5fQ")),
+            None
+        );
     }
 
     #[test]

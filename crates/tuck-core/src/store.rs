@@ -37,6 +37,7 @@ use zeroize::Zeroizing;
 use crate::abbrev::Abbreviations;
 use crate::detect::{ValueKind, detect};
 use crate::key::Key;
+use crate::parse::LATEST_TIME_SECONDS;
 
 /// Name of the KDBX group that holds tuck's items.
 pub const GROUP_NAME: &str = "tuck";
@@ -641,6 +642,9 @@ fn write_entry(target: &mut keepass::db::Entry, entry: &Entry) {
     }
     if let Some(at) = entry.last_used_at {
         times.last_access = Some(Times::epoch() + since_epoch(at));
+        // read_entry trusts last_access only once the item was used (KeePass
+        // sets it on every open), so a used item must keep a count of at least 1.
+        times.usage_count = Some(times.usage_count.unwrap_or(0).max(1));
     }
 }
 
@@ -654,9 +658,13 @@ fn now() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(since_epoch(SystemTime::now()).as_secs())
 }
 
-/// Times before 1970 are clamped to 1970; KDBX entries never need them.
+/// Times before 1970 are clamped to 1970 and times after 9999 to the end of
+/// 9999: KDBX entries never need the former and cannot hold the latter
+/// (adding a larger duration to the KDBX epoch would panic).
 fn since_epoch(time: SystemTime) -> Duration {
-    time.duration_since(UNIX_EPOCH).unwrap_or_default()
+    time.duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .min(Duration::from_secs(LATEST_TIME_SECONDS))
 }
 
 fn from_unix_seconds(seconds: i64) -> SystemTime {
@@ -796,6 +804,39 @@ mod tests {
         assert_eq!(loaded.created_at, original.created_at);
         assert_eq!(loaded.last_used_at, None);
         assert!(!reopened.get(&key("postgres.local.host")).unwrap().secret);
+    }
+
+    #[test]
+    fn last_used_survives_insert() {
+        let dir = TestDir::new("last-used");
+        let mut vault = create(&dir);
+        let mut entry = sample();
+        let used = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        entry.last_used_at = Some(used);
+        vault.insert(&entry).unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        let loaded = reopened.get(&key("stripe.test.secret_key")).unwrap();
+        assert_eq!(loaded.last_used_at, Some(used));
+    }
+
+    #[test]
+    fn far_future_times_are_clamped_not_a_crash() {
+        let dir = TestDir::new("far-future");
+        let mut vault = create(&dir);
+        let mut entry = sample();
+        let far = UNIX_EPOCH + Duration::from_secs(u64::from(u32::MAX) * 1_000);
+        entry.expires_at = Some(far);
+        entry.last_used_at = Some(far);
+        vault.insert(&entry).unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        let loaded = reopened.get(&key("stripe.test.secret_key")).unwrap();
+        let latest = UNIX_EPOCH + Duration::from_secs(LATEST_TIME_SECONDS);
+        assert_eq!(loaded.expires_at, Some(latest));
+        assert_eq!(loaded.last_used_at, Some(latest));
     }
 
     fn plain(text: &str) -> Entry {

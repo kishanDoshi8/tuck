@@ -61,6 +61,15 @@ impl SaveRequest {
     }
 }
 
+/// The latest moment tuck stores: the end of 9999-12-31 UTC, as seconds since
+/// 1970. Later times cannot be written to a KDBX file (its date type stops
+/// there), so every expiry is clamped to it instead of overflowing.
+pub const LATEST_TIME_SECONDS: u64 = 253_402_300_799;
+
+/// The longest `@` duration accepted: 100 years. Anything longer is almost
+/// certainly a typo, and keeps `resolve` far from the end of time.
+const LONGEST_DURATION_SECONDS: u64 = 100 * 366 * 24 * 60 * 60;
+
 impl Expiry {
     /// The moment the item becomes stale (docs/SPEC.md, "Expiry values").
     ///
@@ -69,9 +78,14 @@ impl Expiry {
     /// shifted by `utc_offset_seconds`: the caller's offset from UTC in effect
     /// on that date (e.g. `-18_000` for UTC-5). The core does not read the
     /// OS time zone; the app looks it up, tests and the CLI pass `0`.
+    ///
+    /// Never later than [`LATEST_TIME_SECONDS`].
     pub fn resolve(self, now: SystemTime, utc_offset_seconds: i32) -> SystemTime {
+        let latest = UNIX_EPOCH + Duration::from_secs(LATEST_TIME_SECONDS);
         match self {
-            Expiry::After(duration) => now + duration,
+            Expiry::After(duration) => now
+                .checked_add(duration)
+                .map_or(latest, |at| at.min(latest)),
             Expiry::On(date) => {
                 let end_of_day = days_from_civil(date) * 86_400 + 86_399;
                 let utc = end_of_day - i64::from(utc_offset_seconds);
@@ -152,7 +166,7 @@ pub fn parse_expiry(text: &str) -> Result<Expiry, ParseError> {
 }
 
 /// `30m`, `2h`, `7d`, `1w`. Returns `None` for anything else, including zero
-/// and amounts too large to represent.
+/// and amounts over 100 years.
 fn parse_duration(text: &str) -> Option<Duration> {
     let unit = text.chars().last()?;
     // `len_utf8` keeps the slice on a char boundary if the unit is multi-byte.
@@ -177,7 +191,7 @@ fn parse_duration(text: &str) -> Option<Duration> {
 
     // An amount that overflows is invalid input, not a panic.
     let seconds = amount.checked_mul(seconds_per_unit)?;
-    Some(Duration::from_secs(seconds))
+    (seconds <= LONGEST_DURATION_SECONDS).then(|| Duration::from_secs(seconds))
 }
 
 /// `YYYY-MM-DD`, and the day must exist in that month.
@@ -368,6 +382,8 @@ mod tests {
             "@0h",                 // zero
             "@+2h",                // sign
             "@99999999999999999w", // overflows u64 seconds
+            "@5300w",              // over 100 years
+            "@36700d",             // over 100 years
             "@2027-02-30",         // no such day
             "@2027-13-01",         // no such month
             "@27-03-31",           // two-digit year
@@ -403,6 +419,27 @@ mod tests {
             expiry.resolve(now, 0),
             UNIX_EPOCH + Duration::from_secs(8_200)
         );
+    }
+
+    #[test]
+    fn longest_duration_is_accepted() {
+        let request = parse_save_input("acme.prod.cert @36600d").unwrap();
+        assert_eq!(
+            request.expiry,
+            Some(Expiry::After(Duration::from_secs(36_600 * 86_400)))
+        );
+    }
+
+    #[test]
+    fn resolve_never_passes_the_latest_time() {
+        let latest = UNIX_EPOCH + Duration::from_secs(LATEST_TIME_SECONDS);
+        let near_end = latest - Duration::from_secs(60);
+        let expiry = Expiry::After(Duration::from_secs(3_600));
+        assert_eq!(expiry.resolve(near_end, 0), latest);
+        let huge = Expiry::After(Duration::from_secs(u64::MAX));
+        assert_eq!(huge.resolve(UNIX_EPOCH, 0), latest);
+        let last_day = Expiry::On(date(9999, 12, 31));
+        assert_eq!(last_day.resolve(UNIX_EPOCH, 0), latest);
     }
 
     #[test]
