@@ -71,6 +71,7 @@ impl From<StoreError> for CommandError {
             StoreError::NotFound(_) => ErrorCode::NotFound,
             StoreError::AlreadyExists(_) | StoreError::Duplicate(_) => ErrorCode::AlreadyExists,
             StoreError::ChangedOnDisk => ErrorCode::ChangedOnDisk,
+            StoreError::UnsupportedFormat => ErrorCode::InvalidInput,
             _ => ErrorCode::Internal,
         };
         Self::new(code, error.to_string())

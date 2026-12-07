@@ -81,7 +81,8 @@ fn parse_token(token: &str, query: &mut Query) -> Result<(), QueryError> {
             }
             return parse_token(rest, query);
         }
-        if is_filter_like(name) {
+        // `https://example.com` is a pasted URL, not an `https:` filter.
+        if is_filter_like(name) && !rest.starts_with("//") {
             return Err(QueryError::UnknownFilter(name.to_string()));
         }
     }
@@ -173,6 +174,19 @@ mod tests {
         assert_eq!(
             parse_query("env:prod"),
             Err(QueryError::UnknownFilter(String::from("env")))
+        );
+    }
+
+    #[test]
+    fn urls_are_terms_not_filters() {
+        let query = parsed("https://example.com/login");
+        assert_eq!(query.terms, terms(&["https://example.com/login"]));
+        let query = parsed("url:https://example.com");
+        assert_eq!(query.kinds, [ValueKind::Url]);
+        assert_eq!(query.terms, terms(&["https://example.com"]));
+        assert_eq!(
+            parsed("smtp://mail.example.com").terms,
+            terms(&["smtp://mail.example.com"])
         );
     }
 

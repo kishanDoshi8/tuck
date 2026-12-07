@@ -97,7 +97,7 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 
 **Spaces.** Spaces around modifiers are optional and ignored: `acme.prod.cert@2027-03-31`, `acme.prod.cert @2027-03-31` and `* acme.prod.tax_id` are all valid. A space inside the key is an error, never silently removed (`acme.prod tax` is rejected, not saved as `acme.prodtax`).
 
-**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is stale from midnight. A duration counts from the moment of saving.
+**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`), at most 100 years (36,600 days). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is stale from midnight. A duration counts from the moment of saving. No expiry is later than the end of 9999-12-31 UTC, the last day a KDBX file can hold; a JWT `exp` past it is ignored.
 
 **Expiry behavior.** Expired items are marked stale: dimmed in results and listed by the `@` filter. They are never deleted automatically, because neighbors like the token URL and client ID are still needed to get a new token. (Later: an opt-in per item.)
 
@@ -119,7 +119,7 @@ The retrieve hotkey opens a single search box. A query is free text plus optiona
 | `@` | Items that expire: soonest first, stale ones last |
 | `billing` | Items whose key, alias or note contains "billing" |
 
-In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432`, is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
+In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
 
 With an empty query the popup shows a one-line hint listing the filters, and filters in the query show as chips in the search bar.
 
@@ -130,7 +130,7 @@ With an empty query the popup shows a one-line hint listing the filters, and fil
 3. Segments may be skipped: `postgres.pw` matches `postgres.local.password`.
 4. Free-text terms also match aliases, notes, type names and non-secret values (for example, part of an IP address or a port).
 
-**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then stale ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
+**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. When a query segment could match more than one key segment, the one that gives the best tier and then the smallest penalty is used (`postgres.pw` on `postgres.pgpw_dir.password` matches `password`). An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then stale ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
 
 **Abbreviation table (v1 defaults, user-editable)**
 
@@ -159,18 +159,18 @@ Detection is deterministic and local: parsers first, heuristics second, the user
 | --- | --- | --- | --- |
 | JWT | `jwt:` | Three base64url parts; header decodes to JSON with `alg`. Reads `exp` for expiry. | Yes |
 | PEM key | `key:` | `-----BEGIN ... KEY-----` block | Yes |
-| Connection string | `conn:` | URI scheme like `postgres://`, or `Server=...;Password=...` pairs | Yes |
+| Connection string | `conn:` | URI scheme like `postgres://`, any URI with a password (`smtp://user:pw@host`, `https://user:pw@host`), or `Server=...;Password=...` pairs | Yes |
 | URL | `url:` | Parses as http(s) URL | No |
 | IP address | `ip:` | IPv4 or IPv6, with or without a port (`203.0.113.10`, `203.0.113.10:5432`, `[2001:db8::1]:8080`). The port shows in the type badge and is searchable. | No |
-| Email | `email:` | Address syntax | No |
+| Email | `email:` | Address syntax, without `:` or `/` (so `user:pw@host` is never an address) | No |
 | UUID | `uuid:` | 8-4-4-4-12 hex pattern | No |
-| JSON | `json:` | Parses as a JSON object or array | No (children judged separately) |
-| Env lines | `dotenv:` | Every line is `KEY=value` | No (children judged separately) |
-| Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | No |
+| JSON | `json:` | Parses as a JSON object or array | If a field name is secret-named (below) |
+| Env lines | `dotenv:` | Every line is `KEY=value` | If a name is secret-named (below) |
+| Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | If a `--flag` or leading `NAME=` is secret-named, or `mysql -p<password>` (below) |
 | Secret | `secret:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
 | Text | `text:` | Fallback | No |
 
-**Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). `*` and `!` override everything.
+**Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). JSON, env lines and commands that name a secret inside them are secret as a whole, since the value shows in one preview: a JSON field name, an env line name, a `--flag` name or a `NAME=` before a command is secret-named by the same rule, with camelCase split into words (`clientSecret`), or when it ends with a secret word of five or more letters (`PGPASSWORD`, `GHTOKEN`). `-p` with the password attached counts for `mysql`, `mysqldump`, `mysqladmin`, `mariadb` and `mariadb-dump`. `*` and `!` override everything.
 
 **Source lists.** Known token prefixes can start from public secret-scanner rules such as gitleaks. Each detector gets unit tests with real-looking samples and near-misses.
 
@@ -228,9 +228,9 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 
 The whole vault is one encrypted file, unlocked by a master password; no custom cryptography.
 
-- **File format:** KeePass KDBX 4, read and written with the `keepass` Rust crate. The vault also opens in KeePassXC and other KeePass apps, so data is never locked in.
+- **File format:** KeePass KDBX 4, read and written with the `keepass` Rust crate. The vault also opens in KeePassXC and other KeePass apps, so data is never locked in. Older KDBX 3 files are refused at unlock with a message to convert them in KeePassXC, since tuck could read but not save them.
 - **Cryptography:** KDBX 4's Argon2id key derivation and ChaCha20 encryption. No custom cryptography.
-- **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, and titles that are not valid keys, are left untouched and kept on save.
+- **Mapping:** items live in a group named `tuck` at the top of the file. Each item is a KDBX entry: title = key, password = value (always a protected field), note = Notes, type, secret flag and aliases in custom fields (`tuck.type`, `tuck.secret`, `tuck.aliases`), expiry in the native KDBX expiry field, last use and use count in the native access time and usage count. An entry without `tuck.secret` (for example one added in KeePassXC) counts as secret; one without `tuck.type` is detected again. Entries outside the `tuck` group, titles that are not valid keys, and titles that repeat an earlier key in another case (possible after editing in KeePassXC) are ignored, left untouched and kept on save. Editing or renaming an item files its previous version in the entry's KDBX history, as KeePass apps do, up to the file's maximum history items (10 by default), so an overwritten value can be recovered in KeePassXC. Deleting an item removes it with its history.
 - **Writes:** atomic: write a temp file next to the vault, then rename it over the vault. Before each write that changes items or settings, the previous file is copied to a rolling backup (`vault.backup-1.kdbx` newest … `vault.backup-5.kdbx` oldest); writes that only record use do not rotate them. A failed write leaves no temp file behind. If the file changed on disk since it was opened (for example edited in KeePassXC), the save is refused instead of overwriting those changes.
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys, metadata and a one-line preview of non-secret values (at most 120 characters). Copying and auto-paste happen in Rust, so a secret value crosses to the web frontend only through the reveal command: when the user reveals it (Ctrl+R), which shows it for 10 seconds, or chooses Edit value in the management window, which keeps it until the edit is saved or discarded, the vault locks or the window closes.
 - **Unlock policy:** a preset the user picks in settings (see docs/decisions/0002-unlock-policy.md). The default, **Balanced**, asks for the master password rarely:

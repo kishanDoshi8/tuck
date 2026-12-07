@@ -94,6 +94,16 @@ pub const TOKEN_PREFIXES: &[&str] = &[
     "AIza",
 ];
 
+/// Commands whose `-p` flag takes the password attached (`mysql -pfake`), so a
+/// command with it is secret. Elsewhere `-p` usually means port.
+pub const PASSWORD_SHORT_FLAG_BINARIES: &[&str] = &[
+    "mysql",
+    "mysqldump",
+    "mysqladmin",
+    "mariadb",
+    "mariadb-dump",
+];
+
 /// First words that mark a value as a command (`cmd:`).
 pub const COMMAND_BINARIES: &[&str] = &[
     "ssh",
@@ -171,6 +181,7 @@ mod tests {
     #[test]
     fn case_insensitive_tables_are_lowercase() {
         assert!(all_lowercase(COMMAND_BINARIES));
+        assert!(all_lowercase(PASSWORD_SHORT_FLAG_BINARIES));
         assert!(all_lowercase(CONNECTION_SCHEMES));
         assert!(all_lowercase(CONNECTION_HOST_KEYS));
         for row in ABBREVIATIONS {

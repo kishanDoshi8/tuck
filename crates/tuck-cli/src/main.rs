@@ -165,7 +165,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             let mut vault = open(&path)?;
             let abbreviations = vault.abbreviations()?;
             let kind = detect(&value);
-            let secret = request.is_secret(kind, &abbreviations);
+            let secret = request.is_secret(&value, kind, &abbreviations);
             let mut entry = Entry::new(request.key, &value, kind, secret);
             // The spec says local time; this CLI passes UTC (offset 0) because
             // finding the local offset needs a time-zone crate.
@@ -262,7 +262,8 @@ fn fake_entries(
         let value = fake_value(field, topic, context, n);
         let key = Key::parse(&raw)?;
         let kind = detect(&value);
-        let secret = abbreviations.is_secret_name(&key);
+        let secret =
+            abbreviations.is_secret_value(&value, kind) || abbreviations.is_secret_name(&key);
         let mut entry = Entry::new(key, &value, kind, secret);
         if n % 3 == 0 {
             entry.last_used_at = now.checked_sub(MINUTE * u32::try_from(n)?);
