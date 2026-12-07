@@ -59,8 +59,10 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # --locked: fail if Cargo.lock is out of date instead of updating it, so
+      # CI checks the same dependency versions a release builds.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
