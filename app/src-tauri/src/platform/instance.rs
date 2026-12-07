@@ -4,8 +4,15 @@
 //!
 //! A named event does both jobs: whoever creates it first is the running
 //! copy and waits on it; a later start finds it exists and signals it.
+//!
+//! A restart starts the new copy before the old one has exited, so the new
+//! copy is started with [`RESTARTED_ARG`] and waits for the old one to let go
+//! of the event instead of signalling it.
 
 #![allow(unsafe_code)]
+
+/// Passed to the new copy by a restart (`commands::settings::restart`).
+pub const RESTARTED_ARG: &str = "--restarted";
 
 /// Held by the running copy for its whole lifetime.
 pub struct FirstInstance {
@@ -17,16 +24,19 @@ pub struct FirstInstance {
 }
 
 /// Claims the single running slot. Returns `None` if tuck is already
-/// running; that copy has then been asked to open its popup.
+/// running; that copy has then been asked to open its popup. With
+/// `restarted`, first waits a few seconds for the copy that started this
+/// one to exit.
 // Off Windows this always succeeds, but it shares the Windows signature.
 #[cfg_attr(not(windows), allow(clippy::unnecessary_wraps))]
-pub fn claim() -> Option<FirstInstance> {
+pub fn claim(restarted: bool) -> Option<FirstInstance> {
     #[cfg(windows)]
     {
-        imp::claim()
+        imp::claim(restarted)
     }
     #[cfg(not(windows))]
     {
+        let _ = restarted;
         Some(FirstInstance { event: None })
     }
 }
@@ -52,6 +62,7 @@ impl FirstInstance {
 mod imp {
     use std::ffi::c_void;
     use std::thread;
+    use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{
         CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0,
@@ -72,15 +83,35 @@ mod imp {
         w!("Local\\dev.tuck.app.activate")
     };
 
-    pub fn claim() -> Option<FirstInstance> {
-        // SAFETY: plain Win32 call with a static, NUL-terminated name and
-        // default security; the result is checked before use.
-        let created = unsafe { CreateEventW(None, false, false, NAME) };
-        let Ok(event) = created else {
-            return Some(FirstInstance { event: None });
-        };
-        // SAFETY: reads this thread's last error, set by CreateEventW above.
-        if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+    /// How long a restarted copy waits for the old one to exit: it only has
+    /// to unregister its hotkeys and close its windows.
+    const RESTART_WAIT: Duration = Duration::from_secs(10);
+
+    pub fn claim(restarted: bool) -> Option<FirstInstance> {
+        let deadline = Instant::now() + RESTART_WAIT;
+        loop {
+            // SAFETY: plain Win32 call with a static, NUL-terminated name and
+            // default security; the result is checked before use.
+            let created = unsafe { CreateEventW(None, false, false, NAME) };
+            let Ok(event) = created else {
+                return Some(FirstInstance { event: None });
+            };
+            // SAFETY: reads this thread's last error, set by CreateEventW above.
+            if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+                return Some(FirstInstance {
+                    event: Some(event.0 as isize),
+                });
+            }
+            if restarted && Instant::now() < deadline {
+                // Our handle keeps the event alive too, so close it before
+                // waiting for the old copy to close its own.
+                // SAFETY: `event` is a valid handle owned here and closed once.
+                unsafe {
+                    let _ = CloseHandle(event);
+                }
+                thread::sleep(Duration::from_millis(100));
+                continue;
+            }
             // SAFETY: `event` is a valid handle owned here and closed once.
             unsafe {
                 let _ = SetEvent(event);
@@ -88,9 +119,6 @@ mod imp {
             }
             return None;
         }
-        Some(FirstInstance {
-            event: Some(event.0 as isize),
-        })
     }
 
     pub fn listen(event: isize, on_activate: Box<dyn Fn() + Send>) {

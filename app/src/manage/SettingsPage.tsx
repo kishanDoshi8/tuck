@@ -141,7 +141,7 @@ export function SettingsPage() {
         {restartNeeded && (
           <p className="restart">
             tuck uses <code>{settings.runningVaultPath}</code> until it restarts.
-            <button type="button" className="button" onClick={() => void restartApp()}>
+            <button type="button" className="button" onClick={() => void apply(restartApp)}>
               Restart now
             </button>
           </p>

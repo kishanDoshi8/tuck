@@ -1,7 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The popup and the management window may call tuck's own commands and listen to events; nothing else (no file system, shell or network plugins).",
+  "description": "The popup and the management window may call tuck's own commands, listen to the events tuck sends them, and close the management window for real. Nothing else: not core:default (paths, menus, tray, images, emitting events), and no file system, shell or network plugins.",
   "windows": ["popup", "manage"],
-  "permissions": ["core:default", "core:window:allow-destroy"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy"
+  ]
 }

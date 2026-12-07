@@ -13,6 +13,9 @@ use crate::lock::Preset;
 
 const FILE_NAME: &str = "config.json";
 
+/// The vault's file name in the default vault folder.
+const DEFAULT_VAULT_NAME: &str = "vault.kdbx";
+
 /// Ctrl+Alt+Space was tried first and is often taken (it was on the
 /// maintainer's machine). See docs/SPEC.md, "Default hotkeys".
 const DEFAULT_HOTKEY: &str = "Ctrl+Alt+K";
@@ -40,7 +43,9 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            vault_path: PathBuf::from("vault.kdbx"),
+            // Empty until `resolve_vault_path`: the default folder is only
+            // known at runtime.
+            vault_path: PathBuf::new(),
             hotkey: DEFAULT_HOTKEY.to_string(),
             save_hotkey: DEFAULT_SAVE_HOTKEY.to_string(),
             unlock_preset: Preset::default(),
@@ -60,8 +65,9 @@ impl Config {
         if path.exists() {
             let text = fs::read_to_string(&path)
                 .with_context(|| format!("cannot read {}", path.display()))?;
-            let config: Self = serde_json::from_str(&text)
+            let mut config: Self = serde_json::from_str(&text)
                 .with_context(|| format!("invalid settings in {}", path.display()))?;
+            config.resolve_vault_path(vault_dir);
             if let Some(completed) = add_missing_settings(&text, &config)? {
                 fs::write(&path, completed)
                     .with_context(|| format!("cannot write {}", path.display()))?;
@@ -80,9 +86,20 @@ impl Config {
 impl Config {
     /// The default settings, with the vault in `vault_dir`.
     pub fn defaults(vault_dir: &Path) -> Self {
-        Self {
-            vault_path: vault_dir.join("vault.kdbx"),
-            ..Self::default()
+        let mut config = Self::default();
+        config.resolve_vault_path(vault_dir);
+        config
+    }
+
+    /// A missing or relative `vault_path` (a hand-edited config.json) would
+    /// otherwise be read relative to whatever folder tuck was started from,
+    /// which differs between a shortcut, sign-in and a terminal. It is taken
+    /// relative to the default vault folder instead.
+    fn resolve_vault_path(&mut self, vault_dir: &Path) {
+        if self.vault_path.as_os_str().is_empty() {
+            self.vault_path = vault_dir.join(DEFAULT_VAULT_NAME);
+        } else if self.vault_path.is_relative() {
+            self.vault_path = vault_dir.join(&self.vault_path);
         }
     }
 }
@@ -137,6 +154,26 @@ mod tests {
         assert_eq!(file["save_hotkey"], DEFAULT_SAVE_HOTKEY);
         assert_eq!(file["unlock_preset"], "balanced");
         assert_eq!(file["unknown"], 1);
+    }
+
+    #[test]
+    fn missing_or_relative_vault_paths_use_the_vault_folder() {
+        let dir = std::env::temp_dir().join("tuck-config-vault-folder");
+        let mut config: Config = serde_json::from_str("{}").unwrap();
+        config.resolve_vault_path(&dir);
+        assert_eq!(config.vault_path, dir.join(DEFAULT_VAULT_NAME));
+
+        let mut config: Config = serde_json::from_str(r#"{ "vault_path": "work.kdbx" }"#).unwrap();
+        config.resolve_vault_path(&dir);
+        assert_eq!(config.vault_path, dir.join("work.kdbx"));
+
+        let absolute = dir.join("elsewhere").join(DEFAULT_VAULT_NAME);
+        let mut config = Config {
+            vault_path: absolute.clone(),
+            ..Config::default()
+        };
+        config.resolve_vault_path(&dir);
+        assert_eq!(config.vault_path, absolute);
     }
 
     #[test]

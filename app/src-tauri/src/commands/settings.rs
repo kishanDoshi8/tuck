@@ -113,12 +113,22 @@ pub fn set_show_key_tips(state: State<'_, AppState>, show: bool) -> CommandResul
     Ok(())
 }
 
-/// Turns starting with Windows on or off at once.
+/// Turns starting with Windows on or off at once. If Windows refuses (the
+/// Store build's startup task turned off in Windows settings, a policy), the
+/// setting is left as it was and the reason is shown on the page.
 #[tauri::command]
 pub fn set_start_with_windows(state: State<'_, AppState>, enabled: bool) -> CommandResult<()> {
+    let before = state.start_with_windows.swap(enabled, Ordering::Relaxed);
+    if let Err(error) = state.sync_start_with_windows() {
+        state.start_with_windows.store(before, Ordering::Relaxed);
+        // Put the entry back as it was; the original error is the one to show.
+        let _ = state.sync_start_with_windows();
+        return Err(CommandError::new(
+            ErrorCode::Unavailable,
+            format!("{error:#}"),
+        ));
+    }
     set_setting(&state.config_path, "start_with_windows", enabled.into())?;
-    state.start_with_windows.store(enabled, Ordering::Relaxed);
-    state.sync_start_with_windows();
     Ok(())
 }
 
@@ -163,10 +173,19 @@ pub fn set_vault_path(state: State<'_, AppState>, path: &str) -> CommandResult<(
     Ok(())
 }
 
-/// Restarts tuck, for settings that apply at start (the vault path).
+/// Restarts tuck, for settings that apply at start (the vault path). The
+/// new copy waits for this one to exit (`platform::instance`); Tauri's own
+/// restart does not, so the new copy found this one still running and quit.
 #[tauri::command]
-pub fn restart(app: AppHandle) {
-    app.restart();
+pub fn restart(app: AppHandle) -> CommandResult<()> {
+    let exe = std::env::current_exe()
+        .map_err(|e| CommandError::internal(format!("cannot find the tuck executable: {e}")))?;
+    std::process::Command::new(exe)
+        .arg(crate::platform::instance::RESTARTED_ARG)
+        .spawn()
+        .map_err(|e| CommandError::internal(format!("cannot start tuck again: {e}")))?;
+    app.exit(0);
+    Ok(())
 }
 
 /// A full path to a `.kdbx` file in a folder that exists. The file itself

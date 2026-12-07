@@ -143,13 +143,14 @@ impl AppState {
 
     /// Makes the Windows startup entry match the setting. It is only added
     /// once the vault exists, so a fresh install that was never set up does
-    /// not start at every sign-in. Failures are logged, not fatal.
-    pub fn sync_start_with_windows(&self) {
+    /// not start at every sign-in. Failures are logged and returned.
+    ///
+    /// # Errors
+    /// When Windows refuses the change (see `autostart::set`).
+    pub fn sync_start_with_windows(&self) -> anyhow::Result<()> {
         let wanted =
             self.start_with_windows.load(Ordering::Relaxed) && self.config.vault_path.exists();
-        if let Err(error) = autostart::set(wanted) {
-            log::error(&format!("{error:#}"));
-        }
+        autostart::set(wanted).inspect_err(|error| log::error(&format!("{error:#}")))
     }
 
     /// The rules of the unlock preset in use. A poisoned lock (a thread

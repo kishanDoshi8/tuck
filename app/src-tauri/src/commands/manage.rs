@@ -174,11 +174,13 @@ pub async fn update_item(
             value.as_deref().map(String::as_str),
             SystemTime::now(),
         )?;
-        if updated.key.to_string() != old_key.to_string() {
-            vault.rename(&old_key, &updated.key)?;
-        }
-        vault.update(&updated)?;
-        vault.save()?;
+        vault.change_and_save(|vault| -> CommandResult<()> {
+            if updated.key.to_string() != old_key.to_string() {
+                vault.rename(&old_key, &updated.key)?;
+            }
+            vault.update(&updated)?;
+            Ok(())
+        })?;
         updated.key.to_string()
     };
     super::notify_changed(&app);
@@ -199,9 +201,7 @@ pub async fn rename_branch(
     let count = {
         let mut guard = state.vault()?;
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-        let count = vault.rename_branch(&from, &to)?;
-        vault.save()?;
-        count
+        vault.change_and_save(|vault| vault.rename_branch(&from, &to))?
     };
     super::notify_changed(&app);
     Ok(count)
@@ -219,8 +219,7 @@ pub async fn delete_item(
     {
         let mut guard = state.vault()?;
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-        vault.remove(&key)?;
-        vault.save()?;
+        vault.change_and_save(|vault| vault.remove(&key))?;
     }
     super::notify_changed(&app);
     Ok(())
