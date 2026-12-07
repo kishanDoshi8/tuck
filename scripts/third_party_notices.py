@@ -71,7 +71,9 @@ def rust_packages() -> list[dict]:
         cwd=ROOT,
         check=True,
         capture_output=True,
-        text=True,
+        # Cargo writes UTF-8; Windows Python would otherwise decode it with
+        # the ANSI code page and fail on an author's name.
+        encoding="utf-8",
     ).stdout
     metadata = json.loads(output)
     packages = {package["id"]: package for package in metadata["packages"]}
