@@ -12,6 +12,7 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] The installer's SHA-256 matches `SHA256SUMS.txt` from the same run.
 - [ ] It installs (SmartScreen warns: "More info", "Run anyway") and tuck starts
       with its tray icon.
+- [ ] `THIRD-PARTY-NOTICES.txt` is in the install folder, next to `tuck.exe`.
 - [ ] The first unlock creates a vault in `Documents\tuck` with a fake master
       password.
 
