@@ -119,7 +119,7 @@ The retrieve hotkey opens a single search box. A query is free text plus optiona
 | `@` | Items that expire: soonest first, stale ones last |
 | `billing` | Items whose key, alias or note contains "billing" |
 
-In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432`, is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
+In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
 
 With an empty query the popup shows a one-line hint listing the filters, and filters in the query show as chips in the search bar.
 
