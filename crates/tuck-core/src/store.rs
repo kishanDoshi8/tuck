@@ -495,6 +495,33 @@ impl Vault {
         self.write(true)
     }
 
+    /// Makes `change` and saves it, or nothing at all: if `change` or the
+    /// save fails, the vault in memory is put back as it was, so it keeps
+    /// matching the file. Without this, an item deleted while the file was
+    /// locked by sync would look deleted until the next unlock, and be
+    /// deleted for real by the next successful save.
+    ///
+    /// # Errors
+    ///
+    /// The error of `change`, or of [`Vault::save`].
+    pub fn change_and_save<T, E>(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<StoreError>,
+    {
+        let before = self.db.clone();
+        let result = change(self).and_then(|value| {
+            self.save()?;
+            Ok(value)
+        });
+        if result.is_err() {
+            self.db = before;
+        }
+        result
+    }
+
     /// Like [`Vault::save`], but keeps the backups as they are. For changes
     /// that only record use (last used, usage count): copying an item many
     /// times must not push real edits out of the rolling backups.
@@ -1309,6 +1336,29 @@ mod tests {
         let entries = vault.entries();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].value.as_str(), "fake-value");
+    }
+
+    #[test]
+    fn a_failed_change_or_save_leaves_the_vault_as_it_was() {
+        let dir = TestDir::new("rollback");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+
+        // The change itself fails halfway.
+        let result: Result<(), StoreError> = vault.change_and_save(|vault| {
+            vault.remove(&key("stripe.test.secret_key"))?;
+            vault.remove(&key("no.such.item"))
+        });
+        assert!(matches!(result, Err(StoreError::NotFound(_))));
+        assert!(vault.get(&key("stripe.test.secret_key")).is_some());
+
+        // The change works but the save is refused.
+        fs::write(dir.vault_path(), b"changed by another program").unwrap();
+        let result: Result<(), StoreError> =
+            vault.change_and_save(|vault| vault.remove(&key("stripe.test.secret_key")));
+        assert!(matches!(result, Err(StoreError::ChangedOnDisk)));
+        assert!(vault.get(&key("stripe.test.secret_key")).is_some());
     }
 
     #[test]

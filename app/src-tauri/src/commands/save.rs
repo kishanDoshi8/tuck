@@ -164,11 +164,10 @@ pub async fn save_item(
             Some(old) => {
                 entry.aliases.clone_from(&old.aliases);
                 entry.note.clone_from(&old.note);
-                vault.update(&entry)?;
+                vault.change_and_save(|vault| vault.update(&entry))?;
             }
-            None => vault.insert(&entry)?,
+            None => vault.change_and_save(|vault| vault.insert(&entry))?,
         }
-        vault.save()?;
     }
 
     super::notify_changed(&app);
