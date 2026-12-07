@@ -149,9 +149,9 @@ pub(super) fn preview(value: &str) -> String {
 fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
-    let entry = vault
-        .get(key)
-        .ok_or_else(|| CommandError::new(ErrorCode::NotFound, format!("no item named {key}")))?;
+    let entry = vault.get(key).ok_or_else(|| {
+        CommandError::new(ErrorCode::NotFound, format!("no item has the key {key}"))
+    })?;
     Ok(entry.value.clone())
 }
 

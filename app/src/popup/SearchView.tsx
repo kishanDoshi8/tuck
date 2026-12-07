@@ -9,6 +9,7 @@ import {
   reveal,
   search,
   type ItemSummary,
+  typeLabel,
 } from "../shared/api";
 import { HighlightedKey } from "../shared/HighlightedKey";
 import { Hint, Kbd } from "../shared/Kbd";
@@ -194,7 +195,7 @@ export function SearchView({ onLocked }: Props) {
           const classes = [
             isSelected ? "selected" : "",
             !isSelected && index === hovered ? "hovered" : "",
-            item.expired ? "stale" : "",
+            item.expired ? "expired" : "",
           ].join(" ");
           return (
             <li
@@ -218,7 +219,7 @@ export function SearchView({ onLocked }: Props) {
               </div>
               <div className="row-meta">
                 {item.expired && <span className="badge badge-warn">expired</span>}
-                {item.kind !== PLAIN_KIND && <span className="badge">{item.kind}</span>}
+                {item.kind !== PLAIN_KIND && <span className="badge">{typeLabel(item.kind)}</span>}
                 {isSelected && (
                   <span className="row-keys">
                     <Kbd>⇧</Kbd>

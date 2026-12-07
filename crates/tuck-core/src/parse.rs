@@ -72,7 +72,7 @@ pub const LATEST_TIME_SECONDS: u64 = 253_402_300_799;
 const LONGEST_DURATION_SECONDS: u64 = 100 * 366 * 24 * 60 * 60;
 
 impl Expiry {
-    /// The moment the item becomes stale (docs/SPEC.md, "Expiry values").
+    /// The moment the item expires (docs/SPEC.md, "Expiry values").
     ///
     /// A duration counts from `now`, the time of saving. A date means the end
     /// of that day in local time, so the result is the last second of the day

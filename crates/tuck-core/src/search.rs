@@ -66,9 +66,9 @@ const LETTER_GAP: u32 = 1;
 
 /// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`) are
 /// applied before ranking. With `@`, items that have not expired yet come
-/// first, soonest expiry first, then stale ones, most recently expired first:
-/// stale items are rarely what the user is after. `now` decides which items
-/// are stale.
+/// first, soonest expiry first, then expired ones, most recently expired first:
+/// expired items are rarely what the user is after. `now` decides which items
+/// are expired.
 pub fn search<'a>(
     query: &Query,
     entries: &'a [Entry],
@@ -91,10 +91,10 @@ fn passes_filters(query: &Query, entry: &Entry) -> bool {
 }
 
 fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
-    let stale = |hit: &Hit<'_>| hit.entry.expires_at.is_some_and(|at| at <= now);
-    // With `@`, upcoming expiry beats a better text match on a stale item.
-    let stale_last = if query.expiring {
-        stale(a).cmp(&stale(b))
+    let expired = |hit: &Hit<'_>| hit.entry.expires_at.is_some_and(|at| at <= now);
+    // With `@`, upcoming expiry beats a better text match on an expired item.
+    let expired_last = if query.expiring {
+        expired(a).cmp(&expired(b))
     } else {
         Ordering::Equal
     };
@@ -102,15 +102,15 @@ fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering
         if !query.expiring {
             return Ordering::Equal;
         }
-        if stale(a) {
-            // Both stale (stale_last already split the groups): most
+        if expired(a) {
+            // Both expired (expired_last already split the groups): most
             // recently expired first.
             b.entry.expires_at.cmp(&a.entry.expires_at)
         } else {
             a.entry.expires_at.cmp(&b.entry.expires_at)
         }
     };
-    stale_last
+    expired_last
         .then(a.tier.cmp(&b.tier))
         .then(a.penalty.cmp(&b.penalty))
         .then_with(by_expiry)
@@ -538,7 +538,7 @@ mod tests {
     }
 
     /// Keys of the results for `input`, best first.
-    /// The clock for ranking tests: expiry times below 1 000 s are stale.
+    /// The clock for ranking tests: expiry times below 1 000 s are expired.
     fn now() -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(1_000)
     }
@@ -645,12 +645,7 @@ mod tests {
 
     #[test]
     fn secret_values_are_never_searched() {
-        let secret = entry(
-            "acme.prod.token",
-            "fake-token-5432",
-            ValueKind::Secret,
-            true,
-        );
+        let secret = entry("acme.prod.token", "fake-token-5432", ValueKind::Token, true);
         assert_eq!(tier("5432", &secret), None);
     }
 
@@ -682,7 +677,7 @@ mod tests {
             entry(
                 "stripe.test.secret_key",
                 "fake-secret",
-                ValueKind::Secret,
+                ValueKind::Token,
                 true,
             ),
             text("stripe.test.publishable_key"),
@@ -691,21 +686,21 @@ mod tests {
     }
 
     #[test]
-    fn at_lists_upcoming_expiry_soonest_first_then_stale_ones() {
+    fn at_lists_upcoming_expiry_soonest_first_then_expired_ones() {
         let at = |seconds| Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds));
         let mut later = text("acme.staging.access_token");
         later.expires_at = at(3_000);
         let mut soon = text("acme.dev.access_token");
         soon.expires_at = at(2_000);
-        let mut long_stale = text("acme.prod.cert");
-        long_stale.expires_at = at(500);
-        let mut just_stale = text("acme.test.cert");
-        just_stale.expires_at = at(900);
+        let mut long_expired = text("acme.prod.cert");
+        long_expired.expires_at = at(500);
+        let mut just_expired = text("acme.test.cert");
+        just_expired.expires_at = at(900);
         let entries = [
             later,
-            long_stale,
+            long_expired,
             soon,
-            just_stale,
+            just_expired,
             text("acme.prod.client_id"),
         ];
         assert_eq!(

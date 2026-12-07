@@ -6,6 +6,7 @@ import {
   hide,
   hideKeyTips,
   saveItem,
+  typeLabel,
   utcOffsetSeconds,
   type SaveCheck,
 } from "../shared/api";
@@ -251,7 +252,7 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
         )}
 
         <div className="chips">
-          {check && check.kind !== PLAIN_KIND && <span className="badge">{check.kind}</span>}
+          {check && check.kind !== PLAIN_KIND && <span className="badge">{typeLabel(check.kind)}</span>}
           {secret && <span className="badge">secret</span>}
           {check?.expiry && <span className="badge">{check.expiry}</span>}
         </div>

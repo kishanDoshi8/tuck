@@ -228,7 +228,7 @@ export const restartApp = () => invoke<void>("restart");
 /** Type filter names for the type picker; mirrors `ValueKind::filter_name` in tuck-core. */
 export const KINDS = [
   "text",
-  "secret",
+  "token",
   "url",
   "ip",
   "email",
@@ -240,3 +240,28 @@ export const KINDS = [
   "json",
   "dotenv",
 ] as const;
+
+/**
+ * What the badges and the type picker call each type (the "Type" column of
+ * docs/SPEC.md, "Type detection"). Filter chips keep the filter names, since
+ * they echo what was typed.
+ */
+const TYPE_LABELS: Record<string, string> = {
+  text: "Text",
+  token: "Token",
+  url: "URL",
+  ip: "IP address",
+  email: "Email",
+  uuid: "UUID",
+  cmd: "Command",
+  conn: "Connection string",
+  jwt: "JWT",
+  key: "PEM key",
+  json: "JSON",
+  dotenv: "Env lines",
+};
+
+/** The label for a type filter name; unknown names are shown as they are. */
+export function typeLabel(kind: string): string {
+  return TYPE_LABELS[kind] ?? kind;
+}

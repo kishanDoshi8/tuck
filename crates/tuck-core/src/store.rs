@@ -89,10 +89,10 @@ pub enum StoreError {
     )]
     ChangedOnDisk,
     /// An item with this key exists already (keys are unique ignoring case).
-    #[error("an item named {0} already exists")]
+    #[error("an item with the key {0} already exists")]
     Duplicate(String),
     /// No item with this key.
-    #[error("no item named {0}")]
+    #[error("no item has the key {0}")]
     NotFound(String),
     /// The in-memory database lost a group or entry it just had. A bug.
     #[error("vault structure is inconsistent")]
@@ -143,7 +143,7 @@ pub struct Entry {
     pub kind: ValueKind,
     /// Masked in the UI.
     pub secret: bool,
-    /// Past this time the item is stale (dimmed), never deleted automatically.
+    /// Past this time the item is expired (dimmed), never deleted automatically.
     pub expires_at: Option<SystemTime>,
     /// Extra names search should match, e.g. `db`, `pg`.
     pub aliases: Vec<String>,
@@ -881,7 +881,7 @@ mod tests {
         let mut entry = Entry::new(
             key("stripe.test.secret_key"),
             "fake-secret-value-123",
-            ValueKind::Secret,
+            ValueKind::Token,
             true,
         );
         entry.aliases = vec![String::from("pay"), String::from("billing")];
@@ -913,7 +913,7 @@ mod tests {
         );
         let loaded = reopened.get(&key("stripe.test.secret_key")).unwrap();
         assert_eq!(loaded.value.as_str(), "fake-secret-value-123");
-        assert_eq!(loaded.kind, ValueKind::Secret);
+        assert_eq!(loaded.kind, ValueKind::Token);
         assert!(loaded.secret);
         assert_eq!(loaded.aliases, original.aliases);
         assert_eq!(loaded.note, original.note);
@@ -1226,7 +1226,7 @@ mod tests {
             .insert(&Entry::new(
                 key("github.work.token"),
                 "fake-token",
-                ValueKind::Secret,
+                ValueKind::Token,
                 true,
             ))
             .unwrap();

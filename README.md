@@ -39,7 +39,7 @@ stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
 postgres.pw      -> postgres.local.password
 ip:postgres      -> only IP addresses under postgres
 *stripe          -> only secrets under stripe
-@                -> items that expire, soonest first, stale ones last
+@                -> items that expire, soonest first, expired ones last
 ```
 
 You don't need to remember your own names: search also matches abbreviations
@@ -64,7 +64,7 @@ makes it into one goes. The vault is a standard KeePass file, so KeePassXC can o
 - Per-segment fuzzy search with a built-in abbreviation table and `type:` filters
 - Deterministic type detection: JWT, PEM key, connection string, URL, IP (with port),
   email, UUID, JSON, env lines, command, secret, text
-- JWT auto-expiry; expired items marked stale, never deleted automatically
+- JWT auto-expiry; expired items dimmed, never deleted automatically
 - Masked secrets in results; reveal for 10 seconds
 - Encrypted KDBX 4 vault with a master password and five rolling backups
 - Unlock presets (Convenient, Balanced, Strict): lock on Windows lock, sleep or idle

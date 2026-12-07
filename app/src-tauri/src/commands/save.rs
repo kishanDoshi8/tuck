@@ -101,7 +101,7 @@ pub fn check_save(
             });
             check.key = Some(request.key.to_string());
         }
-        Err(error) => check.error = Some(error.to_string()),
+        Err(error) => check.error = Some(crate::error::sentence(&error.to_string())),
     }
     Ok(check)
 }
@@ -158,7 +158,7 @@ pub async fn save_item(
             Some(_) if !overwrite => {
                 return Err(CommandError::new(
                     ErrorCode::AlreadyExists,
-                    format!("{} already exists", request.key),
+                    format!("an item with the key {} already exists", request.key),
                 ));
             }
             Some(old) => {

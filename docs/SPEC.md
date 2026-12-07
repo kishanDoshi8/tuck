@@ -37,7 +37,7 @@ The vault is a flat list of items. Each item holds exactly one value; hierarchy 
 | expires\_at | No | 2026-12-02 16:00 | From the `@` modifier or a JWT's `exp` claim; `@` wins when both are present. |
 | aliases | No | `db`, `pg` | Extra names that search should match. |
 | note | No | "Docker container from docker-compose.yml" | Free text, searchable. |
-| created\_at, updated\_at, last\_used\_at | Auto |  | Used for ranking and the stale view. |
+| created\_at, updated\_at, last\_used\_at | Auto |  | Used for ranking and the expiry view. |
 
 ### Naming keys
 
@@ -97,9 +97,9 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 
 **Spaces.** Spaces around modifiers are optional and ignored: `acme.prod.cert@2027-03-31`, `acme.prod.cert @2027-03-31` and `* acme.prod.tax_id` are all valid. A space inside the key is an error, never silently removed (`acme.prod tax` is rejected, not saved as `acme.prodtax`).
 
-**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`), at most 100 years (36,600 days). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is stale from midnight. A duration counts from the moment of saving. No expiry is later than the end of 9999-12-31 UTC, the last day a KDBX file can hold; a JWT `exp` past it is ignored.
+**Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`), at most 100 years (36,600 days). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is expired from midnight. A duration counts from the moment of saving. No expiry is later than the end of 9999-12-31 UTC, the last day a KDBX file can hold; a JWT `exp` past it is ignored.
 
-**Expiry behavior.** Expired items are marked stale: dimmed in results and listed by the `@` filter. They are never deleted automatically, because neighbors like the token URL and client ID are still needed to get a new token. (Later: an opt-in per item.)
+**Expiry behavior.** Expired items are dimmed in results and listed by the `@` filter. They are never deleted automatically, because neighbors like the token URL and client ID are still needed to get a new token. (Later: an opt-in per item.)
 
 ## Searching
 
@@ -116,7 +116,7 @@ The retrieve hotkey opens a single search box. A query is free text plus optiona
 | `ip:postgres` | IP items under `postgres` |
 | `postgres ip:` | Same as above; filters can go anywhere |
 | `*stripe` | Only secrets under `stripe` |
-| `@` | Items that expire: soonest first, stale ones last |
+| `@` | Items that expire: soonest first, expired ones last |
 | `billing` | Items whose key, alias or note contains "billing" |
 
 In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
@@ -130,7 +130,7 @@ With an empty query the popup shows a one-line hint listing the filters, and fil
 3. Segments may be skipped: `postgres.pw` matches `postgres.local.password`.
 4. Free-text terms also match aliases, notes, type names and non-secret values (for example, part of an IP address or a port).
 
-**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. When a query segment could match more than one key segment, the one that gives the best tier and then the smallest penalty is used (`postgres.pw` on `postgres.pgpw_dir.password` matches `password`). An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then stale ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
+**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or notes, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. When a query segment could match more than one key segment, the one that gives the best tier and then the smallest penalty is used (`postgres.pw` on `postgres.pgpw_dir.password` matches `password`). An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then expired ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
 
 **Abbreviation table (v1 defaults, user-editable)**
 
@@ -149,7 +149,7 @@ With an empty query the popup shows a one-line hint listing the filters, and fil
 
 Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Users will be able to edit the whole table (v1.x); the built-in rows are the defaults.
 
-**Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are shown as dots only, with no characters of the value. Stale items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
+**Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are shown as dots only, with no characters of the value. Expired items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
 
 ## Type detection (v1)
 
@@ -167,10 +167,12 @@ Detection is deterministic and local: parsers first, heuristics second, the user
 | JSON | `json:` | Parses as a JSON object or array | If a field name is secret-named (below) |
 | Env lines | `dotenv:` | Every line is `KEY=value` | If a name is secret-named (below) |
 | Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | If a `--flag` or leading `NAME=` is secret-named, or `mysql -p<password>` (below) |
-| Secret | `secret:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
+| Token | `token:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
 | Text | `text:` | Fallback | No |
 
 **Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). JSON, env lines and commands that name a secret inside them are secret as a whole, since the value shows in one preview: a JSON field name, an env line name, a `--flag` name or a `NAME=` before a command is secret-named by the same rule, with camelCase split into words (`clientSecret`), or when it ends with a secret word of five or more letters (`PGPASSWORD`, `GHTOKEN`). `-p` with the password attached counts for `mysql`, `mysqldump`, `mysqladmin`, `mariadb` and `mariadb-dump`. `*` and `!` override everything.
+
+**Names.** Badges and the type picker show the Type column (`PEM key`, `IP address`); filter chips show the filter, as typed. The token type was called `secret` before 1.0 (renamed so it is not confused with the secret flag) and is still stored under that name, so older vaults read back unchanged.
 
 **Source lists.** Known token prefixes can start from public secret-scanner rules such as gitleaks. Each detector gets unit tests with real-looking samples and near-misses.
 
@@ -205,7 +207,7 @@ The first prototype typed the value as one Unicode keystroke per character inste
 
 A normal desktop window for everything that doesn't belong in the popups: organizing, editing and settings. It opens from the tray menu (Manage…) and with Ctrl+O in the popup, which hides the popup and selects the item highlighted there. It is created when opened and destroyed when closed, so no revealed value or unsaved edit stays behind in a hidden window. When the vault is locked it shows the popup's unlock screen; locking (by hand in either window, from the tray or by the unlock policy) drops unsaved edits and revealed values in every window. An unlock that is still deriving its key when the vault locks is dropped.
 
-- **Vault tree:** on the left, items as a tree built from dotted keys (`stripe` > `test` > `secret_key`), siblings sorted by name; a key can be an item and a branch at once (`acme` and `acme.staging.token`). A secret shows a lock, other types a chip, stale items are dimmed. The filter box above it takes the search box grammar (terms, `ip:`, `*`, `@`) and uses the same ranked search; while filtering, every match is shown with its branches open and the best match is selected. ↓ in the filter box moves into the tree and ↑ on its first row moves back; in the tree ↑/↓ move, → opens a branch or goes to its first child, ← closes it or goes to the parent, and focus stays in the tree. Ctrl+F returns to the filter from anywhere. An **Expiring** button toggles the `@` filter: items that expire, stale ones last. There is no separate stale list.
+- **Vault tree:** on the left, items as a tree built from dotted keys (`stripe` > `test` > `secret_key`), siblings sorted by name; a key can be an item and a branch at once (`acme` and `acme.staging.token`). A secret shows a lock, other types a chip, expired items are dimmed. The filter box above it takes the search box grammar (terms, `ip:`, `*`, `@`) and uses the same ranked search; while filtering, every match is shown with its branches open and the best match is selected. ↓ in the filter box moves into the tree and ↑ on its first row moves back; in the tree ↑/↓ move, → opens a branch or goes to its first child, ← closes it or goes to the parent, and focus stays in the tree. Ctrl+F returns to the filter from anywhere. An **Expiring** button toggles the `@` filter: items that expire, expired ones last. There is no separate list of expired items.
 - **Details:** on the right, the selected item's key, value, type, secret flag, expiry, aliases, note, and created / updated / last used times, all edited in place. **Copy** puts the value on the clipboard with the rules above. Nothing is saved until **Save changes** (Ctrl+S); unsaved edits are kept until the user saves or discards them, and selecting another item or closing the window asks first. The value is masked for secrets and a one-line preview otherwise; **Reveal** (Ctrl+R) shows it for 10 seconds, and **Edit value** fetches it the same way to edit. Changing the value detects the type again unless the user picks one. The expiry takes the save box grammar without `@` (`2h`, `2027-03-31`) or can be removed. Saving a new key renames the item in place (the KDBX entry keeps its identity, history and usage count); a key taken by another item is refused.
 - **Quick add:** the **Add** button under the tree opens a pane for saving many items in a row without the save hotkey. It starts with the selected branch (or the selected item's parent) typed in, takes the save box grammar (`*`, `!`, `@2h`) with the same live feedback (type, secret, expiry, a key that already exists, similar keys), and saves with Ctrl+S; Enter in the key field moves to the value. After each save the value is cleared and the key keeps its parent (`acme.staging.`), so the next sibling is quick to type; the items added in this pane are listed and open on click. When the key already exists, a warning shows its current preview and the button reads **Replace** (aliases and note are kept). A typed value counts as unsaved work. Bulk import (pasting an `.env` or CSV) is Later.
 - **Rename a branch:** selecting a branch shows how many items are under it and renames them all at once (`acme` to `acme-corp` renames `acme`, `acme.staging.token`, …). If any new key is taken, nothing changes.
@@ -265,7 +267,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Abbreviation table with secret-by-default names | v1 | Built-in defaults |
 | Editing the abbreviation table | v1.x | In the management window |
 | Deterministic type detection and `type:` filter | v1 | Including IP with port |
-| `*`, `!` and `@` modifiers; JWT auto-expiry; stale marking | v1 |  |
+| `*`, `!` and `@` modifiers; JWT auto-expiry; expired items dimmed | v1 |  |
 | Masked secrets in the dropdown | v1 |  |
 | Encrypted KDBX vault, master password, auto-lock | v1 |  |
 | Clipboard history exclusion, auto-clear, auto-paste | v1 |  |
