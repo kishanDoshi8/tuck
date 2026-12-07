@@ -156,6 +156,6 @@ mod tests {
     fn errors_serialize_as_code_and_message() {
         let json = serde_json::to_value(CommandError::locked()).unwrap();
         assert_eq!(json["code"], "locked");
-        assert_eq!(json["message"], "the vault is locked");
+        assert_eq!(json["message"], "The vault is locked");
     }
 }
