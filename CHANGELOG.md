@@ -14,6 +14,31 @@ things).
   programs. In the Store build, Start with Windows uses a startup task. See
   docs/RELEASING-STORE.md.
 - The release workflow can be run by hand to build both packages without a release.
+- Editing or renaming an item keeps its previous version in the vault's KeePass
+  history (up to 10), so an overwritten value can be recovered in KeePassXC.
+
+### Changed
+
+- Values that hold a secret among other text are now secret: URLs with a
+  password (`smtp://user:pw@host`), `.env` lines, JSON and commands with a
+  secret-named field (`DB_PASSWORD=`, `"clientSecret"`, `--token=`, `mysql -p…`).
+- When a search word could match more than one part of a key, the best match is
+  used, so items rank where they should.
+- `@` durations are limited to 100 years.
+
+### Fixed
+
+- A very long expiry (such as `@99999w`), a token expiring after year 9999, or
+  such a date in the vault no longer crashes tuck; dates are capped at the end
+  of 9999.
+- Pasting a URL into the search box searches for it instead of reporting
+  "unknown filter https:".
+- An address like `user:pw@example.com` is no longer shown as an email.
+- The last-used time of an item survives a reopen when it is set on insert.
+- A KDBX 3 vault is refused at unlock with a clear message instead of failing on
+  the first save.
+- Keys repeated in another case in a file edited in KeePassXC no longer make
+  items unreachable; the later copies are ignored.
 
 ## [0.2.0] - 2026-12-07
 

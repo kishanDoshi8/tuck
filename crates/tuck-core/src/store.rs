@@ -27,11 +27,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use keepass::config::{DatabaseConfig, KdfConfig, OuterCipherConfig};
 use keepass::db::{
-    CustomDataItem, CustomDataValue, DatabaseOpenError, DatabaseSaveError, EntryId, GroupId, Times,
-    fields,
+    CustomDataItem, CustomDataValue, DatabaseOpenError, DatabaseSaveError, EntryId, GroupId,
+    History, Times, fields,
 };
 use keepass::error::DatabaseKeyError;
-use keepass::{Database, DatabaseKey};
+use keepass::{Database, DatabaseKey, DatabaseVersion};
 use zeroize::Zeroizing;
 
 use crate::abbrev::Abbreviations;
@@ -58,6 +58,10 @@ struct KdfParams {
     memory: u64,
     parallelism: u32,
 }
+
+/// Earlier versions kept per item when the file sets no limit: KeePass's
+/// default.
+const DEFAULT_HISTORY_ITEMS: isize = 10;
 
 /// Close to KeePassXC's defaults for new databases: 64 MiB makes each
 /// password guess expensive on GPUs while unlocking stays under a second on a
@@ -93,6 +97,12 @@ pub enum StoreError {
     /// The in-memory database lost a group or entry it just had. A bug.
     #[error("vault structure is inconsistent")]
     Inconsistent,
+    /// The file is a KeePass database in a format tuck cannot save
+    /// (KDBX 3.1 or older). KeePassXC or KeePass can convert it to KDBX 4.
+    #[error(
+        "this vault uses an older KeePass format (KDBX 3); open it in KeePassXC and save it as KDBX 4 to use it with tuck"
+    )]
+    UnsupportedFormat,
     /// The file is not a readable KDBX database.
     #[error("cannot read vault: {0}")]
     Open(#[source] DatabaseOpenError),
@@ -238,9 +248,18 @@ impl Vault {
     /// # Errors
     ///
     /// [`StoreError::WrongPassword`] if the password does not match;
-    /// [`StoreError::Open`] if the file is not a KDBX database; I/O errors.
+    /// [`StoreError::UnsupportedFormat`] for KDBX 3.1 and older, which tuck
+    /// could read but not save; [`StoreError::Open`] if the file is not a
+    /// KDBX database; I/O errors.
     pub fn open(path: &Path, master_password: &str) -> Result<Self, StoreError> {
         let bytes = fs::read(path)?;
+        // Checked from the header, before the slow key derivation.
+        match Database::get_version(&mut bytes.as_slice())? {
+            DatabaseVersion::KDB4(_) => {}
+            DatabaseVersion::KDB3(_) | DatabaseVersion::KDB2(_) | DatabaseVersion::KDB(_) => {
+                return Err(StoreError::UnsupportedFormat);
+            }
+        }
         let key = DatabaseKey::new().with_password(master_password);
         let db = Database::parse(&bytes, key.clone())?;
         Ok(Self {
@@ -257,24 +276,40 @@ impl Vault {
     }
 
     /// Keys of all items, in file order. Entries whose title is not a valid
-    /// key (e.g. added in KeePassXC) are skipped.
+    /// key, or repeats an earlier key in another case (both possible in a
+    /// file edited in KeePassXC), are skipped: every lookup finds the first
+    /// one, so the others could never be opened or changed.
     pub fn keys(&self) -> Vec<Key> {
         let Some(group) = self.group_id().and_then(|id| self.db.group(id)) else {
             return Vec::new();
         };
-        group
-            .entries()
-            .filter_map(|e| e.get_title().and_then(|title| Key::parse(title).ok()))
-            .collect()
+        let mut keys: Vec<Key> = Vec::new();
+        for entry in group.entries() {
+            if let Some(key) = entry.get_title().and_then(|title| Key::parse(title).ok())
+                && !keys.iter().any(|seen| seen.same_as(&key))
+            {
+                keys.push(key);
+            }
+        }
+        keys
     }
 
-    /// All items, with values. Prefer [`Vault::keys`] and [`Vault::get`] when
-    /// values are not needed, so fewer secrets are copied around.
+    /// All items, with values, skipping the same entries as [`Vault::keys`].
+    /// Prefer [`Vault::keys`] and [`Vault::get`] when values are not needed,
+    /// so fewer secrets are copied around.
     pub fn entries(&self) -> Vec<Entry> {
         let Some(group) = self.group_id().and_then(|id| self.db.group(id)) else {
             return Vec::new();
         };
-        group.entries().filter_map(|e| read_entry(&e)).collect()
+        let mut entries: Vec<Entry> = Vec::new();
+        for found in group.entries() {
+            if let Some(entry) = read_entry(&found)
+                && !entries.iter().any(|seen| seen.key.same_as(&entry.key))
+            {
+                entries.push(entry);
+            }
+        }
+        entries
     }
 
     /// The item saved under `key` (ignoring case), if any.
@@ -306,12 +341,14 @@ impl Vault {
 
     /// Replaces the item with the same key (ignoring case; the stored key
     /// takes `entry.key`'s spelling). Keeps the original creation time and
-    /// sets the modification time to now.
+    /// sets the modification time to now. The previous version goes into the
+    /// entry's KDBX history, as in KeePass apps.
     ///
     /// # Errors
     ///
     /// [`StoreError::NotFound`] if no item has this key.
     pub fn update(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        self.keep_history(&entry.key)?;
         let mut target = self.entry_mut(&entry.key)?;
         let created = target.times.creation;
         write_entry(&mut target, entry);
@@ -345,6 +382,7 @@ impl Vault {
         if !old.same_as(new) && self.find(new).is_some() {
             return Err(StoreError::Duplicate(new.to_string()));
         }
+        self.keep_history(old)?;
         let mut target = self.entry_mut(old)?;
         set_title(&mut target, new);
         Ok(())
@@ -529,6 +567,58 @@ impl Vault {
                     .is_some_and(|title| title.eq_ignore_ascii_case(&wanted))
             })
             .map(|e| e.id())
+    }
+
+    /// Files the item's current state in its KDBX history before a change,
+    /// keeping at most the file's history limit (KeePass's "maximum history
+    /// items", 10 by default; negative means no limit). Lets a user recover
+    /// an overwritten value in KeePassXC.
+    fn keep_history(&mut self, key: &Key) -> Result<(), StoreError> {
+        let id = self
+            .find(key)
+            .ok_or_else(|| StoreError::NotFound(key.to_string()))?;
+        let limit = self
+            .db
+            .meta
+            .history_max_items
+            .unwrap_or(DEFAULT_HISTORY_ITEMS);
+        self.db
+            .entry_mut(id)
+            .ok_or(StoreError::Inconsistent)?
+            .track_changes();
+        let Ok(limit) = usize::try_from(limit) else {
+            return Ok(());
+        };
+        if self.has_attachments(id) {
+            // Attachment references are tied to history positions inside the
+            // keepass crate; leave such entries (added in another app) alone.
+            return Ok(());
+        }
+        let mut target = self.db.entry_mut(id).ok_or(StoreError::Inconsistent)?;
+        if let Some(history) = target.history.as_mut()
+            && history.get_entries().len() > limit
+        {
+            let mut trimmed = History::default();
+            // add_entry inserts at the front, so add the kept ones oldest first.
+            for version in history.get_entries().iter().take(limit).rev() {
+                trimmed.add_entry(version.clone());
+            }
+            *history = trimmed;
+        }
+        Ok(())
+    }
+
+    /// Whether the entry or any of its earlier versions has an attachment.
+    fn has_attachments(&self, id: EntryId) -> bool {
+        let Some(entry) = self.db.entry(id) else {
+            return false;
+        };
+        if entry.attachments().next().is_some() {
+            return true;
+        }
+        (0..)
+            .map_while(|index| entry.historical(index))
+            .any(|version| version.attachments().next().is_some())
     }
 
     fn entry_mut(&mut self, key: &Key) -> Result<keepass::db::EntryMut<'_>, StoreError> {
@@ -1136,6 +1226,89 @@ mod tests {
             .filter_map(|e| e.get_title().map(String::from))
             .collect();
         assert!(titles.iter().any(|t| t == "Example login"), "{titles:?}");
+    }
+
+    fn history_len(vault: &Vault, text: &str) -> usize {
+        let id = vault.find(&key(text)).unwrap();
+        let entry = vault.db.entry(id).unwrap();
+        (0..).map_while(|index| entry.historical(index)).count()
+    }
+
+    #[test]
+    fn edits_keep_earlier_versions_in_history() {
+        let dir = TestDir::new("history");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        let mut changed = sample();
+        changed.value = Zeroizing::new(String::from("fake-secret-value-456"));
+        vault.update(&changed).unwrap();
+        vault
+            .rename(
+                &key("stripe.test.secret_key"),
+                &key("stripe.sandbox.secret_key"),
+            )
+            .unwrap();
+        vault.save().unwrap();
+
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(history_len(&reopened, "stripe.sandbox.secret_key"), 2);
+        let id = reopened.find(&key("stripe.sandbox.secret_key")).unwrap();
+        let entry = reopened.db.entry(id).unwrap();
+        let oldest = entry.historical(1).unwrap();
+        assert_eq!(oldest.get_password(), Some("fake-secret-value-123"));
+    }
+
+    #[test]
+    fn history_is_trimmed_to_the_file_limit() {
+        let dir = TestDir::new("history-limit");
+        let mut vault = create(&dir);
+        vault.db.meta.history_max_items = Some(3);
+        vault.insert(&sample()).unwrap();
+        for n in 0..5 {
+            let mut changed = sample();
+            changed.value = Zeroizing::new(format!("fake-secret-value-{n}"));
+            vault.update(&changed).unwrap();
+        }
+        assert_eq!(history_len(&vault, "stripe.test.secret_key"), 3);
+        let id = vault.find(&key("stripe.test.secret_key")).unwrap();
+        let entry = vault.db.entry(id).unwrap();
+        // Newest first: the value before the last update.
+        assert_eq!(
+            entry.historical(0).unwrap().get_password(),
+            Some("fake-secret-value-3")
+        );
+    }
+
+    #[test]
+    fn kdbx3_files_are_refused_with_a_clear_error() {
+        let dir = TestDir::new("kdbx3");
+        // KDBX signature, then minor version 1 and major version 3.
+        let mut header = vec![0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5];
+        header.extend_from_slice(&[0x01, 0x00, 0x03, 0x00]);
+        header.extend_from_slice(&[0; 64]);
+        fs::write(dir.vault_path(), header).unwrap();
+        let result = Vault::open(&dir.vault_path(), PASSWORD);
+        assert!(
+            matches!(result, Err(StoreError::UnsupportedFormat)),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn case_duplicates_from_other_apps_are_skipped() {
+        let dir = TestDir::new("case-duplicates");
+        let mut vault = create(&dir);
+        vault.insert(&plain("acme.staging.host")).unwrap();
+        let group_id = vault.group_id().unwrap();
+        let mut group = vault.db.group_mut(group_id).unwrap();
+        let mut copy = group.add_entry();
+        copy.set_unprotected(fields::TITLE, "ACME.staging.host");
+        copy.set_protected(fields::PASSWORD, "192.0.2.20");
+
+        assert_eq!(vault.keys(), [key("acme.staging.host")]);
+        let entries = vault.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].value.as_str(), "fake-value");
     }
 
     #[test]

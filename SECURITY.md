@@ -66,6 +66,11 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 - Keyloggers capturing the master password.
 - Values the user copied elsewhere before saving.
 - Weak master passwords (we can encourage, not enforce).
+- Old values after an edit: the previous versions of an item (up to 10) stay in
+  the vault's KeePass history, encrypted like the rest of the file, so a value can
+  be recovered after an accidental overwrite. To remove a leaked value for good,
+  delete the item and save it again, or clear its history in KeePassXC. The rolling
+  backups next to the vault also keep earlier versions.
 
 ### Known limitations and open questions
 
