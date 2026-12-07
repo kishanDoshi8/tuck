@@ -53,6 +53,16 @@ things).
   of quitting.
 - Turning on Start with Windows shows why when Windows refuses it (for example,
   tuck turned off in Windows startup apps) instead of showing it as on.
+- F5, Ctrl+P, the page's find bar, Alt+Left and the right-click page menu no
+  longer act on tuck's windows like on a web page.
+- Pressing Enter right after typing in the save box uses what was typed, not
+  the check from a keystroke before.
+- After a failed save, the key field keeps focus.
+- Reopening the popup right after a save no longer closes it again.
+- A hotkey of Shift plus a letter is refused: it would block typing that
+  capital everywhere.
+- Faint text (placeholders, paths, counts) is easier to read in both themes,
+  and the popup's fields have names for screen readers.
 
 ## [0.2.0] - 2026-12-07
 

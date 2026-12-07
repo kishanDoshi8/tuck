@@ -201,6 +201,11 @@ function HotkeyField({ label, mode, value, onSaved }: HotkeyProps) {
     }
     const combo = comboOf(event);
     if (!combo) return;
+    if (!hasModifier(event) && !/^F\d+$/.test(event.code)) {
+      // Shift+K alone would swallow every capital K typed anywhere in Windows.
+      setError("Use Ctrl, Alt or Win with the key (Shift alone is not enough).");
+      return;
+    }
     // Registering needs the old hotkeys back first, so a failed change keeps them.
     setRecording(false);
     await suspendHotkeys(false);
@@ -227,6 +232,12 @@ function HotkeyField({ label, mode, value, onSaved }: HotkeyProps) {
       {error && <span className="field-help status-error">{error}</span>}
     </div>
   );
+}
+
+/** Whether a hotkey has a modifier that typing does not use: Shift is used
+ * for capitals, so it does not count. */
+function hasModifier(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.altKey || event.metaKey;
 }
 
 /** `Ctrl+Alt+K` from a key press, in the form config.json uses; null until a

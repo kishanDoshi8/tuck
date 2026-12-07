@@ -39,6 +39,11 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
   const [busy, setBusy] = useState(false);
   const keyRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef<HTMLTextAreaElement>(null);
+  // The timer that closes the popup after a save. Cleared when the view goes
+  // away, so it cannot close a popup the user reopened in the meantime.
+  const closeTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
   useEffect(() => {
     clipboardText().then(
@@ -81,20 +86,33 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
   }, [editingValue]);
 
   async function save(overwrite: boolean) {
-    if (busy || !check) return;
+    if (busy) return;
     if (!value.trim()) {
       setError("The value is empty. Press Tab to type one.");
       return;
     }
-    if (!check.key) {
-      setError(check.error ?? "Type a key, e.g. stripe.test.secret_key");
-      return;
-    }
-    if (check.existing && !overwrite) {
-      setError(`${check.existing.key} already exists. Ctrl+Enter replaces it.`);
-      return;
-    }
     setBusy(true);
+    // The check shown can be a keystroke behind (it runs after each change),
+    // so decide on a fresh one for exactly what will be saved.
+    let fresh: SaveCheck;
+    try {
+      fresh = await checkSave(input, value);
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+      return;
+    }
+    setCheck(fresh);
+    const refusal = !fresh.key
+      ? (fresh.error ?? "Type a key, e.g. stripe.test.secret_key")
+      : fresh.existing && !overwrite
+        ? `${fresh.existing.key} already exists. Ctrl+Enter replaces it.`
+        : "";
+    if (refusal) {
+      setError(refusal);
+      setBusy(false);
+      return;
+    }
     setError("");
     try {
       const outcome = await saveItem({
@@ -102,12 +120,12 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
         value,
         overwrite,
         fromClipboard,
-        utcOffsetSeconds: utcOffsetSeconds(check.expiryDate),
+        utcOffsetSeconds: utcOffsetSeconds(fresh.expiryDate),
       });
       setValue("");
       const note = outcome.clipboardNote ? ` · ${outcome.clipboardNote}` : "";
       setDone(`Saved ${outcome.key}${note}`);
-      setTimeout(() => void hide(), DONE_MS);
+      closeTimer.current = window.setTimeout(() => void hide(), DONE_MS);
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -174,7 +192,10 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
           onKeyDown={onKeyKeyDown}
           onFocus={() => setEditingValue(false)}
           spellCheck={false}
-          disabled={busy}
+          aria-label="Key to save the value under"
+          // Read-only rather than disabled while saving: a disabled field
+          // loses focus, and after an error the user could not type on.
+          readOnly={busy}
         />
       </div>
 
@@ -213,6 +234,7 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
             }}
             onKeyDown={onValueKeyDown}
             spellCheck={false}
+            aria-label="Value"
             rows={4}
           />
         ) : (
@@ -254,7 +276,10 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
       </div>
 
       {message && (
-        <p className={error || (!done && check?.error) ? "status status-error" : "status"}>
+        <p
+          className={error || (!done && check?.error) ? "status status-error" : "status"}
+          role="status"
+        >
           {message}
         </p>
       )}
