@@ -39,7 +39,7 @@ that block unsigned programs. Why: [ADR 0004](decisions/0004-msix-store-package.
      paste into the previously focused window, session lock notifications and
      Windows Hello."
    - **Category:** Developer tools. **Privacy policy:** tuck collects nothing and has
-     no network code; link to the README or SECURITY.md.
+     no network code; link to PRIVACY.md.
 4. Submit. Certification usually takes one to three days; Microsoft signs the
    package and publishes it.
 
