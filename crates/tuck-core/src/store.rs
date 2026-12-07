@@ -943,7 +943,9 @@ mod tests {
         let dir = TestDir::new("far-future");
         let mut vault = create(&dir);
         let mut entry = sample();
-        let far = UNIX_EPOCH + Duration::from_secs(u64::from(u32::MAX) * 1_000);
+        // Year 20000: past what a KDBX file holds, but still a valid
+        // SystemTime on Windows, which stops in the year 30828.
+        let far = UNIX_EPOCH + Duration::from_secs(569_000_000_000);
         entry.expires_at = Some(far);
         entry.last_used_at = Some(far);
         vault.insert(&entry).unwrap();
