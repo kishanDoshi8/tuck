@@ -72,7 +72,7 @@ pub fn check_save(
         key: None,
         error: None,
         kind: kind.filter_name(),
-        secret: kind.is_secret_by_default(),
+        secret: abbreviations.is_secret_value(value, kind),
         expiry: None,
         expiry_date: None,
         existing: None,
@@ -85,7 +85,7 @@ pub fn check_save(
     }
     match parse_save_input(input) {
         Ok(request) => {
-            check.secret = request.is_secret(kind, &abbreviations);
+            check.secret = request.is_secret(value, kind, &abbreviations);
             if let Some(expiry) = request.expiry {
                 check.expiry = Some(describe_expiry(expiry));
             }
@@ -146,7 +146,7 @@ pub async fn save_item(
             request.key.clone(),
             &value,
             kind,
-            request.is_secret(kind, &abbreviations),
+            request.is_secret(&value, kind, &abbreviations),
         );
         // An `@` typed by the user wins over the token's own `exp`.
         entry.expires_at = request

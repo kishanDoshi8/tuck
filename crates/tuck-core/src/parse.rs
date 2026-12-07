@@ -52,11 +52,12 @@ pub struct Date {
 
 impl SaveRequest {
     /// Whether the saved item will be secret (docs/SPEC.md, "Type detection",
-    /// Priority): a typed `*` or `!` wins; otherwise the value's type or a
-    /// secret-named key segment makes it secret.
-    pub fn is_secret(&self, kind: ValueKind, abbreviations: &Abbreviations) -> bool {
+    /// Priority): a typed `*` or `!` wins; otherwise the value (its type, or a
+    /// secret-named field inside it) or a secret-named key segment makes it
+    /// secret.
+    pub fn is_secret(&self, value: &str, kind: ValueKind, abbreviations: &Abbreviations) -> bool {
         self.secret.unwrap_or_else(|| {
-            kind.is_secret_by_default() || abbreviations.is_secret_name(&self.key)
+            abbreviations.is_secret_value(value, kind) || abbreviations.is_secret_name(&self.key)
         })
     }
 }
@@ -462,7 +463,16 @@ mod tests {
     fn secret_for(input: &str, kind: ValueKind) -> bool {
         parse_save_input(input)
             .unwrap()
-            .is_secret(kind, &Abbreviations::default())
+            .is_secret("", kind, &Abbreviations::default())
+    }
+
+    #[test]
+    fn secret_named_fields_in_the_value_make_it_secret() {
+        let request = parse_save_input("acme.staging.config").unwrap();
+        let value = "HOST=example.com\nAPI_TOKEN=fake-token-123";
+        assert!(request.is_secret(value, ValueKind::EnvLines, &Abbreviations::default()));
+        let marked = parse_save_input("!acme.staging.config").unwrap();
+        assert!(!marked.is_secret(value, ValueKind::EnvLines, &Abbreviations::default()));
     }
 
     #[test]

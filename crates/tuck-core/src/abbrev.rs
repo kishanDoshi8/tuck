@@ -13,6 +13,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
+use crate::detect::ValueKind;
 use crate::key::Key;
 use crate::tables::{self, AbbreviationRow};
 
@@ -75,15 +76,93 @@ impl Abbreviations {
     /// or expanded: `postgres.local.password`, `aws.dev.access_key_id`,
     /// `acme.prod.db_pw`.
     pub fn is_secret_name(&self, key: &Key) -> bool {
-        let secret_names = || {
-            self.rows
-                .iter()
-                .filter(|row| row.secret)
-                .flat_map(|row| row.shorts.iter().chain(&row.expansions))
-        };
         key.segments()
             .iter()
-            .any(|segment| secret_names().any(|name| contains_word(segment, name)))
+            .any(|segment| self.is_secret_word(segment))
+    }
+
+    /// `true` if a value of this kind is secret by default, or names a secret
+    /// inside it: a dotenv line `DB_PASSWORD=...`, a JSON field
+    /// `"clientSecret"`, a command with `--token=...`, `PGPASSWORD=... psql` or
+    /// `mysql -p...`. Such values hold a secret among other text, so the whole
+    /// value is masked (docs/SPEC.md, "Type detection").
+    pub fn is_secret_value(&self, value: &str, kind: ValueKind) -> bool {
+        if kind.is_secret_by_default() {
+            return true;
+        }
+        match kind {
+            ValueKind::EnvLines => value.lines().any(|line| {
+                let line = line.trim();
+                let line = line.strip_prefix("export ").unwrap_or(line);
+                line.split_once('=')
+                    .is_some_and(|(name, _)| self.is_secret_field(name.trim()))
+            }),
+            ValueKind::Json => serde_json::from_str::<serde_json::Value>(value.trim())
+                .is_ok_and(|json| self.json_names_a_secret(&json)),
+            ValueKind::Command => self.command_names_a_secret(value),
+            _ => false,
+        }
+    }
+
+    /// `true` if `name` contains a name from a secret row as a whole word.
+    /// camelCase is split first, so `clientSecret` counts like `client_secret`.
+    fn is_secret_word(&self, name: &str) -> bool {
+        let name = split_camel_case(name);
+        self.rows
+            .iter()
+            .filter(|row| row.secret)
+            .flat_map(|row| row.shorts.iter().chain(&row.expansions))
+            .any(|word| contains_word(&name, word))
+    }
+
+    /// Like [`Self::is_secret_word`], for a field name inside a value. Such
+    /// names are often run together (`PGPASSWORD`, `GHTOKEN`), so a name that
+    /// ends with a long secret word also counts; short words like `key` would
+    /// catch `HOTKEY` and `MONKEY`, so they must stand alone.
+    fn is_secret_field(&self, name: &str) -> bool {
+        const MIN_SUFFIX_LEN: usize = 5;
+        let lower = name.to_ascii_lowercase();
+        self.is_secret_word(name)
+            || self
+                .rows
+                .iter()
+                .filter(|row| row.secret)
+                .flat_map(|row| &row.expansions)
+                .any(|word| word.len() >= MIN_SUFFIX_LEN && lower.ends_with(word.as_str()))
+    }
+
+    fn json_names_a_secret(&self, json: &serde_json::Value) -> bool {
+        match json {
+            serde_json::Value::Object(map) => map
+                .iter()
+                .any(|(name, inner)| self.is_secret_field(name) || self.json_names_a_secret(inner)),
+            serde_json::Value::Array(items) => {
+                items.iter().any(|inner| self.json_names_a_secret(inner))
+            }
+            _ => false,
+        }
+    }
+
+    fn command_names_a_secret(&self, command: &str) -> bool {
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let program = words
+            .iter()
+            .find(|word| !is_env_assignment(word))
+            .copied()
+            .unwrap_or_default();
+        let takes_attached_password =
+            tables::PASSWORD_SHORT_FLAG_BINARIES.contains(&program.to_ascii_lowercase().as_str());
+        words.iter().any(|word| {
+            if let Some(flag) = word.strip_prefix("--") {
+                let name = flag.split('=').next().unwrap_or_default();
+                return self.is_secret_field(name);
+            }
+            if is_env_assignment(word) {
+                let name = word.split('=').next().unwrap_or_default();
+                return self.is_secret_field(name);
+            }
+            takes_attached_password && word.len() > 2 && word.starts_with("-p")
+        })
     }
 }
 
@@ -96,6 +175,28 @@ impl Default for Abbreviations {
                 .collect(),
         )
     }
+}
+
+/// `NAME=value` before a command, as in `PGPASSWORD=x psql`.
+fn is_env_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// `clientSecret` becomes `client_Secret`, so its words can be matched like
+/// a key segment's. Runs of capitals (`DB_PASSWORD`, `APIKey`) stay whole.
+fn split_camel_case(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    let mut previous_lower = false;
+    for c in name.chars() {
+        if c.is_ascii_uppercase() && previous_lower {
+            out.push('_');
+        }
+        previous_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+        out.push(c);
+    }
+    out
 }
 
 /// `true` if `word` appears in `segment` bounded by the segment's start or end
@@ -128,6 +229,63 @@ mod tests {
 
     fn key(s: &str) -> Key {
         Key::parse(s).unwrap()
+    }
+
+    #[test]
+    fn values_naming_a_secret_are_secret() {
+        let table = Abbreviations::default();
+        let secret = [
+            (
+                ValueKind::EnvLines,
+                "HOST=example.com\nDB_PASSWORD=fake-password-123",
+            ),
+            (ValueKind::EnvLines, "export GITHUB_TOKEN=fake-token-123"),
+            (
+                ValueKind::Json,
+                r#"{"host":"example.com","clientSecret":"fake-secret"}"#,
+            ),
+            (ValueKind::Json, r#"[{"auth":{"api_key":"fake-key-123"}}]"#),
+            (
+                ValueKind::Command,
+                "curl --token=fake-token-123 https://example.com",
+            ),
+            (
+                ValueKind::Command,
+                "vault login --password fake-password-123",
+            ),
+            (
+                ValueKind::Command,
+                "PGPASSWORD=fake-password-123 psql -h 192.0.2.10",
+            ),
+            (
+                ValueKind::Command,
+                "mysql -u app -pfake-password-123 -h 192.0.2.10",
+            ),
+            (ValueKind::Jwt, "anything"),
+        ];
+        for (kind, value) in secret {
+            assert!(table.is_secret_value(value, kind), "{value}");
+        }
+        let plain = [
+            (ValueKind::EnvLines, "HOST=example.com\nPORT=5432"),
+            (ValueKind::Json, r#"{"host":"example.com","keyboard":"us"}"#),
+            (ValueKind::Command, "ssh -p 2222 dev@192.0.2.10"),
+            (ValueKind::Command, "docker run --name web nginx"),
+            (
+                ValueKind::Text,
+                "DB_PASSWORD=fake-password-123 is in the wiki",
+            ),
+        ];
+        for (kind, value) in plain {
+            assert!(!table.is_secret_value(value, kind), "{value}");
+        }
+    }
+
+    #[test]
+    fn camel_case_is_split_into_words() {
+        assert_eq!(split_camel_case("clientSecret"), "client_Secret");
+        assert_eq!(split_camel_case("DB_PASSWORD"), "DB_PASSWORD");
+        assert_eq!(split_camel_case("apiKey2"), "api_Key2");
     }
 
     #[test]

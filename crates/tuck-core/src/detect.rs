@@ -214,7 +214,8 @@ fn is_pem_key(value: &str) -> bool {
         && value.contains("-----END ")
 }
 
-/// A database/broker URI (`postgres://...`, `jdbc:...`) or
+/// A database/broker URI (`postgres://...`, `jdbc:...`), any URI with a
+/// password in it (`smtp://user:pw@host`, `https://user:pw@host`), or
 /// `Server=...;Password=...` style pairs.
 fn is_connection_string(value: &str) -> bool {
     if has_whitespace(value) {
@@ -225,11 +226,26 @@ fn is_connection_string(value: &str) -> bool {
     if value.to_ascii_lowercase().starts_with("jdbc:") {
         return true;
     }
-    if let Some((scheme, _)) = value.split_once("://") {
-        return tables::CONNECTION_SCHEMES.contains(&scheme.to_ascii_lowercase().as_str());
+    if let Some((scheme, rest)) = value.split_once("://") {
+        return tables::CONNECTION_SCHEMES.contains(&scheme.to_ascii_lowercase().as_str())
+            || has_password(rest);
     }
     let pairs: Vec<&str> = value.split(';').filter(|p| !p.is_empty()).collect();
     looks_like_pairs(&pairs, tables::CONNECTION_HOST_KEYS)
+}
+
+/// The part of a URI after `scheme://` starts with `user:password@`. Only the
+/// authority counts: an `@` later in the path or query is not a login.
+fn has_password(after_scheme: &str) -> bool {
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    authority.rsplit_once('@').is_some_and(|(userinfo, _host)| {
+        userinfo
+            .split_once(':')
+            .is_some_and(|(_, password)| !password.is_empty())
+    })
 }
 
 /// At least two `key=value` pairs, one of them naming a host.
@@ -257,8 +273,10 @@ fn is_ip(value: &str) -> bool {
 
 /// Simple address syntax: one `@`, no spaces, and a dot in the domain.
 /// Deliberately loose: the goal is a type badge, not RFC 5322 validation.
+/// `:` and `/` are refused so a `user:pw@host` login is never shown as an
+/// address (with a scheme it is a connection string, checked first).
 fn is_email(value: &str) -> bool {
-    if has_whitespace(value) {
+    if has_whitespace(value) || value.contains([':', '/']) {
         return false;
     }
     let Some((local, domain)) = value.split_once('@') else {
@@ -453,6 +471,30 @@ mod tests {
             detect("jdbc:postgresql://localhost:5432/app"),
             ValueKind::ConnectionString
         );
+    }
+
+    #[test]
+    fn any_uri_with_a_password_is_a_connection_string() {
+        for login in [
+            "smtp://mailer:fake-password-123@mail.example.com:587",
+            "https://deploy:fake-password-123@example.com/repo.git",
+            "ftp://user:fake-pw@192.0.2.10/",
+        ] {
+            assert_eq!(detect(login), ValueKind::ConnectionString, "{login}");
+            assert!(ValueKind::ConnectionString.is_secret_by_default());
+        }
+        // A user without a password, or an @ outside the host part, is not a login.
+        assert_eq!(detect("https://user@example.com/"), ValueKind::Url);
+        assert_eq!(detect("https://example.com/@team:docs"), ValueKind::Url);
+    }
+
+    #[test]
+    fn logins_without_a_scheme_are_not_emails() {
+        assert_ne!(
+            detect("user:fake-password-123@example.com"),
+            ValueKind::Email
+        );
+        assert_ne!(detect("example.com/dev@example.com"), ValueKind::Email);
     }
 
     #[test]

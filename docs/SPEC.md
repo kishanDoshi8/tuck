@@ -159,18 +159,18 @@ Detection is deterministic and local: parsers first, heuristics second, the user
 | --- | --- | --- | --- |
 | JWT | `jwt:` | Three base64url parts; header decodes to JSON with `alg`. Reads `exp` for expiry. | Yes |
 | PEM key | `key:` | `-----BEGIN ... KEY-----` block | Yes |
-| Connection string | `conn:` | URI scheme like `postgres://`, or `Server=...;Password=...` pairs | Yes |
+| Connection string | `conn:` | URI scheme like `postgres://`, any URI with a password (`smtp://user:pw@host`, `https://user:pw@host`), or `Server=...;Password=...` pairs | Yes |
 | URL | `url:` | Parses as http(s) URL | No |
 | IP address | `ip:` | IPv4 or IPv6, with or without a port (`203.0.113.10`, `203.0.113.10:5432`, `[2001:db8::1]:8080`). The port shows in the type badge and is searchable. | No |
-| Email | `email:` | Address syntax | No |
+| Email | `email:` | Address syntax, without `:` or `/` (so `user:pw@host` is never an address) | No |
 | UUID | `uuid:` | 8-4-4-4-12 hex pattern | No |
-| JSON | `json:` | Parses as a JSON object or array | No (children judged separately) |
-| Env lines | `dotenv:` | Every line is `KEY=value` | No (children judged separately) |
-| Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | No |
+| JSON | `json:` | Parses as a JSON object or array | If a field name is secret-named (below) |
+| Env lines | `dotenv:` | Every line is `KEY=value` | If a name is secret-named (below) |
+| Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | If a `--flag` or leading `NAME=` is secret-named, or `mysql -p<password>` (below) |
 | Secret | `secret:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
 | Text | `text:` | Fallback | No |
 
-**Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). `*` and `!` override everything.
+**Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). JSON, env lines and commands that name a secret inside them are secret as a whole, since the value shows in one preview: a JSON field name, an env line name, a `--flag` name or a `NAME=` before a command is secret-named by the same rule, with camelCase split into words (`clientSecret`), or when it ends with a secret word of five or more letters (`PGPASSWORD`, `GHTOKEN`). `-p` with the password attached counts for `mysql`, `mysqldump`, `mysqladmin`, `mariadb` and `mariadb-dump`. `*` and `!` override everything.
 
 **Source lists.** Known token prefixes can start from public secret-scanner rules such as gitleaks. Each detector gets unit tests with real-looking samples and near-misses.
 
