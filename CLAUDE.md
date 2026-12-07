@@ -57,7 +57,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     lock.rs (unlock policy), config.rs, log.rs (error log)
     platform/         OS integration (auto-paste, session lock, Windows Hello, start
                       with Windows, single instance); all unsafe code
-docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md
+docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md
 .claude/              settings, hooks, skills for Claude Code
 ```
 

@@ -19,10 +19,18 @@ name: Release
 #
 # Run it by hand (Actions, Release, Run workflow) to build both packages from
 # a branch without a release, for testing: the artifacts are kept on the run.
+# Tick "rehearse" to also run the release job up to the release itself: it
+# checks the files and prints the notes, but attests nothing and creates no
+# release.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      rehearse:
+        description: Also rehearse the release job (no attestation, no release)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,7 +66,46 @@ jobs:
             echo "::error::tag $TAG does not match version $version"
             exit 1
           fi
+          # The release notes point to the CHANGELOG, so it must have the
+          # version's section (step 1 of CONTRIBUTING.md, "Releasing").
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            if [ "$IS_TAG" = "true" ]; then
+              echo "::error::CHANGELOG.md has no section for $version"
+              exit 1
+            fi
+            echo "::warning::CHANGELOG.md has no section for $version"
+          fi
+          # Entries left under Unreleased were probably meant for this version.
+          unreleased=$(awk '/^## \[Unreleased\]/ {on=1; next} /^## / {on=0} on && /^- /' CHANGELOG.md | wc -l)
+          if [ "$IS_TAG" = "true" ] && [ "$unreleased" -gt 0 ]; then
+            echo "::warning::CHANGELOG.md still has $unreleased entries under Unreleased"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The Store package carries either the identity reserved in Partner
+      # Center (all four variables) or the build script's test placeholders
+      # (none). A mix would be neither, so it fails. Placeholders only warn:
+      # the GitHub release does not need the Store, and Partner Center
+      # rejects such a package at upload anyway.
+      - name: Store identity
+        shell: bash
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: |
+          set_count=0
+          missing=""
+          for name in MSIX_IDENTITY_NAME MSIX_PUBLISHER MSIX_PUBLISHER_DISPLAY_NAME MSIX_DISPLAY_NAME; do
+            if [ -n "${!name}" ]; then set_count=$((set_count + 1)); else missing="$missing $name"; fi
+          done
+          if [ "$set_count" -eq 4 ]; then exit 0; fi
+          if [ "$set_count" -gt 0 ]; then
+            echo "::error::repository variables not set:$missing (set all four or none; docs/RELEASING-STORE.md)"
+            exit 1
+          fi
+          echo "::warning::no Store identity variables: the Store package has test placeholders and cannot be uploaded (docs/RELEASING-STORE.md)"
 
       # No build cache here: a release is built from a clean checkout so
       # nothing from other workflow runs can end up in the installer.
@@ -117,8 +164,9 @@ jobs:
 
   release:
     needs: build
-    # A run by hand only builds; releases come from tags.
-    if: github.ref_type == 'tag'
+    # Releases come from tags. A run by hand only builds, unless it rehearses:
+    # then this job runs with the attestation and release steps skipped.
+    if: github.ref_type == 'tag' || inputs.rehearse
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the draft release and upload files
@@ -135,9 +183,23 @@ jobs:
           name: store-package
           path: store
 
+      # Fails before attesting when a file the release needs is missing.
+      - name: Release files
+        shell: bash
+        run: |
+          installers=$(find dist -name '*.exe')
+          if [ -z "$installers" ]; then echo "::error::no installer"; exit 1; fi
+          if [ ! -f dist/SHA256SUMS.txt ]; then echo "::error::no SHA256SUMS.txt"; exit 1; fi
+          # The sums were written on Windows: CRLF line ends, bare file names.
+          diff <(cd dist && find . -name '*.exe' -exec sha256sum {} + | sed 's|  .*/|  |' | sort) \
+            <(tr -d '\r' < dist/SHA256SUMS.txt | sort)
+          ls -l store
+
       # Records, signed by GitHub, that this workflow built the installer from
       # this commit; anyone can check it with `gh attestation verify`.
-      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+      # Attestations are public and permanent, so a rehearsal skips this.
+      - if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: |
             dist/**/*.exe
@@ -148,6 +210,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          REHEARSE: ${{ github.ref_type != 'tag' }}
         run: |
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
@@ -161,6 +224,11 @@ jobs:
 
           Changes: see CHANGELOG.md.
           EOF
+          files="$(find dist -name '*.exe') dist/SHA256SUMS.txt"
+          if [ "$REHEARSE" = "true" ]; then
+            echo "Rehearsal: would run gh release create $TAG --draft $prerelease with $files and these notes:"
+            cat notes.md
+            exit 0
+          fi
           gh release create "$TAG" --repo "$REPO" --draft $prerelease \
-            --title "tuck $TAG" --notes-file notes.md \
-            $(find dist -name '*.exe') $(find dist -name SHA256SUMS.txt)
+            --title "tuck $TAG" --notes-file notes.md $files
