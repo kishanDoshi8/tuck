@@ -56,6 +56,14 @@ $icons = Join-Path $root "app/src-tauri/icons"
 foreach ($name in "Square44x44Logo.png", "Square150x150Logo.png", "StoreLogo.png") {
     Copy-Item (Join-Path $icons $name) (Join-Path $layout "Assets/$name")
 }
+# The dependencies' license texts (scripts/third_party_notices.py). The release
+# workflow always writes them; a local test build may go without.
+$notices = Join-Path $root "THIRD-PARTY-NOTICES.txt"
+if (Test-Path $notices) {
+    Copy-Item $notices (Join-Path $layout "THIRD-PARTY-NOTICES.txt")
+} else {
+    Write-Warning "no THIRD-PARTY-NOTICES.txt; run scripts/third_party_notices.py first"
+}
 
 $manifest = Get-Content -Raw (Join-Path $PSScriptRoot "AppxManifest.xml")
 # The longer name first: __PUBLISHER__ is part of __PUBLISHER_DISPLAY_NAME__.

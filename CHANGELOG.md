@@ -20,6 +20,8 @@ Release candidate for 1.0, for a week of testing.
 - A small error log with an "Open log folder" button in Settings. It never holds
   values or key names.
 - The tuck icon.
+- THIRD-PARTY-NOTICES.txt, installed next to tuck.exe: the licenses of the
+  libraries tuck includes.
 - A Microsoft Store (MSIX) package, built by the release workflow and signed by
   Microsoft when published, so tuck installs on machines that block unsigned
   programs. In the Store build, Start with Windows uses a startup task. See

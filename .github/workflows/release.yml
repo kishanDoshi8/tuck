@@ -121,9 +121,15 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      # The license texts of the dependencies, installed next to tuck.exe
+      # (tauri.notices.conf.json) and put in the Store package.
+      - name: Third-party notices
+        shell: bash
+        run: python scripts/third_party_notices.py THIRD-PARTY-NOTICES.txt
+
       - name: Build installer
         working-directory: app
-        run: npx tauri build --bundles nsis -- --locked
+        run: npx tauri build --bundles nsis --config src-tauri/tauri.notices.conf.json -- --locked
 
       # Identity values come from Partner Center once the app name is
       # reserved; they are public (shown in the Store), so repository
@@ -154,6 +160,7 @@ jobs:
           path: |
             target/release/bundle/nsis/*.exe
             SHA256SUMS.txt
+            THIRD-PARTY-NOTICES.txt
           if-no-files-found: error
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -190,6 +197,7 @@ jobs:
           installers=$(find dist -name '*.exe')
           if [ -z "$installers" ]; then echo "::error::no installer"; exit 1; fi
           if [ ! -f dist/SHA256SUMS.txt ]; then echo "::error::no SHA256SUMS.txt"; exit 1; fi
+          if [ ! -f dist/THIRD-PARTY-NOTICES.txt ]; then echo "::error::no THIRD-PARTY-NOTICES.txt"; exit 1; fi
           # The sums were written on Windows: CRLF line ends, bare file names.
           diff <(cd dist && find . -name '*.exe' -exec sha256sum {} + | sed 's|  .*/|  |' | sort) \
             <(tr -d '\r' < dist/SHA256SUMS.txt | sort)
@@ -224,7 +232,7 @@ jobs:
 
           Changes: see CHANGELOG.md.
           EOF
-          files="$(find dist -name '*.exe') dist/SHA256SUMS.txt"
+          files="$(find dist -name '*.exe') dist/SHA256SUMS.txt dist/THIRD-PARTY-NOTICES.txt"
           if [ "$REHEARSE" = "true" ]; then
             echo "Rehearsal: would run gh release create $TAG --draft $prerelease with $files and these notes:"
             cat notes.md
