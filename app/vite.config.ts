@@ -13,5 +13,9 @@ export default defineConfig({
   build: {
     target: "es2022",
     outDir: "dist",
+    // WebView2 (Chromium) supports module preload natively, so Vite's
+    // polyfill is not needed; leaving it out also keeps Vite's own code
+    // out of the bundle and its notice out of THIRD-PARTY-NOTICES.txt.
+    modulePreload: { polyfill: false },
   },
 });

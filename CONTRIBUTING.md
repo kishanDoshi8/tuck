@@ -41,7 +41,9 @@ ignored by default; run them by hand on Windows with
   Vault tests create temporary files with a fake master password.
 - **No custom crypto, no network code.** Encryption is KeePass KDBX 4 via the `keepass` crate.
 - **Dependencies:** open an issue before adding one. Every dependency is code that
-  can read your secrets.
+  can read your secrets. Its license text goes into THIRD-PARTY-NOTICES.txt
+  (`python3 scripts/third_party_notices.py`); CI fails if a package ships none,
+  and then it needs an entry in the script's `FALLBACKS`.
 - **`tuck-core` stays pure:** no UI or OS code; only `store` touches the filesystem.
 - **Secrets never in `Debug`, logs, panics or error messages.**
 

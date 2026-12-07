@@ -59,6 +59,15 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # Fails when a dependency ships without a license text, so it is found
+      # here rather than in a release. The crates for the Windows target are
+      # fetched first: the notices cover what the Windows build links.
+      - name: Third-party notices
+        if: runner.os == 'Linux'
+        run: |
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          python3 scripts/third_party_notices.py "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+
       # --locked: fail if Cargo.lock is out of date instead of updating it, so
       # CI checks the same dependency versions a release builds.
       - name: Clippy
