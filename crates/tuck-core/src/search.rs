@@ -203,39 +203,105 @@ fn match_key(term: &str, key: &Key, abbreviations: &Abbreviations) -> Option<Key
         });
     }
 
-    let mut highlights = vec![Vec::new(); segments.len()];
-    let mut tier = Tier::Prefix;
-    let mut penalty = 0;
-    let mut next = 0;
-    let mut first_matched = None;
-    let mut matched = 0;
-
-    for query_segment in term.split('.') {
-        let (index, found) =
+    let query_segments: Vec<&str> = term.split('.').collect();
+    if query_segments.len() > segments.len() {
+        return None;
+    }
+    // Every way each query segment can match each key segment.
+    let matches: Vec<Vec<Option<SegmentMatch>>> = query_segments
+        .iter()
+        .map(|query_segment| {
             segments
                 .iter()
-                .enumerate()
-                .skip(next)
-                .find_map(|(index, key_segment)| {
-                    match_segment(query_segment, key_segment, abbreviations)
-                        .map(|found| (index, found))
-                })?;
-        tier = tier.max(found.tier);
-        penalty += found.penalty;
-        highlights[index] = found.positions;
-        first_matched.get_or_insert(index);
-        matched += 1;
-        next = index + 1;
-    }
+                .map(|key_segment| match_segment(query_segment, key_segment, abbreviations))
+                .collect()
+        })
+        .collect();
 
-    let span = next - first_matched.unwrap_or(0);
-    penalty += SKIPPED_SEGMENT * count(span - matched);
-    penalty += UNMATCHED_SEGMENT * count(segments.len() - matched);
+    // A query segment can match several key segments (`pw` is a subsequence
+    // of `pgpw_dir` and a prefix of `password`). Take the best assignment, not
+    // the first: the best tier, then the smallest penalty.
+    let (tier, path, mut penalty) = [Tier::Prefix, Tier::Abbreviation, Tier::Subsequence]
+        .into_iter()
+        .find_map(|limit| cheapest_path(&matches, limit).map(|(path, cost)| (limit, path, cost)))?;
+
+    let mut highlights = vec![Vec::new(); segments.len()];
+    for (query_index, &key_index) in path.iter().enumerate() {
+        if let Some(found) = &matches[query_index][key_index] {
+            highlights[key_index].clone_from(&found.positions);
+        }
+    }
+    penalty += UNMATCHED_SEGMENT * count(segments.len() - query_segments.len());
     Some(KeyMatch {
         tier,
         penalty,
         highlights,
     })
+}
+
+/// A cell of [`cheapest_path`]'s table: the cost from here on, and the key
+/// segment the next query segment matches.
+type Step = Option<(u32, Option<usize>)>;
+
+/// The in-order assignment of query segments to key segments using only
+/// matches of `limit` or better, with the smallest penalty (segment penalties
+/// plus skipped key segments between matched ones). Returns the key segment
+/// index for each query segment and the penalty, or `None` if there is none.
+/// Ties go to the earliest key segments.
+fn cheapest_path(matches: &[Vec<Option<SegmentMatch>>], limit: Tier) -> Option<(Vec<usize>, u32)> {
+    let query_count = matches.len();
+    let key_count = matches.first().map_or(0, Vec::len);
+    let usable = |q: usize, k: usize| {
+        matches[q][k]
+            .as_ref()
+            .filter(|found| found.tier <= limit)
+            .map(|found| found.penalty)
+    };
+    // best[q][k]: cheapest cost of query segments q.. when q matches key
+    // segment k, and the key segment the next query segment then matches.
+    let mut best: Vec<Vec<Step>> = vec![vec![None; key_count]; query_count];
+    for q in (0..query_count).rev() {
+        for k in 0..key_count {
+            let Some(own) = usable(q, k) else {
+                continue;
+            };
+            if q + 1 == query_count {
+                best[q][k] = Some((own, None));
+                continue;
+            }
+            let mut cheapest: Step = None;
+            for (next, cell) in best[q + 1].iter().enumerate().skip(k + 1) {
+                if let Some((rest, _)) = *cell {
+                    let cost = own
+                        .saturating_add(rest)
+                        .saturating_add(SKIPPED_SEGMENT * count(next - k - 1));
+                    if cheapest.is_none_or(|(c, _)| cost < c) {
+                        cheapest = Some((cost, Some(next)));
+                    }
+                }
+            }
+            best[q][k] = cheapest;
+        }
+    }
+
+    let mut start: Option<(u32, usize)> = None;
+    for (k, cell) in best.first()?.iter().enumerate() {
+        if let Some((cost, _)) = cell
+            && start.is_none_or(|(c, _)| *cost < c)
+        {
+            start = Some((*cost, k));
+        }
+    }
+    let (cost, mut k) = start?;
+    let mut path = Vec::with_capacity(query_count);
+    for row in &best {
+        path.push(k);
+        match row[k] {
+            Some((_, Some(next))) => k = next,
+            _ => break,
+        }
+    }
+    Some((path, cost))
 }
 
 /// How one query segment matched one key segment.
@@ -347,6 +413,19 @@ mod tests {
         assert!(found("stripe.sec", "stripe.test.secret_key"));
         assert!(found("stripe.sec", "stripe.live.secret_key"));
         assert!(found("google.em", "google.personal.email"));
+    }
+
+    #[test]
+    fn the_best_segment_match_wins_over_the_first() {
+        let table = Abbreviations::default();
+        let key = Key::parse("postgres.pgpw_dir.password").unwrap();
+        // `pw` is scattered letters in `pgpw_dir` but an abbreviation of
+        // `password`, a better tier even though it skips a segment.
+        let found = match_key("postgres.pw", &key, &table).unwrap();
+        assert_eq!(found.tier, Tier::Abbreviation);
+        assert_eq!(found.highlights[1], Vec::<usize>::new());
+        assert_eq!(found.highlights[2], vec![0, 4]);
+        assert_eq!(found.penalty, SKIPPED_SEGMENT + UNMATCHED_SEGMENT);
     }
 
     #[test]
