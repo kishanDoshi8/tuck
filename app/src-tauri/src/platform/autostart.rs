@@ -1,6 +1,10 @@
-//! Start with Windows: a value in the current user's
+//! Start with Windows. The NSIS install uses a value in the current user's
 //! `Software\Microsoft\Windows\CurrentVersion\Run` registry key, which
-//! Windows reads at sign-in. Per user, so no administrator rights.
+//! Windows reads at sign-in (per user, so no administrator rights). The MSIX
+//! package cannot: its registry writes are redirected into the package, and a
+//! packaged executable cannot be started by path. It uses the startup task
+//! declared in its manifest (`app/msix/AppxManifest.xml`) instead, which
+//! Windows removes with the package.
 
 #![allow(unsafe_code)]
 
@@ -21,7 +25,11 @@ pub fn set(enabled: bool) -> Result<()> {
     }
     #[cfg(windows)]
     {
-        imp::set(enabled)
+        if super::package::family_name().is_some() {
+            imp::set_startup_task(enabled)
+        } else {
+            imp::set(enabled)
+        }
     }
     #[cfg(not(windows))]
     {
@@ -35,17 +43,52 @@ mod imp {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
 
-    use anyhow::{Context, Result};
+    use anyhow::{Context, Result, bail};
+    use windows::ApplicationModel::{StartupTask, StartupTaskState};
     use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
     use windows::Win32::System::Registry::{
         HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW,
     };
-    use windows::core::{PCWSTR, w};
+    use windows::core::{HSTRING, PCWSTR, w};
 
     const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     /// Must equal `productName` in tauri.conf.json: the Tauri uninstaller
     /// deletes exactly this value, and leaves it alone during upgrades.
     const VALUE_NAME: PCWSTR = w!("tuck");
+    /// Must equal the `TaskId` of the `desktop:StartupTask` extension in
+    /// `app/msix/AppxManifest.xml`.
+    const STARTUP_TASK_ID: &str = "tuckStartup";
+
+    /// The packaged equivalent of [`set`]. A task the user turned off in
+    /// Task Manager or Settings stays off: Windows does not let an app turn
+    /// it back on, so that is reported instead of retried.
+    pub fn set_startup_task(enabled: bool) -> Result<()> {
+        let task = StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK_ID))
+            .and_then(|operation| operation.join())
+            .context("cannot find tuck's startup task in the package")?;
+        if !enabled {
+            return task
+                .Disable()
+                .context("cannot remove tuck from startup apps");
+        }
+        let state = match task.State().context("cannot read tuck's startup task")? {
+            StartupTaskState::Disabled => task
+                .RequestEnableAsync()
+                .and_then(|operation| operation.join())
+                .context("cannot add tuck to startup apps")?,
+            state => state,
+        };
+        match state {
+            StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => Ok(()),
+            StartupTaskState::DisabledByUser => bail!(
+                "tuck is turned off in Windows startup apps; turn it on in Settings, Apps, Startup"
+            ),
+            StartupTaskState::DisabledByPolicy => {
+                bail!("starting tuck with Windows is turned off by policy")
+            }
+            _ => bail!("cannot add tuck to startup apps"),
+        }
+    }
 
     pub fn set(enabled: bool) -> Result<()> {
         if !enabled {

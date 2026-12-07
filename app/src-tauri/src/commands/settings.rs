@@ -127,6 +127,9 @@ pub fn set_start_with_windows(state: State<'_, AppState>, enabled: bool) -> Comm
 pub fn open_log_folder() -> CommandResult<()> {
     let dir = crate::log::dir()
         .ok_or_else(|| CommandError::new(ErrorCode::Unavailable, "logging is not running"))?;
+    // The MSIX build writes the log into its package folder; Explorer runs
+    // outside the package and must be given that real location.
+    let dir = crate::platform::package::real_path(&dir);
     if !cfg!(windows) {
         return Err(CommandError::new(
             ErrorCode::Unavailable,
