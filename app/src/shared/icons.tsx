@@ -92,22 +92,3 @@ export function UnpinIcon() {
     </svg>
   );
 }
-
-/** A note is saved. */
-export function CheckIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m5 12.5 4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
-
-/** A note has changes not saved yet. */
-export function PencilIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M15.5 5.5 18.5 8.5 9 18l-4 1 1-4z" />
-      <path d="m13.5 7.5 3 3" />
-    </svg>
-  );
-}
