@@ -58,21 +58,61 @@ ignored by default; run them by hand on Windows with
 
 ## Releasing (maintainers)
 
-1. Set the version in `Cargo.toml` (`[workspace.package]`) and `app/package.json`,
-   run `cargo build` and `npm install` so the lockfiles follow, and move the
-   CHANGELOG's Unreleased section under the new version.
-2. Merge that to `main`. Rehearse the release: Actions, Release, Run workflow on
-   `main` with "rehearse" ticked. It builds both packages, checks the release
-   files and prints the release notes, without attesting or creating a release.
-   Install the `installer` artifact and go through
-   [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
-3. Push a tag `v<version>` on the same commit. The release workflow checks the
-   tag against the version and the CHANGELOG, builds the installer, attests it
-   and drafts a release (a pre-release for tags like `v1.1.0-rc.1`). It also
-   builds the Microsoft Store package as a workflow artifact.
-4. Review the draft on GitHub and publish it.
-5. For a final (non-`rc`) version, submit the Store package in Partner Center:
-   [docs/RELEASING-STORE.md](docs/RELEASING-STORE.md).
+While developing, add a line under `## [Unreleased]` in `CHANGELOG.md` in the
+same PR as each user-visible change, so the release notes exist when you
+release.
+
+### Where the version lives
+
+| File | Change | How |
+|---|---|---|
+| `Cargo.toml` (`[workspace.package]`) | `version = "X.Y.Z"` | By hand. The one real version: the crates inherit it and Tauri reads it for the installer (`tauri.conf.json` has none). |
+| `app/package.json` | `"version": "X.Y.Z"` | By hand, kept in step. |
+| `Cargo.lock` | the tuck crates' versions | `cargo build` |
+| `app/package-lock.json` | the app's version | `npm install` in `app/` |
+| `CHANGELOG.md` | `## [Unreleased]` becomes `## [X.Y.Z] - <date>`, a new empty `## [Unreleased]` above it, and the compare links at the bottom | By hand |
+
+The MSIX version (`X.Y.Z.0`) comes from the tag at build time; nothing else
+needs editing.
+
+### Steps
+
+1. **Version PR.** On a branch such as `release/X.Y.Z`, update the files above
+   and open a PR with only that change. CI builds with `--locked`, so a
+   forgotten lockfile update fails there. Merge it.
+2. **Rehearse.** Actions, Release, Run workflow on `main` with "rehearse"
+   ticked. It does everything a tagged release does except the permanent steps:
+   it builds both packages, checks the release files and prints the release
+   notes, but attests nothing and creates no release. Install the `installer`
+   artifact and go through [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
+3. **Tag the commit you rehearsed:** `git tag vX.Y.Z <commit>` and
+   `git push origin vX.Y.Z`. The release workflow stops before building if the
+   tag does not match the version or the CHANGELOG has no section for it. It
+   builds and attests the installer and drafts a release (a pre-release for
+   tags like `v1.1.0-rc.1`), and builds the Store package as a workflow
+   artifact.
+4. **Publish.** Review the draft (installer, `SHA256SUMS.txt`,
+   `THIRD-PARTY-NOTICES.txt`) and publish it.
+5. **Store**, final versions only: submit the Store package in Partner Center
+   ([docs/RELEASING-STORE.md](docs/RELEASING-STORE.md)).
+
+### Rules
+
+- **Choosing the number:** before 1.0, bump the minor version (0.2 → 0.3) for
+  features or breaking changes and the patch version (0.3.0 → 0.3.1) for fixes
+  only. From 1.0, follow [semver](https://semver.org/): a breaking change is a
+  new major version.
+- **Release candidates:** version `X.Y.Z-rc.1`, tag `vX.Y.Z-rc.1`; it becomes a
+  GitHub pre-release. Never upload an rc to the Store: the Store drops the
+  suffix, so the rc and the final release would share one version number, and
+  each version can be uploaded only once.
+- **Never move, delete or reuse a published tag.** If a release has a bug,
+  release the next patch version. Two different builds under one tag would
+  break the checksums and attestations that identify a build.
+- **Tag only a commit that is on `main` and passed CI**, ideally the one you
+  rehearsed, so the published installer is the code you tested.
+- **Do not edit a published release's files by hand.** The attestation and
+  `SHA256SUMS.txt` vouch only for what the workflow built.
 
 ## Design decisions (ADRs)
 
