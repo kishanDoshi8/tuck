@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { deleteNote, errorText, listNotes, type NoteSummary } from "../shared/api";
+import { fromNow } from "../shared/format";
+import { Hint, ShortcutsHint } from "../shared/Kbd";
+import { SearchIcon } from "../shared/icons";
+
+/** Keys that only start a combination; they do not cancel a deletion. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+interface Props {
+  /** On screen and in charge of the keyboard (see Popup). */
+  active: boolean;
+  /** Changes when the list should focus its box again. */
+  focusKey: number;
+  /** The note open in the editor, marked in the list. */
+  current: string | null;
+  onOpen: (name: string) => void;
+  /** Back to the note in the editor (Esc, Ctrl+L). */
+  onBack: () => void;
+  onNew: () => void;
+  /** A note was moved to the deleted folder. */
+  onDeleted: (name: string) => void;
+  onShowShortcuts: () => void;
+}
+
+/**
+ * All notes (Ctrl+L in Notes; docs/SPEC.md, "Notes", List), most recently
+ * edited first. The box filters by title and text, title matches first.
+ * Delete asks first, then moves the file to the `deleted` folder.
+ */
+export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onDeleted, onShowShortcuts }: Props) {
+  const [filter, setFilter] = useState("");
+  const [notes, setNotes] = useState<NoteSummary[] | null>(null);
+  const [selected, setSelected] = useState(0);
+  const [hovered, setHovered] = useState<number | null>(null);
+  // The note waiting for Enter to confirm its deletion.
+  const [confirming, setConfirming] = useState<NoteSummary | null>(null);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (active) inputRef.current?.focus();
+  }, [active, focusKey]);
+
+  useEffect(() => {
+    let current = true;
+    listNotes(filter).then(
+      (found) => {
+        if (!current) return;
+        setNotes(found);
+        setSelected((index) => Math.min(index, Math.max(found.length - 1, 0)));
+      },
+      (e) => {
+        if (current) setError(errorText(e));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [filter, reload]);
+
+  useEffect(() => {
+    listRef.current?.children[selected]?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  const chosen = notes?.[selected];
+
+  async function remove(note: NoteSummary) {
+    setConfirming(null);
+    try {
+      await deleteNote(note.name);
+      onDeleted(note.name);
+      setReload((n) => n + 1);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+    const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+    const count = notes?.length ?? 0;
+    if (confirming) {
+      // Only Enter deletes; Esc or any other key keeps the note.
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void remove(confirming);
+        return;
+      }
+      if (MODIFIERS.has(event.key)) return;
+      setConfirming(null);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        return;
+      }
+    }
+    if (event.key === "Escape") {
+      // Back to the note, not closing the popup (see Popup).
+      event.preventDefault();
+      onBack();
+    } else if (ctrlOnly && event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      onBack();
+    } else if (ctrlOnly && event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      onNew();
+    } else if (event.key === "ArrowDown" && count > 0) {
+      event.preventDefault();
+      setSelected((i) => Math.min(i + 1, count - 1));
+    } else if (event.key === "ArrowUp" && count > 0) {
+      event.preventDefault();
+      setSelected((i) => Math.max(i - 1, 0));
+    } else if (event.key === "Enter" && chosen) {
+      event.preventDefault();
+      onOpen(chosen.name);
+    } else if (
+      event.key === "Delete" &&
+      plain &&
+      chosen &&
+      // With text after the caret, Delete edits the filter as usual.
+      event.currentTarget.selectionStart === filter.length
+    ) {
+      event.preventDefault();
+      setError("");
+      setConfirming(chosen);
+    }
+  }
+
+  const empty =
+    notes === null ? "" : filter.trim() ? "No notes match." : "No notes yet. Ctrl+N starts one.";
+
+  return (
+    <>
+      <div className="search-bar">
+        <SearchIcon />
+        <input
+          ref={inputRef}
+          placeholder="Filter notes by title or text"
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setSelected(0);
+            setConfirming(null);
+          }}
+          onKeyDown={onKeyDown}
+          spellCheck={false}
+          aria-label="Filter notes"
+        />
+      </div>
+      <ul className="results note-list" ref={listRef}>
+        {notes?.map((note, index) => {
+          const classes = [
+            index === selected ? "selected" : "",
+            index !== selected && index === hovered ? "hovered" : "",
+          ].join(" ");
+          return (
+            <li
+              key={note.name}
+              className={classes.trim() || undefined}
+              onMouseEnter={() => setHovered(index)}
+              onMouseLeave={() => setHovered(null)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onOpen(note.name)}
+            >
+              <div className="row-main">
+                <span className="note-row-title">{note.title || "Untitled note"}</span>
+                <span className="preview">{note.snippet || note.name}</span>
+              </div>
+              <div className="row-meta">
+                {note.name === current && <span className="badge">open</span>}
+                <span className="note-row-time">{fromNow(note.modifiedMs)}</span>
+              </div>
+            </li>
+          );
+        })}
+        {notes?.length === 0 && <li className="empty">{empty}</li>}
+      </ul>
+      {(confirming || error) && (
+        <p className={error ? "status status-error" : "status"} role="status">
+          {error ||
+            `Delete “${confirming?.title || "Untitled note"}”? It moves to the deleted folder in your notes folder.`}
+        </p>
+      )}
+      <footer className="legend">
+        {confirming ? (
+          <>
+            <Hint keys={["↵"]} label="Delete" />
+            <Hint keys={["Esc"]} label="Keep" />
+          </>
+        ) : (
+          <>
+            {chosen && <Hint keys={["↵"]} label="Open" />}
+            {chosen && <Hint keys={["Del"]} label="Delete" />}
+            <Hint keys={["Esc"]} label="Back to the note" />
+          </>
+        )}
+        <ShortcutsHint onClick={onShowShortcuts} />
+      </footer>
+    </>
+  );
+}

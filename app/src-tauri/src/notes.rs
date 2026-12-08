@@ -13,6 +13,9 @@ use tuck_core::notes::{self as rules, EDITABLE_BYTES, READABLE_BYTES};
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
 
+/// Where deleted notes go, inside the notes folder.
+const DELETED_FOLDER: &str = "deleted";
+
 /// What a note file looked like when tuck last read or wrote it, to notice
 /// another program changing it in the meantime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,12 +67,112 @@ pub struct WriteOutcome {
 /// # Errors
 /// When the folder exists but cannot be read.
 pub fn latest(dir: &Path) -> CommandResult<Option<String>> {
+    let newest = note_files(dir)?
+        .into_iter()
+        .max_by_key(|(_, meta)| meta.modified().unwrap_or(UNIX_EPOCH));
+    Ok(newest.map(|(name, _)| name))
+}
+
+/// A note in the list.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteSummary {
+    name: String,
+    /// Empty for a note without text, or one tuck cannot read.
+    title: String,
+    /// A line of the note under the title (see `tuck_core::notes::snippet`).
+    snippet: String,
+    /// Milliseconds since 1970, for "2 hours ago".
+    modified_ms: u64,
+}
+
+/// The notes in `dir` that match `filter` (see `tuck_core::notes::match_note`),
+/// title matches first, then most recently edited first. A note tuck cannot
+/// read as text is matched by its file name only.
+///
+/// # Errors
+/// When the folder exists but cannot be read.
+pub fn list(dir: &Path, filter: &str) -> CommandResult<Vec<NoteSummary>> {
+    let mut found = Vec::new();
+    for (name, meta) in note_files(dir)? {
+        let text = if meta.len() <= READABLE_BYTES {
+            fs::read(dir.join(&name))
+                .ok()
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+        } else {
+            None
+        };
+        let text = text.map(|text| rules::to_editor_text(&text).0);
+        let title = text.as_deref().map(rules::title).unwrap_or_default();
+        let matched = match &text {
+            Some(text) => rules::match_note(&title, text, filter),
+            None => rules::match_note(&name, "", filter),
+        };
+        let Some(matched) = matched else {
+            continue;
+        };
+        let snippet = text
+            .as_deref()
+            .map(|text| rules::snippet(text, filter))
+            .unwrap_or_default();
+        let modified_ms = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        found.push((
+            matched,
+            NoteSummary {
+                name,
+                title,
+                snippet,
+                modified_ms,
+            },
+        ));
+    }
+    found.sort_by(|(a_match, a), (b_match, b)| {
+        a_match
+            .cmp(b_match)
+            .then(b.modified_ms.cmp(&a.modified_ms))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(found.into_iter().map(|(_, summary)| summary).collect())
+}
+
+/// Moves the note `name` to the `deleted` folder inside `dir`, which tuck
+/// never empties, so a deleted note can still be found (docs/SPEC.md,
+/// "Notes", Delete). Returns the name it has there.
+///
+/// # Errors
+/// `InvalidInput` for a bad name, `NotFound` when the note is gone,
+/// `Internal` when it cannot be moved.
+pub fn delete(dir: &Path, name: &str) -> CommandResult<String> {
+    let from = note_path(dir, name)?;
+    if !from.is_file() {
+        return Err(CommandError::new(
+            ErrorCode::NotFound,
+            format!("{name} is no longer in the notes folder"),
+        ));
+    }
+    let deleted = dir.join(DELETED_FOLDER);
+    fs::create_dir_all(&deleted).map_err(|e| io_error("cannot create", &deleted, &e))?;
+    let target = (1..)
+        .map(|n| rules::numbered(name, n))
+        .find(|candidate| !deleted.join(candidate).exists())
+        .unwrap_or_else(|| name.to_string());
+    fs::rename(&from, deleted.join(&target)).map_err(|e| io_error("cannot delete", &from, &e))?;
+    Ok(target)
+}
+
+/// The note files directly in `dir` (not in `deleted`), with their metadata.
+/// A missing folder has none: it is created at the first save.
+fn note_files(dir: &Path) -> CommandResult<Vec<(String, fs::Metadata)>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(io_error("cannot read the notes folder", dir, &error)),
     };
-    let mut newest: Option<(SystemTime, String)> = None;
+    let mut files = Vec::new();
     for entry in entries.flatten() {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
@@ -77,15 +180,11 @@ pub fn latest(dir: &Path) -> CommandResult<Option<String>> {
         let Ok(meta) = entry.metadata() else {
             continue;
         };
-        if !meta.is_file() || !rules::is_note_name(&name) {
-            continue;
-        }
-        let modified = meta.modified().unwrap_or(UNIX_EPOCH);
-        if newest.as_ref().is_none_or(|(time, _)| modified > *time) {
-            newest = Some((modified, name));
+        if meta.is_file() && rules::is_note_name(&name) {
+            files.push((name, meta));
         }
     }
-    Ok(newest.map(|(_, name)| name))
+    Ok(files)
 }
 
 /// Reads the note `name` in `dir`.
@@ -388,6 +487,65 @@ mod tests {
         )
         .unwrap();
         assert!(again.kept_other.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_list_filters_and_sorts_title_matches_first() {
+        let dir = temp_dir("list");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("a.md"), "Deploy plan\nrestart nginx").unwrap();
+        fs::write(dir.join("b.md"), "Hosts\nnginx on 203.0.113.7").unwrap();
+        fs::write(dir.join("c.md"), "Nginx tuning\nworkers").unwrap();
+        fs::write(dir.join("binary.md"), [0xff, 0xfe]).unwrap();
+        fs::write(dir.join("ignored.txt"), "nginx").unwrap();
+
+        let all = list(&dir, "").unwrap();
+        assert_eq!(all.len(), 4);
+        let names = |filter: &str| -> Vec<String> {
+            list(&dir, filter)
+                .unwrap()
+                .into_iter()
+                .map(|n| n.name)
+                .collect()
+        };
+        let nginx = names("NGINX");
+        assert_eq!(nginx[0], "c.md", "title match first");
+        assert_eq!(nginx.len(), 3);
+        assert_eq!(names("binary"), ["binary.md"]);
+        let hosts = &list(&dir, "203.0").unwrap()[0];
+        assert_eq!(
+            (hosts.title.as_str(), hosts.snippet.as_str()),
+            ("Hosts", "nginx on 203.0.113.7")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_moves_the_note_to_the_deleted_folder() {
+        let dir = temp_dir("delete");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("old.md"), "first").unwrap();
+        assert_eq!(delete(&dir, "old.md").unwrap(), "old.md");
+        fs::write(dir.join("old.md"), "second").unwrap();
+        assert_eq!(delete(&dir, "old.md").unwrap(), "old 2.md");
+        assert_eq!(
+            fs::read_to_string(dir.join("deleted").join("old 2.md")).unwrap(),
+            "second"
+        );
+        assert!(
+            list(&dir, "").unwrap().is_empty(),
+            "deleted notes are not listed"
+        );
+        assert!(latest(&dir).unwrap().is_none());
+        assert_eq!(
+            delete(&dir, "old.md").unwrap_err().code,
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            delete(&dir, "../old.md").unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
