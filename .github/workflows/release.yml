@@ -144,23 +144,28 @@ jobs:
           MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
         run: app/msix/build-msix.ps1 -Version $env:VERSION -OutDir target/msix
 
-      - name: Checksums
+      # The release files side by side in one folder, so the artifact (and the
+      # release) is flat: an artifact keeps the folders of the paths it is
+      # given, which would bury the installer in target/release/bundle/nsis.
+      - name: Release files and checksums
         shell: pwsh
         run: |
           $files = Get-ChildItem target/release/bundle/nsis/*.exe
           if (-not $files) { throw "no installer found" }
-          $files | ForEach-Object {
+          New-Item -ItemType Directory -Force release-files | Out-Null
+          $files | Copy-Item -Destination release-files
+          Copy-Item THIRD-PARTY-NOTICES.txt release-files
+          Push-Location release-files
+          Get-ChildItem *.exe | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
+          Pop-Location
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installer
-          path: |
-            target/release/bundle/nsis/*.exe
-            SHA256SUMS.txt
-            THIRD-PARTY-NOTICES.txt
+          path: release-files/
           if-no-files-found: error
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -194,13 +199,12 @@ jobs:
       - name: Release files
         shell: bash
         run: |
-          installers=$(find dist -name '*.exe')
+          installers=$(ls dist/*.exe 2>/dev/null)
           if [ -z "$installers" ]; then echo "::error::no installer"; exit 1; fi
           if [ ! -f dist/SHA256SUMS.txt ]; then echo "::error::no SHA256SUMS.txt"; exit 1; fi
           if [ ! -f dist/THIRD-PARTY-NOTICES.txt ]; then echo "::error::no THIRD-PARTY-NOTICES.txt"; exit 1; fi
-          # The sums were written on Windows: CRLF line ends, bare file names.
-          diff <(cd dist && find . -name '*.exe' -exec sha256sum {} + | sed 's|  .*/|  |' | sort) \
-            <(tr -d '\r' < dist/SHA256SUMS.txt | sort)
+          # The sums were written on Windows, with CRLF line ends.
+          (cd dist && tr -d '\r' < SHA256SUMS.txt | sha256sum --check)
           ls -l store
 
       # Records, signed by GitHub, that this workflow built the installer from
@@ -210,7 +214,7 @@ jobs:
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: |
-            dist/**/*.exe
+            dist/*.exe
             store/*.msix
 
       - name: Draft release
@@ -232,7 +236,7 @@ jobs:
 
           Changes: see CHANGELOG.md.
           EOF
-          files="$(find dist -name '*.exe') dist/SHA256SUMS.txt dist/THIRD-PARTY-NOTICES.txt"
+          files="$(ls dist/*.exe) dist/SHA256SUMS.txt dist/THIRD-PARTY-NOTICES.txt"
           if [ "$REHEARSE" = "true" ]; then
             echo "Rehearsal: would run gh release create $TAG --draft $prerelease with $files and these notes:"
             cat notes.md
