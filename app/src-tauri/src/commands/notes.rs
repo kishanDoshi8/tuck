@@ -60,6 +60,13 @@ pub async fn pin_note(app: AppHandle, name: Option<String>) -> CommandResult<()>
     note_window::pin(&app, name)
 }
 
+/// The user closes a note window: its note no longer reopens at start. The
+/// frontend saves the note first and destroys the window after.
+#[tauri::command]
+pub fn unpin_note(window: Window, pins: State<'_, Pins>) -> CommandResult<()> {
+    pins.unpin(window.label())
+}
+
 fn start(dir: &std::path::Path, note: Option<&str>) -> CommandResult<NotesStart> {
     Ok(NotesStart {
         folder: dir.display().to_string(),

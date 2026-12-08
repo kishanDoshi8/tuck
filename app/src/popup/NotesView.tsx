@@ -9,6 +9,7 @@ import {
   openPinnedNote,
   pinNote,
   readNote,
+  unpinNote,
   saveItem,
   typeLabel,
   utcOffsetSeconds,
@@ -18,7 +19,7 @@ import {
   type NoteStamp,
 } from "../shared/api";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
-import { CheckIcon, NoteIcon, PencilIcon, PinIcon, UnpinIcon } from "../shared/icons";
+import { NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
 import { NoteList } from "./NoteList";
 
 /** How long after the last keystroke a note is saved. */
@@ -319,7 +320,11 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   // too, so quitting tuck from the tray loses nothing typed.
   useEffect(() => {
     if (!inWindow) return;
-    const closing = getCurrentWindow().onCloseRequested(() => flush(true));
+    // Closed by the user: the note no longer reopens when tuck starts.
+    const closing = getCurrentWindow().onCloseRequested(async () => {
+      await flush(true);
+      await unpinNote().catch(() => {});
+    });
     const onBlur = () => void flush();
     window.addEventListener("blur", onBlur);
     return () => {
@@ -382,6 +387,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   /** Ctrl+P in a note window: saves the note and closes the window. */
   async function unpin() {
     await flush(true);
+    await unpinNote().catch(() => {});
     await getCurrentWindow().destroy();
   }
 
@@ -482,7 +488,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   return (
     <section className="palette notes-view">
       <div className="note-bar">
-        <NoteIcon />
+        <SaveMark state={saveState} named={Boolean(doc.current.name)} />
         <span className="note-title">{title}</span>
         <span
           className="badge badge-warn"
@@ -490,7 +496,6 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
         >
           {synced ? "Not encrypted · in OneDrive" : "Not encrypted"}
         </span>
-        <SaveStateIcon state={saveState} named={Boolean(doc.current.name)} />
         <button
           type="button"
           className="icon-button"
@@ -572,24 +577,16 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
 }
 
 /**
- * Whether the note is saved, as an icon of fixed size so the title does not
- * move: a pencil while typing, a turning ring while saving, a check once
- * saved. The words are there for screen readers and the tooltip.
+ * The note icon, which turns into a quiet grey ring while the note has
+ * changes not saved yet (typing, then saving), in the same place and size so
+ * nothing moves. The words are for screen readers and the tooltip.
  */
-function SaveStateIcon({ state, named }: { state: SaveState; named: boolean }) {
-  const label =
-    state === "saving" ? "Saving…" : state === "editing" ? "Editing" : named ? "Saved" : "";
-  const tip =
-    state === "editing" ? "Editing: saves when you stop typing" : label || "Saves when you type";
+function SaveMark({ state, named }: { state: SaveState; named: boolean }) {
+  const pending = state !== "saved";
+  const label = pending ? "Saving…" : named ? "Saved" : "";
   return (
-    <span className={`note-state note-state-${state}`} title={tip}>
-      {state === "saving" ? (
-        <span className="spinner spinner-small" aria-hidden="true" />
-      ) : state === "editing" ? (
-        <PencilIcon />
-      ) : named ? (
-        <CheckIcon />
-      ) : null}
+    <span className="note-mark" title={label || "Saves as you type"}>
+      {pending ? <span className="spinner spinner-quiet" aria-hidden="true" /> : <NoteIcon />}
       <span className="visually-hidden" role="status">
         {label}
       </span>

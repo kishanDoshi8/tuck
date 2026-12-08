@@ -334,6 +334,8 @@ export const openPinnedNote = () => invoke<NotesStart>("open_pinned_note");
  * to the front if it is pinned already. Hides the popup.
  */
 export const pinNote = (name: string | null) => invoke<void>("pin_note", { name });
+/** A note window is being closed by the user: its note no longer reopens at start. */
+export const unpinNote = () => invoke<void>("unpin_note");
 export const readNote = (name: string) => invoke<NoteContent>("read_note", { name });
 export const writeNote = (args: {
   name: string | null;

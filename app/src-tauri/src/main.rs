@@ -77,7 +77,7 @@ fn main() -> anyhow::Result<()> {
             let has_hotkey_error = hotkey_error.is_some();
             let config_path = config::file_path(&config_dir);
             app.manage(AppState::new(config, config_path, hotkey_error));
-            app.manage(note_window::Pins::default());
+            app.manage(note_window::Pins::load(&config_dir));
             if let Some(error) = config_error {
                 app.state::<AppState>().warn(error);
             }
@@ -96,6 +96,9 @@ fn main() -> anyhow::Result<()> {
                 || !app.state::<AppState>().warnings().is_empty();
             let handle = app.handle().clone();
             first.listen(move || popup::show(&handle, Mode::Find, None));
+            // Notes pinned when tuck last ran come back, also at sign-in,
+            // like sticky notes; they do not take the focus.
+            note_window::restore(app.handle());
             if show_now {
                 popup::show(app.handle(), Mode::Find, None);
             }
@@ -108,8 +111,17 @@ fn main() -> anyhow::Result<()> {
             // Note windows are ordinary windows too; closing one unpins its
             // note (the frontend saves it first, see NotesView).
             if note_window::is_note_window(window.label()) {
-                if let WindowEvent::Destroyed = event {
-                    note_window::closed(window.app_handle(), window.label());
+                match event {
+                    WindowEvent::Destroyed => {
+                        note_window::closed(window.app_handle(), window.label());
+                    }
+                    // Where the window is, for the next start.
+                    WindowEvent::Focused(false) => {
+                        if let Some(window) = window.get_webview_window(window.label()) {
+                            window.state::<note_window::Pins>().left(&window);
+                        }
+                    }
+                    _ => {}
                 }
                 return;
             }
@@ -165,6 +177,7 @@ fn main() -> anyhow::Result<()> {
             commands::notes::open_notes,
             commands::notes::open_pinned_note,
             commands::notes::pin_note,
+            commands::notes::unpin_note,
             commands::notes::read_note,
             commands::notes::write_note,
             commands::notes::list_notes,
