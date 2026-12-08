@@ -199,7 +199,7 @@ export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onN
               </div>
               <div className="row-meta">
                 {note.pinned && (
-                  <span className="badge badge-pin" title="Pinned: open in its own window">
+                  <span className="note-row-pin" title="Pinned: open in its own window">
                     <PinIcon />
                     pinned
                   </span>

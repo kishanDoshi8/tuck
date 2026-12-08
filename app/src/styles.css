@@ -793,8 +793,8 @@ body,
   text-overflow: ellipsis;
 }
 
-/* Saved, saving or editing, as one fixed-size icon (see NotesView). */
-.note-state {
+/* The note icon, or a grey ring while changes wait to be saved (see NotesView). */
+.note-mark {
   display: grid;
   flex: none;
   place-items: center;
@@ -802,20 +802,12 @@ body,
   height: 20px;
 }
 
-.note-state .icon {
-  width: 16px;
-  height: 16px;
-  stroke: var(--faint);
-}
-
-.note-state-editing .icon {
-  stroke: var(--accent);
-}
-
-.spinner-small {
-  width: 12px;
-  height: 12px;
-  border-width: 2px;
+.spinner-quiet {
+  width: 14px;
+  height: 14px;
+  border-width: 1.5px;
+  border-color: color-mix(in srgb, var(--faint) 35%, transparent);
+  border-top-color: var(--muted);
 }
 
 /* Text for screen readers only. */
@@ -828,16 +820,27 @@ body,
   white-space: nowrap;
 }
 
-/* A pinned note in the notes list. */
-.badge-pin {
+/* A pinned note in the notes list: quiet, in the same type as the time next
+   to it, so the two line up. */
+.note-row-pin {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.badge-pin .icon {
-  width: 11px;
-  height: 11px;
+/* Keeps "pinned" apart from the time after it. */
+.note-row-pin::after {
+  content: "·";
+  margin-left: 4px;
+  color: var(--faint);
+}
+
+.note-row-pin .icon {
+  width: 12px;
+  height: 12px;
   stroke: currentColor;
 }
 
