@@ -1,7 +1,7 @@
 //! Notes (docs/SPEC.md, "Notes"): plain Markdown files kept outside the
 //! vault. This module holds the rules that need no file system: note file
-//! names, titles and line endings. Reading and writing the files is the
-//! app's job.
+//! names, titles, line endings and the list filter. Reading and writing the
+//! files is the app's job.
 
 use crate::parse::civil_from_days;
 
@@ -107,6 +107,55 @@ pub fn to_file_text(text: &str, crlf: bool) -> String {
     }
 }
 
+/// How a note matches the list filter. Title matches list first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NoteMatch {
+    /// Every word of the filter is in the title (or the filter is empty).
+    Title,
+    /// Every word is in the title or the text, at least one only in the text.
+    Text,
+}
+
+/// Whether a note with `title` and `text` matches `filter`: every word of
+/// the filter, ignoring case, in the title or the text (docs/SPEC.md, "Notes",
+/// List). `None` when it does not match.
+pub fn match_note(title: &str, text: &str, filter: &str) -> Option<NoteMatch> {
+    let title = title.to_lowercase();
+    let text = text.to_lowercase();
+    let mut result = NoteMatch::Title;
+    for word in filter.split_whitespace().map(str::to_lowercase) {
+        if title.contains(&word) {
+            continue;
+        }
+        if text.contains(&word) {
+            result = NoteMatch::Text;
+        } else {
+            return None;
+        }
+    }
+    Some(result)
+}
+
+/// One line of the note to show under its title in the list: the first line
+/// after the title that contains a word of `filter`, or else the first line
+/// with text after the title. Shortened like the title.
+pub fn snippet(text: &str, filter: &str) -> String {
+    let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    // The first line with text is the title.
+    lines.next();
+    let rest: Vec<&str> = lines.collect();
+    let found = rest.iter().find(|line| {
+        let line = line.to_lowercase();
+        words.iter().any(|word| line.contains(word.as_str()))
+    });
+    let line = found.or(rest.first()).copied().unwrap_or("");
+    line.chars().take(SNIPPET_CHARS).collect()
+}
+
+/// Longest snippet shown in the list, in characters (as item previews).
+const SNIPPET_CHARS: usize = 120;
+
 fn stem(name: &str) -> &str {
     name.strip_suffix(EXTENSION).unwrap_or(name)
 }
@@ -178,6 +227,37 @@ mod tests {
         assert_eq!(title("ssh admin@203.0.113.7\n"), "ssh admin@203.0.113.7");
         assert_eq!(title("   \n\t\n"), "");
         assert_eq!(title(&"x".repeat(200)).chars().count(), TITLE_CHARS);
+    }
+
+    #[test]
+    fn filter_matches_every_word_title_first() {
+        let text = "Deploy plan\nssh admin@203.0.113.7\nrestart nginx";
+        assert_eq!(match_note("Deploy plan", text, ""), Some(NoteMatch::Title));
+        assert_eq!(
+            match_note("Deploy plan", text, "PLAN"),
+            Some(NoteMatch::Title)
+        );
+        assert_eq!(
+            match_note("Deploy plan", text, "deploy nginx"),
+            Some(NoteMatch::Text)
+        );
+        assert_eq!(match_note("Deploy plan", text, "deploy redis"), None);
+        assert!(NoteMatch::Title < NoteMatch::Text);
+    }
+
+    #[test]
+    fn snippet_prefers_the_matching_line() {
+        let text = "# Deploy plan\n\nssh admin@203.0.113.7\nrestart nginx\n";
+        assert_eq!(snippet(text, ""), "ssh admin@203.0.113.7");
+        assert_eq!(snippet(text, "NGINX"), "restart nginx");
+        assert_eq!(snippet(text, "deploy"), "ssh admin@203.0.113.7");
+        assert_eq!(snippet("only a title", "x"), "");
+        assert_eq!(
+            snippet(&format!("t\n{}", "y".repeat(300)), "")
+                .chars()
+                .count(),
+            SNIPPET_CHARS
+        );
     }
 
     #[test]
