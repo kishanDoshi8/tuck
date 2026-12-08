@@ -57,7 +57,7 @@ pub fn open_pinned_note(
 /// synchronous command deadlocks on Windows.
 #[tauri::command]
 pub async fn pin_note(app: AppHandle, name: Option<String>) -> CommandResult<()> {
-    note_window::pin(&app, name)
+    note_window::pin(&app, name.as_deref())
 }
 
 /// The user closes a note window: its note no longer reopens at start. The

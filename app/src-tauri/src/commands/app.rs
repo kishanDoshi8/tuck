@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::error::CommandResult;
+use crate::error::{CommandError, CommandResult};
 use crate::state::{AppState, Mode};
 
 #[derive(Serialize)]
@@ -29,9 +29,16 @@ pub struct Status {
     quick_unlock: bool,
 }
 
+/// Whether the vault is open, the hotkeys and other things every window
+/// shows. Asking does not count as using the vault: note windows ask each
+/// time they get the focus, which must not delay the idle lock.
 #[tauri::command]
 pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
-    let unlocked = state.vault()?.is_some();
+    let unlocked = state
+        .vault
+        .lock()
+        .map_err(|_| CommandError::internal("vault lock poisoned"))?
+        .is_some();
     let hotkeys = state.hotkeys()?.clone();
     let state_name = if unlocked {
         "unlocked"

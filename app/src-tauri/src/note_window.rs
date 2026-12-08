@@ -45,6 +45,14 @@ struct Pin {
     note: Option<String>,
 }
 
+/// What `Pins::reserve` found.
+enum Reserved {
+    /// The note is pinned already, in this window.
+    Open(String),
+    /// A label for a new window.
+    New(String),
+}
+
 /// Where a note window was, in physical pixels, as Windows reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Geometry {
@@ -130,6 +138,25 @@ impl Pins {
             self.store(&saved);
         }
         Ok(())
+    }
+
+    /// Finds the window of `note`, or reserves a label for a new one. One
+    /// lock for both, so two quick pins of the same note cannot open two
+    /// windows on one file. The reservation is recorded before the window
+    /// exists, so its first command finds it.
+    fn reserve(&self, note: Option<&str>) -> CommandResult<Reserved> {
+        let mut open = self.open()?;
+        if let Some(name) = note
+            && let Some(pin) = open.iter().find(|pin| pin.note.as_deref() == Some(name))
+        {
+            return Ok(Reserved::Open(pin.label.clone()));
+        }
+        let label = format!("{PREFIX}{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        open.push(Pin {
+            label: label.clone(),
+            note: note.map(str::to_string),
+        });
+        Ok(Reserved::New(label))
     }
 
     /// The file names of the pinned notes.
@@ -258,7 +285,7 @@ fn on_screen(geometry: Geometry, monitors: &[(i32, i32, u32, u32)]) -> bool {
 /// # Errors
 /// `InvalidInput` when `note` is not a note file name; when the window cannot
 /// be created.
-pub fn pin(app: &AppHandle, note: Option<String>) -> CommandResult<()> {
+pub fn pin(app: &AppHandle, note: Option<&str>) -> CommandResult<()> {
     if let Some(name) = &note
         && !tuck_core::notes::is_note_name(name)
     {
@@ -268,25 +295,22 @@ pub fn pin(app: &AppHandle, note: Option<String>) -> CommandResult<()> {
         ));
     }
     let pins = app.state::<Pins>();
-    let existing = match &note {
-        Some(name) => pins
-            .open()?
-            .iter()
-            .find(|pin| pin.note.as_deref() == Some(name.as_str()))
-            .map(|pin| pin.label.clone()),
-        None => None,
-    };
     popup::hide(app);
-    if let Some(window) = existing.and_then(|label| app.get_webview_window(&label)) {
-        window.unminimize().map_err(window_error)?;
-        window.show().map_err(window_error)?;
-        window.set_focus().map_err(window_error)?;
-        return Ok(());
-    }
-    if let Some(name) = &note {
+    let label = match pins.reserve(note)? {
+        Reserved::Open(label) => {
+            if let Some(window) = app.get_webview_window(&label) {
+                window.unminimize().map_err(window_error)?;
+                window.show().map_err(window_error)?;
+                window.set_focus().map_err(window_error)?;
+            }
+            return Ok(());
+        }
+        Reserved::New(label) => label,
+    };
+    if let Some(name) = note {
         pins.remember(name)?;
     }
-    open_window(app, note, None, true)
+    open_window(app, &label, None, true)
 }
 
 /// Reopens the notes pinned when tuck last ran, where they were, without
@@ -307,29 +331,27 @@ pub fn restore(app: &AppHandle) {
     let reopen = saved.clone();
     drop(saved);
     for pin in reopen {
-        if let Err(error) = open_window(app, Some(pin.note), pin.geometry, false) {
+        let opened = match pins.reserve(Some(&pin.note)) {
+            Ok(Reserved::New(label)) => open_window(app, &label, pin.geometry, false),
+            Ok(Reserved::Open(_)) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = opened {
             crate::log::error(&format!("cannot reopen a pinned note: {}", error.message));
         }
     }
 }
 
-/// Creates a note window for `note`, at `geometry` when it is on screen,
-/// else centred.
+/// Creates the note window `label` (see `Pins::reserve`), at `geometry`
+/// when it is on screen, else centred.
 fn open_window(
     app: &AppHandle,
-    note: Option<String>,
+    label: &str,
     geometry: Option<Geometry>,
     focused: bool,
 ) -> CommandResult<()> {
-    let pins = app.state::<Pins>();
-    let label = format!("{PREFIX}{}", pins.next.fetch_add(1, Ordering::Relaxed) + 1);
-    // Recorded before the window exists, so its first command finds it.
-    pins.open()?.push(Pin {
-        label: label.clone(),
-        note,
-    });
     // Hidden until placed, so it does not appear centred and then jump.
-    let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
+    let built = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("tuck note")
         .inner_size(520.0, 600.0)
         .min_inner_size(320.0, 240.0)
@@ -340,7 +362,7 @@ fn open_window(
     let window = match built {
         Ok(window) => window,
         Err(error) => {
-            closed(app, &label);
+            closed(app, label);
             return Err(window_error(error));
         }
     };

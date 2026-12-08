@@ -348,8 +348,24 @@ impl Vault {
     ///
     /// [`StoreError::NotFound`] if no item has this key.
     pub fn update(&mut self, entry: &Entry) -> Result<(), StoreError> {
-        self.keep_history(&entry.key)?;
-        let mut target = self.entry_mut(&entry.key)?;
+        self.update_renamed(&entry.key, entry)
+    }
+
+    /// Like [`Vault::update`], for an edit that may also rename the item: the
+    /// item `old` takes `entry`'s key and contents in one step, so the edit
+    /// files one version in the history, not one for the rename and one for
+    /// the rest.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no item has the key `old`;
+    /// [`StoreError::Duplicate`] if another item already has `entry`'s key.
+    pub fn update_renamed(&mut self, old: &Key, entry: &Entry) -> Result<(), StoreError> {
+        if !old.same_as(&entry.key) && self.find(&entry.key).is_some() {
+            return Err(StoreError::Duplicate(entry.key.to_string()));
+        }
+        self.keep_history(old)?;
+        let mut target = self.entry_mut(old)?;
         let created = target.times.creation;
         write_entry(&mut target, entry);
         target.times.creation = created;
@@ -425,6 +441,8 @@ impl Vault {
             return Err(StoreError::Duplicate(taken.to_string()));
         }
         for (id, new_key) in &moving {
+            // As for one item: the old key stays in the history.
+            self.keep_history_of(*id)?;
             let mut target = self.db.entry_mut(*id).ok_or(StoreError::Inconsistent)?;
             set_title(&mut target, new_key);
         }
@@ -604,6 +622,11 @@ impl Vault {
         let id = self
             .find(key)
             .ok_or_else(|| StoreError::NotFound(key.to_string()))?;
+        self.keep_history_of(id)
+    }
+
+    /// [`Vault::keep_history`] for the entry `id`.
+    fn keep_history_of(&mut self, id: EntryId) -> Result<(), StoreError> {
         let limit = self
             .db
             .meta
@@ -1285,6 +1308,40 @@ mod tests {
         let entry = reopened.db.entry(id).unwrap();
         let oldest = entry.historical(1).unwrap();
         assert_eq!(oldest.get_password(), Some("fake-secret-value-123"));
+    }
+
+    #[test]
+    fn an_edit_with_a_new_key_files_one_version() {
+        let dir = TestDir::new("history-renamed");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        let mut changed = sample();
+        changed.key = key("stripe.sandbox.secret_key");
+        changed.value = Zeroizing::new(String::from("fake-secret-value-456"));
+        vault
+            .update_renamed(&key("stripe.test.secret_key"), &changed)
+            .unwrap();
+        assert!(vault.find(&key("stripe.test.secret_key")).is_none());
+        assert_eq!(history_len(&vault, "stripe.sandbox.secret_key"), 1);
+
+        vault.insert(&plain("stripe.live.secret_key")).unwrap();
+        changed.key = key("stripe.live.secret_key");
+        assert!(matches!(
+            vault.update_renamed(&key("stripe.sandbox.secret_key"), &changed),
+            Err(StoreError::Duplicate(_))
+        ));
+        assert_eq!(history_len(&vault, "stripe.sandbox.secret_key"), 1);
+    }
+
+    #[test]
+    fn a_branch_rename_keeps_the_old_keys_in_history() {
+        let dir = TestDir::new("history-branch");
+        let mut vault = create(&dir);
+        vault.insert(&plain("acme.staging.token")).unwrap();
+        vault
+            .rename_branch(&key("acme"), &key("acme-corp"))
+            .unwrap();
+        assert_eq!(history_len(&vault, "acme-corp.staging.token"), 1);
     }
 
     #[test]
