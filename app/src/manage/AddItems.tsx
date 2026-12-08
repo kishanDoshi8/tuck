@@ -107,7 +107,7 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
     <section className="details add-items" aria-label="Add items">
       <div className="details-body">
         <h1 className="page-title">Add items</h1>
-        <p className="field-help">
+        <p className="field-help add-help">
           Type a key such as <code>acme.staging.token</code>. Add <code>*</code> to hide the value,{" "}
           <code>!</code> to always show it, <code>@2h</code> or <code>@2027-03-31</code> for an expiry.
           After saving, the key keeps its parent, so the next one is quick.
