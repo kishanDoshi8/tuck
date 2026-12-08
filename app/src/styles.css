@@ -340,6 +340,119 @@ body,
   font-size: 12px;
 }
 
+/* The legend's Ctrl+/ hint is also a button for the key sheet. */
+.hint-button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hint-button:hover .hint-label {
+  color: var(--fg);
+}
+
+/* Popup views (docs/SPEC.md, "Popup views") */
+
+.view-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.view-tab {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.view-tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.view-tab.active {
+  background: var(--selected);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.view-strip-hint {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+
+/* A view stays mounted while another shows, so what was typed survives. */
+.view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.view[hidden] {
+  display: none;
+}
+
+.key-sheet {
+  outline: none;
+}
+
+.key-sheet-groups {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 24px;
+  min-height: 0;
+  padding: 6px 16px 12px;
+  overflow: auto;
+}
+
+.key-group h2 {
+  margin: 12px 0 8px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.key-group dl {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.key-row {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.key-row dt {
+  display: flex;
+  gap: 3px;
+}
+
+.key-row dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* Messages */
 
 .status {

@@ -212,12 +212,12 @@ The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt
 - **Clipboard:** Save reads the clipboard when it is first shown in an opening, whether from its hotkey or by switching, and not again after that, so a value being edited is never replaced.
 - **Locked vault:** Search and Save need the vault; while it is locked they show the unlock screen, then the view that was asked for. Notes are not in the vault and work while it is locked.
 
-**Legend.** Each view's legend shows at most three keys: the main action and the one or two that are most useful right then. A key shows only when it applies: Reveal when the selected item is secret, Replace when the key already exists. Keys everyone knows (Esc to close, arrow keys) are left out. The legend ends with **Ctrl+/ Keys**, which opens a key sheet over the view: every key of that view and the keys for all views (Ctrl+Tab, Ctrl+O, Esc), grouped. Ctrl+/ or Esc closes the sheet. So the legend stays short however many keys the popup grows, and nothing is hidden for good.
+**Legend.** Each view's legend shows at most three keys: the main action and the one or two that are most useful right then. A key shows only when it applies: Reveal when the selected item is secret, Replace when the key already exists. Keys everyone knows (Esc to close, arrow keys) are left out. The legend ends with **Ctrl+/ Keys** (also a button), which shows a key sheet in place of the view: every key of that view, the keys for all views (Ctrl+Tab, Ctrl+O, Esc) and the global hotkeys, grouped. Ctrl+/ or Esc goes back to the view; typing does nothing while the sheet shows. So the legend stays short however many keys the popup grows, and nothing is hidden for good.
 
 | View | Legend |
 | --- | --- |
-| Search | ↵ Copy · ⇧↵ Paste · Ctrl+R Reveal (secret selected) · Ctrl+/ Keys |
-| Save | ↵ Save, or Ctrl+↵ Replace when the key exists · Tab Edit value / Back to key · Ctrl+/ Keys |
+| Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected) · Ctrl+/ Keys |
+| Save | ↵ Save, or Ctrl+↵ Replace when the key exists · Tab Edit value / Back to key · → Complete (while suggestions show) · Ctrl+/ Keys |
 | Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+/ Keys |
 
 ## Management window

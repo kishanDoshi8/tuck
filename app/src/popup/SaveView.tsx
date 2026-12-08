@@ -10,7 +10,7 @@ import {
   utcOffsetSeconds,
   type SaveCheck,
 } from "../shared/api";
-import { Hint, Kbd } from "../shared/Kbd";
+import { Hint, Kbd, KeysHint } from "../shared/Kbd";
 import { SaveIcon } from "../shared/icons";
 
 /** How long the "Saved" line stays before the popup closes. */
@@ -25,7 +25,16 @@ const SAMPLE_KEY = "github.work.token";
  * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
  * user types a key with optional modifiers and presses Enter.
  */
-export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
+interface Props {
+  showTips: boolean;
+  /** On screen and in charge of the keyboard (see Popup). */
+  active: boolean;
+  /** Changes when the view should focus its field again. */
+  focusKey: number;
+  onShowKeys: () => void;
+}
+
+export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKeys }: Props) {
   const [showTips, setShowTips] = useState(initialShowTips);
   const [input, setInput] = useState("");
   const [value, setValue] = useState("");
@@ -86,6 +95,16 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
     }
   }, [editingValue]);
 
+  // Coming back to this view: focus where the user was, without selecting
+  // the value again.
+  useEffect(() => {
+    if (!active) return;
+    if (editingValue) valueRef.current?.focus();
+    else keyRef.current?.focus();
+    // Only on becoming active: the effect above handles Tab between the key
+    // and the value, and selects the value then.
+  }, [active, focusKey]);
+
   async function save(overwrite: boolean) {
     if (busy) return;
     if (!value.trim()) {
@@ -144,7 +163,8 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
   function onKeyKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     const suggestions = check?.suggestions ?? [];
     const caretAtEnd = event.currentTarget.selectionStart === input.length;
-    if (event.key === "Tab" && !event.shiftKey) {
+    // Ctrl+Tab switches views (Popup), so it is not Tab here.
+    if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey) {
       event.preventDefault();
       setEditingValue(true);
     } else if (event.key === "ArrowDown" && suggestions.length > 0) {
@@ -162,7 +182,7 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
   }
 
   function onValueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Tab") {
+    if (event.key === "Tab" && !event.ctrlKey) {
       event.preventDefault();
       setEditingValue(false);
     } else if (event.key === "Enter" && !event.shiftKey) {
@@ -285,12 +305,17 @@ export function SaveView({ showTips: initialShowTips }: { showTips: boolean }) {
         </p>
       )}
 
+      {/* At most three keys, only those that apply; Ctrl+/ lists the rest
+          (docs/SPEC.md, "Popup views"). */}
       <footer className="legend">
-        <Hint keys={["↵"]} label="Save" />
-        {check?.existing && !done && <Hint keys={["Ctrl", "↵"]} label="Replace" />}
+        {check?.existing && !done ? (
+          <Hint keys={["Ctrl", "↵"]} label="Replace" />
+        ) : (
+          <Hint keys={["↵"]} label="Save" />
+        )}
         <Hint keys={["Tab"]} label={editingValue ? "Back to key" : "Edit value"} />
         {suggestions.length > 0 && !editingValue && <Hint keys={["→"]} label="Complete" />}
-        <Hint keys={["Esc"]} label="Close" />
+        <KeysHint onClick={onShowKeys} />
       </footer>
     </section>
   );

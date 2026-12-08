@@ -7,6 +7,21 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Popup views: Search and Save are now views of one popup, named in a strip at
+  the top. Ctrl+Tab and Ctrl+Shift+Tab switch between them, and so do the
+  hotkeys while the popup is open. Each view keeps what was typed until the
+  popup closes.
+- Ctrl+/ (or clicking "Keys") lists every key of the current view, the keys
+  for all views and the global hotkeys.
+
+### Changed
+
+- The legends at the bottom of the popup show at most three keys, only those
+  that apply right then (Reveal when a hidden secret is selected, Replace when
+  the key exists); the key list has the rest.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed

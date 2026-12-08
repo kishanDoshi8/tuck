@@ -52,6 +52,16 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
     })
 }
 
+/// The popup switched views by itself (Ctrl+Tab or a click on the view
+/// strip). Recorded so the hotkey of the view now showing closes the popup,
+/// and another view's hotkey switches to it (docs/SPEC.md, "Popup views").
+#[tauri::command]
+pub fn set_view(state: State<'_, AppState>, view: Mode) {
+    if let Ok(mut slot) = state.mode.lock() {
+        *slot = view;
+    }
+}
+
 /// Turns off the key tips in the save popup and remembers it in config.json.
 #[tauri::command]
 pub fn hide_key_tips(state: State<'_, AppState>) -> CommandResult<()> {

@@ -1,22 +1,62 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getStatus, hide, openManager, type Mode, type Status } from "../shared/api";
+import {
+  getStatus,
+  hide,
+  openManager,
+  setView as tellView,
+  type Mode,
+  type Status,
+} from "../shared/api";
 import { UnlockView } from "../shared/UnlockView";
+import { KeySheet } from "./KeySheet";
 import { SaveView } from "./SaveView";
 import { SearchView } from "./SearchView";
+import { ViewStrip } from "./ViewStrip";
+import { nextView } from "./views";
 
 export function Popup() {
   const [status, setStatus] = useState<Status | null>(null);
-  // Bumped each time the popup opens, so children reset and refocus.
+  // Bumped each time the popup opens, so the views start fresh and refocus.
   const [openCount, setOpenCount] = useState(0);
   // Blank while hidden, so reopening never shows the previous contents.
   const [visible, setVisible] = useState(true);
+  const visibleRef = useRef(true);
   // True from the moment the popup opens until something else happens; the
   // unlock view asks Windows Hello only then, not after a manual lock.
   const [justOpened, setJustOpened] = useState(true);
+  // The view on screen, and the views shown since the popup opened. A view
+  // is created the first time it is shown (so Save reads the clipboard then)
+  // and kept while the popup is open, so switching back loses nothing.
+  const [view, setView] = useState<Mode>("find");
+  const [shown, setShown] = useState<Mode[]>([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // Bumped to make the view on screen focus its text field again.
+  const [focusKey, setFocusKey] = useState(0);
+
+  // The popup can open at startup before the "popup-shown" listener exists;
+  // then the first status says which view it opened on.
+  const firstStatus = useRef(true);
 
   const refresh = useCallback(() => {
-    getStatus().then(setStatus, () => setStatus(null));
+    getStatus().then(
+      (next) => {
+        setStatus(next);
+        if (firstStatus.current) {
+          firstStatus.current = false;
+          setView(next.mode);
+          setShown([next.mode]);
+        }
+      },
+      () => setStatus(null),
+    );
+  }, []);
+
+  const showView = useCallback((next: Mode) => {
+    setView(next);
+    setShown((views) => (views.includes(next) ? views : [...views, next]));
+    setSheetOpen(false);
+    setFocusKey((n) => n + 1);
   }, []);
 
   // Locked from the popup or in the background: show the unlock view, but
@@ -28,13 +68,24 @@ export function Popup() {
 
   useEffect(() => {
     refresh();
-    const unlisten = listen<Mode>("popup-shown", () => {
+    const unlisten = listen<Mode>("popup-shown", (event) => {
+      if (visibleRef.current) {
+        // Another view's hotkey while the popup is open: switch, keeping
+        // what was typed in the other views.
+        showView(event.payload);
+        return;
+      }
       refresh();
       setOpenCount((n) => n + 1);
+      setView(event.payload);
+      setShown([event.payload]);
+      setSheetOpen(false);
+      visibleRef.current = true;
       setVisible(true);
       setJustOpened(true);
     });
     const unlistenHidden = listen("popup-hidden", () => {
+      visibleRef.current = false;
       setVisible(false);
       setJustOpened(false);
     });
@@ -46,13 +97,37 @@ export function Popup() {
       void unlistenHidden.then((stop) => stop());
       void unlistenLock.then((stop) => stop());
     };
-  }, [refresh, lockedWhileOpen]);
+  }, [refresh, lockedWhileOpen, showView]);
+
+  const unlocked = status?.state === "unlocked";
+
+  const switchTo = useCallback(
+    (next: Mode) => {
+      showView(next);
+      // So the hotkey of the view now showing closes the popup.
+      tellView(next).catch(() => {});
+    },
+    [showView],
+  );
+
+  const toggleSheet = useCallback(() => {
+    setSheetOpen((open) => !open);
+    setFocusKey((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey;
       if (event.key === "Escape") {
         event.preventDefault();
-        void hide();
+        if (sheetOpen) toggleSheet();
+        else void hide();
+      } else if (unlocked && ctrlOnly && event.key === "/") {
+        event.preventDefault();
+        toggleSheet();
+      } else if (unlocked && ctrlOnly && event.key === "Tab") {
+        event.preventDefault();
+        switchTo(nextView(view, event.shiftKey ? -1 : 1));
       } else if (event.ctrlKey && event.key.toLowerCase() === "o" && !event.defaultPrevented) {
         // From any view; the search view handles it first to pass its item.
         event.preventDefault();
@@ -61,7 +136,7 @@ export function Popup() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [unlocked, view, sheetOpen, switchTo, toggleSheet]);
 
   if (!status || !visible) {
     return <main className="popup" />;
@@ -80,10 +155,35 @@ export function Popup() {
           Manage, Settings.
         </p>
       )}
-      {status.state === "unlocked" && status.mode === "save" ? (
-        <SaveView key={`save-${openCount}`} showTips={status.showKeyTips} />
-      ) : status.state === "unlocked" ? (
-        <SearchView key={`find-${openCount}`} onLocked={lockedWhileOpen} />
+      {unlocked ? (
+        <>
+          <ViewStrip current={view} onPick={switchTo} />
+          {sheetOpen && (
+            <KeySheet view={view} hotkeys={{ find: status.hotkey, save: status.saveHotkey }} />
+          )}
+          {shown.includes("find") && (
+            <div className="view" hidden={sheetOpen || view !== "find"}>
+              <SearchView
+                key={`find-${openCount}`}
+                active={!sheetOpen && view === "find"}
+                focusKey={focusKey}
+                onLocked={lockedWhileOpen}
+                onShowKeys={toggleSheet}
+              />
+            </div>
+          )}
+          {shown.includes("save") && (
+            <div className="view" hidden={sheetOpen || view !== "save"}>
+              <SaveView
+                key={`save-${openCount}`}
+                showTips={status.showKeyTips}
+                active={!sheetOpen && view === "save"}
+                focusKey={focusKey}
+                onShowKeys={toggleSheet}
+              />
+            </div>
+          )}
+        </>
       ) : (
         <UnlockView
           key={`${status.state}-${openCount}`}

@@ -109,6 +109,8 @@ export interface SaveOutcome {
 }
 
 export const clipboardText = () => invoke<string | null>("clipboard_text");
+/** Tells the backend which popup view shows, for the hotkeys (see set_view). */
+export const setView = (view: Mode) => invoke<void>("set_view", { view });
 export const checkSave = (input: string, value: string) =>
   invoke<SaveCheck>("check_save", { input, value });
 export const saveItem = (args: {
