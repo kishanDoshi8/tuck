@@ -795,3 +795,31 @@ body,
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* The secrets nudge under a note: a pasted secret, offered a move to the vault. */
+.nudge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  font-size: 12px;
+}
+
+.nudge-text {
+  color: var(--fg);
+}
+
+.nudge-key {
+  flex: 0 0 300px;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-small);
+  outline: none;
+}

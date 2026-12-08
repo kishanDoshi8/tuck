@@ -210,6 +210,8 @@ export interface Settings {
   startWithWindows: boolean;
   /** Used from the next start. */
   vaultPath: string;
+  /** In use at once. */
+  notesPath: string;
   /** The vault open now. */
   runningVaultPath: string;
   helloAvailable: boolean;
@@ -225,6 +227,7 @@ export const setUnlockPreset = (preset: UnlockPreset) =>
   invoke<void>("set_unlock_preset", { preset });
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
+export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });
 export const setStartWithWindows = (enabled: boolean) =>
   invoke<void>("set_start_with_windows", { enabled });
 export const openLogFolder = () => invoke<void>("open_log_folder");
@@ -346,3 +349,13 @@ export interface NoteSummary {
 export const listNotes = (filter: string) => invoke<NoteSummary[]>("list_notes", { filter });
 /** Moves a note to the notes folder's `deleted` folder; returns its name there. */
 export const deleteNote = (name: string) => invoke<string>("delete_note", { name });
+
+/** A secret found in text pasted into a note. */
+export interface PastedSecret {
+  /** The part to move into the vault: the paste trimmed, or one line of it. */
+  value: string;
+  kind: string;
+}
+
+/** The secrets nudge: whether pasted text is a secret by tuck's rules. */
+export const checkPaste = (text: string) => invoke<PastedSecret | null>("check_paste", { text });
