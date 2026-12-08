@@ -31,6 +31,7 @@ export function UnlockView({
   const [busy, setBusy] = useState(false);
   const [helloOpen, setHelloOpen] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
   // Effects run twice in development (React strict mode); one prompt is enough.
   const helloAsked = useRef(false);
   const canUseHello = mode === "unlock" && quickUnlock;
@@ -83,10 +84,26 @@ export function UnlockView({
     }
   }
 
-  function onKeyDown(event: KeyboardEvent) {
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
     if (canUseHello && event.ctrlKey && event.key.toLowerCase() === "h") {
       event.preventDefault();
       void askHello();
+    } else if (
+      event.key === "Enter" &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      // Enter is handled here, not left to the browser: a form submits on
+      // Enter only if it has a submit button or a single text field, and the
+      // create form has two fields and no button, so Enter did nothing there.
+      event.preventDefault();
+      if (mode === "create" && event.target === passwordRef.current && confirm === "") {
+        confirmRef.current?.focus();
+      } else {
+        event.currentTarget.requestSubmit();
+      }
     }
   }
 
@@ -111,6 +128,7 @@ export function UnlockView({
         <div className="search-bar">
           <LockIcon />
           <input
+            ref={confirmRef}
             type="password"
             placeholder="Repeat master password"
             value={confirm}
