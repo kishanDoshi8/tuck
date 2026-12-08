@@ -43,6 +43,9 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
   ],
   notes: [
     { keys: ["Ctrl", "N"], label: "New note" },
+    { keys: ["Ctrl", "L"], label: "All notes; again to go back" },
+    { keys: ["↵"], label: "Open the note (in the list)" },
+    { keys: ["Del"], label: "Delete the note, after asking (in the list)" },
     { keys: ["Tab"], label: "Indent (a tab character)" },
   ],
 };

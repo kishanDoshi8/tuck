@@ -18,7 +18,7 @@ import {
   type ItemDetails as Details,
 } from "../shared/api";
 import { Kbd } from "../shared/Kbd";
-import { expiryDate, formatTime, fromNow } from "./format";
+import { expiryDate, formatTime, fromNow } from "../shared/format";
 
 const REVEAL_MS = 10_000;
 const NOTICE_MS = 2_500;

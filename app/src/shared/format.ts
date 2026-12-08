@@ -1,4 +1,4 @@
-// Dates for the details pane, in the user's locale and time zone.
+// Dates for the details pane and the notes list, in the user's locale and time zone.
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });

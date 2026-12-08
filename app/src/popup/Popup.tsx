@@ -120,6 +120,8 @@ export function Popup() {
     const onKey = (event: KeyboardEvent) => {
       const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey;
       if (event.key === "Escape") {
+        // A view that used Esc itself (the notes list goes back to the note).
+        if (event.defaultPrevented) return;
         event.preventDefault();
         if (listOpen) toggleList();
         else void hide();

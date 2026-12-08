@@ -782,3 +782,16 @@ body,
 .note-editor::placeholder {
   color: var(--faint);
 }
+
+.note-row-title {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-row-time {
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}

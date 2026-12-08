@@ -331,3 +331,18 @@ export const writeNote = (args: {
   stamp: NoteStamp | null;
   utcOffsetSeconds: number;
 }) => invoke<NoteSaved>("write_note", args);
+
+/** A note in the notes list (Ctrl+L). */
+export interface NoteSummary {
+  name: string;
+  /** Empty for a note without text, or one tuck cannot read. */
+  title: string;
+  /** A line under the title: one matching the filter, or else the first one. */
+  snippet: string;
+  modifiedMs: number;
+}
+
+/** Notes matching every word of `filter`, title matches first, then newest. */
+export const listNotes = (filter: string) => invoke<NoteSummary[]>("list_notes", { filter });
+/** Moves a note to the notes folder's `deleted` folder; returns its name there. */
+export const deleteNote = (name: string) => invoke<string>("delete_note", { name });
