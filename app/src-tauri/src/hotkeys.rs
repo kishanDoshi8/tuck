@@ -48,7 +48,7 @@ pub fn replace(app: &AppHandle, mode: Mode, new: &str) -> Result<(), String> {
     // It may never have been registered (taken at startup); nothing to undo.
     let _ = app.global_shortcut().unregister(old.as_str());
     hotkeys.set(mode, new.to_string());
-    hotkeys.error = None;
+    hotkeys.errors.retain(|(failed, _)| *failed != mode);
     Ok(())
 }
 

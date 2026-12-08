@@ -100,7 +100,8 @@ pub async fn copy(
     if close {
         crate::popup::hide(&app);
     }
-    record_use(&state, &key)
+    record_use(&state, &key);
+    Ok(())
 }
 
 /// Pastes the value into the window the popup was opened from
@@ -123,7 +124,8 @@ pub async fn paste_value(state: State<'_, AppState>, key: String) -> CommandResu
     let value = value_of(&state, &key)?;
     // Focusing the target takes focus from the popup, which hides it.
     clipboard::paste_into(target, value)?;
-    record_use(&state, &key)
+    record_use(&state, &key);
+    Ok(())
 }
 
 /// The value itself, for Ctrl+R. The only command that sends a value to the
@@ -155,12 +157,20 @@ fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
     Ok(entry.value.clone())
 }
 
-fn record_use(state: &AppState, key: &Key) -> CommandResult<()> {
-    let mut guard = state.vault()?;
-    let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-    vault.mark_used(key)?;
-    vault.save_usage()?;
-    Ok(())
+/// Counts a copy or paste for ranking. Best effort: the value is already on
+/// the clipboard or pasted, so a failure here (the file locked by sync, or
+/// changed elsewhere) must not show the user an error for a copy that worked.
+/// Logged by its code only, since the message can hold the key.
+fn record_use(state: &AppState, key: &Key) {
+    let recorded = state.vault().and_then(|mut guard| {
+        let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+        vault.mark_used(key)?;
+        vault.save_usage()?;
+        Ok(())
+    });
+    if let Err(error) = recorded {
+        crate::log::error(&format!("cannot record a use: {:?}", error.code));
+    }
 }
 
 #[cfg(test)]

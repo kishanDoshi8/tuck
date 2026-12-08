@@ -50,10 +50,10 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
     Ok(Status {
         state: state_name,
         vault_path: state.config.vault_path.display().to_string(),
+        hotkey_error: hotkeys.error(),
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
         notes_hotkey: hotkeys.notes,
-        hotkey_error: hotkeys.error,
         warnings: state.warnings(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),

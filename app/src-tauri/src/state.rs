@@ -74,8 +74,10 @@ pub struct Hotkeys {
     pub find: String,
     pub save: String,
     pub notes: String,
-    /// Why a hotkey could not be registered at startup, if one could not.
-    pub error: Option<String>,
+    /// Why a hotkey could not be registered at startup, for each one that
+    /// could not. Kept per hotkey, so fixing one in Settings does not hide
+    /// the problem with another.
+    pub errors: Vec<(Mode, String)>,
 }
 
 impl Hotkeys {
@@ -86,6 +88,16 @@ impl Hotkeys {
             Mode::Save => &self.save,
             Mode::Notes => &self.notes,
         }
+    }
+
+    /// The startup problems still unsolved, for the popup and Settings.
+    pub fn error(&self) -> Option<String> {
+        let messages: Vec<&str> = self
+            .errors
+            .iter()
+            .map(|(_, error)| error.as_str())
+            .collect();
+        (!messages.is_empty()).then(|| messages.join("; "))
     }
 
     /// Sets the hotkey for `mode`.
@@ -121,7 +133,7 @@ impl Mode {
 
 impl AppState {
     /// State at startup: vault locked, popup in find mode.
-    pub fn new(config: Config, config_path: PathBuf, hotkey_error: Option<String>) -> Self {
+    pub fn new(config: Config, config_path: PathBuf, hotkey_errors: Vec<(Mode, String)>) -> Self {
         Self {
             show_key_tips: AtomicBool::new(config.show_key_tips),
             start_with_windows: AtomicBool::new(config.start_with_windows),
@@ -129,7 +141,7 @@ impl AppState {
                 find: config.hotkey.clone(),
                 save: config.save_hotkey.clone(),
                 notes: config.notes_hotkey.clone(),
-                error: hotkey_error,
+                errors: hotkey_errors,
             }),
             preset: Mutex::new(config.unlock_preset),
             next_vault_path: Mutex::new(config.vault_path.clone()),

@@ -61,22 +61,23 @@ fn main() -> anyhow::Result<()> {
                 ),
             };
 
-            let errors: Vec<String> = [
-                hotkeys::register(app.handle(), &config.hotkey, Mode::Find),
-                hotkeys::register(app.handle(), &config.save_hotkey, Mode::Save),
-                hotkeys::register(app.handle(), &config.notes_hotkey, Mode::Notes),
+            let errors: Vec<(Mode, String)> = [
+                (Mode::Find, &config.hotkey),
+                (Mode::Save, &config.save_hotkey),
+                (Mode::Notes, &config.notes_hotkey),
             ]
             .into_iter()
-            .flatten()
+            .filter_map(|(mode, hotkey)| {
+                hotkeys::register(app.handle(), hotkey, mode).map(|error| (mode, error))
+            })
             .collect();
-            let hotkey_error = (!errors.is_empty()).then(|| errors.join("; "));
-            for error in &errors {
+            for (_, error) in &errors {
                 log::error(error);
             }
 
-            let has_hotkey_error = hotkey_error.is_some();
+            let has_hotkey_error = !errors.is_empty();
             let config_path = config::file_path(&config_dir);
-            app.manage(AppState::new(config, config_path, hotkey_error));
+            app.manage(AppState::new(config, config_path, errors));
             app.manage(note_window::Pins::load(&config_dir));
             if let Some(error) = config_error {
                 app.state::<AppState>().warn(error);
