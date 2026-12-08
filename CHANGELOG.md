@@ -28,6 +28,11 @@ things).
 
 ### Changed
 
+- Starting tuck yourself (the first run, the Start menu) now opens the popup,
+  so it is clear tuck is running: the create-vault form on the first run.
+  Starting at Windows sign-in still stays in the tray.
+- An item's "note" is now called its comment, so "note" only means a note in
+  the Notes view. Vaults are unchanged: it is still KeePass's Notes field.
 - The legends at the bottom of the popup show at most three shortcuts, only
   those that apply right then (Reveal when a hidden secret is selected, Replace
   when the key exists); the shortcut list has the rest.

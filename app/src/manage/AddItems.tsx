@@ -173,7 +173,7 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
           <p className="add-warning">
             <code>{check.existing.key}</code> already exists
             {check.existing.preview !== null ? ` (${check.existing.preview})` : " (secret)"}. Saving
-            replaces its value; its aliases and note are kept.
+            replaces its value; its aliases and comment are kept.
           </p>
         )}
 

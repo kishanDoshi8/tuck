@@ -4,7 +4,9 @@
 //! package cannot: its registry writes are redirected into the package, and a
 //! packaged executable cannot be started by path. It uses the startup task
 //! declared in its manifest (`app/msix/AppxManifest.xml`) instead, which
-//! Windows removes with the package.
+//! Windows removes with the package. The registry value passes `--sign-in`,
+//! so a start at sign-in leaves the popup closed (see `launch`); the startup
+//! task is recognised by how the package was activated.
 
 #![allow(unsafe_code)]
 
@@ -100,11 +102,14 @@ mod imp {
             return result.ok().context("cannot remove tuck from startup apps");
         }
 
-        // Quoted, because the install folder may contain spaces.
+        // Quoted, because the install folder may contain spaces. The
+        // argument keeps the popup closed at sign-in (see `launch`).
         let exe = std::env::current_exe().context("cannot find the tuck executable")?;
         let mut command: Vec<u16> = vec![u16::from(b'"')];
         command.extend(exe.as_os_str().encode_wide());
-        command.extend([u16::from(b'"'), 0]);
+        command.push(u16::from(b'"'));
+        command.extend(format!(" {}", crate::platform::launch::SIGN_IN_ARG).encode_utf16());
+        command.push(0);
         let bytes = u32::try_from(command.len() * 2).context("path too long")?;
         // SAFETY: `command` is a NUL-terminated UTF-16 buffer of `bytes`
         // bytes that outlives the call; the names are static wide strings.
