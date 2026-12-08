@@ -1,6 +1,6 @@
 # Tuck — Design Spec (v1)
 
-Dec 7, 2026 · @Kishan
+Dec 8, 2026 · @Kishan
 
 ## Overview
 
@@ -19,7 +19,7 @@ A keyboard-first, encrypted vault for the credentials, IDs, commands and links d
 1. **Nothing enters unless you save it.** This is a vault, not a clipboard history. Saved items never expire from storage.
 2. **Saving must take seconds.** Copy, hotkey, type a key, Enter. Everything else (type, expiry, notes) is optional and can be added later.
 3. **Search must work when you've forgotten your own names.** Match keys, field names, types, aliases and notes, not only the exact key.
-4. **Everything is encrypted.** The whole vault, behind a master password. No "plaintext until flagged."
+4. **Everything in the vault is encrypted.** The whole vault, behind a master password. No "plaintext until flagged." The one exception is notes (see "Notes"): rough text kept as plain files on purpose, outside the vault, labeled as unencrypted, with secrets steered into the vault ([ADR 0005](decisions/0005-plaintext-notes.md)).
 5. **One small grammar.** The same symbols mean the same thing when saving and when searching.
 6. **Never guess silently with secrets.** Always show the fully resolved key before copying or typing a value.
 7. **Saved content stays exactly as saved.** JSON, Java or shell snippets are never reinterpreted as templates unless you explicitly choose that.
@@ -189,7 +189,7 @@ From the search popup, the selected value goes to the app the user was in before
 | Ctrl+O | Open the management window on the selected item |
 | Esc | Close |
 
-Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-paste; mouse hover only highlights. A legend at the bottom lists the keys above (arrow keys are left out as obvious). Tab and ←/→ are reserved for later features (for example switching between views); Tab does nothing for now so focus stays in the search box.
+Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-paste; mouse hover only highlights. The legend at the bottom shows the main keys (see "Popup views" for which). Tab does nothing in the search box, so focus stays there; Ctrl+Tab switches views.
 
 **Auto-paste** puts the value on the clipboard (with the exclusion format, so it stays out of history), returns focus to the window that was active when the hotkey was pressed, waits until Shift, Ctrl and Alt are released, and presses Ctrl+V. About 1.5 seconds later it puts back the text that was on the clipboard before (also excluded from history), or clears it if there was none or it was not text. It works only when the popup was opened with the hotkey, not from the tray. Windows blocks synthetic key presses into elevated (administrator) windows from a normal app; use Enter there.
 
@@ -202,6 +202,23 @@ The first prototype typed the value as one Unicode keystroke per character inste
 - Update the item's `last_used_at` and use count for ranking. This save keeps the rolling backups as they are, so copying cannot push real edits out of them.
 
 **Clipboard history on save.** Quick save reads a value the user has already copied, so Win+V history may hold it before the app sees it. v1 clears the clipboard after saving (if it still holds the value) and leaves history alone; values copied from password managers that set the exclusion formats never reach history, and short values can be typed into the popup by hand. Removing the history entry (WinRT `Clipboard.DeleteItemFromHistory`) is planned for v2: the WinRT clipboard class refuses calls from multithreaded (MTA) threads, which Rust and Tauri threads are by default, so it needs a thread set up as single-threaded (STA) with `RoInitialize`, an `unsafe` Win32 call.
+
+## Popup views
+
+The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt+J) and, with notes, **Notes** (Ctrl+Alt+N). A hotkey opens the popup on its view. Pressing another view's hotkey while the popup is open switches to that view; pressing the hotkey of the view already showing closes the popup.
+
+- **Switching:** Ctrl+Tab goes to the next view and Ctrl+Shift+Tab to the previous one, wrapping around. A strip of view names at the top of the popup shows where you are and takes clicks. Tab and the arrow keys keep their jobs inside each view (Tab moves between the key and the value in Save; → completes a suggestion).
+- **State:** each view keeps what was typed while the popup stays open, so switching away and back loses nothing. Closing the popup clears Search and Save, as today; notes are saved as you type.
+- **Clipboard:** Save reads the clipboard when it is first shown in an opening, whether from its hotkey or by switching, and not again after that, so a value being edited is never replaced.
+- **Locked vault:** Search and Save need the vault; while it is locked they show the unlock screen, then the view that was asked for. Notes are not in the vault and work while it is locked.
+
+**Legend.** Each view's legend shows at most three keys: the main action and the one or two that are most useful right then. A key shows only when it applies: Reveal when the selected item is secret, Replace when the key already exists. Keys everyone knows (Esc to close, arrow keys) are left out. The legend ends with **Ctrl+/ Keys**, which opens a key sheet over the view: every key of that view and the keys for all views (Ctrl+Tab, Ctrl+O, Esc), grouped. Ctrl+/ or Esc closes the sheet. So the legend stays short however many keys the popup grows, and nothing is hidden for good.
+
+| View | Legend |
+| --- | --- |
+| Search | ↵ Copy · ⇧↵ Paste · Ctrl+R Reveal (secret selected) · Ctrl+/ Keys |
+| Save | ↵ Save, or Ctrl+↵ Replace when the key exists · Tab Edit value / Back to key · Ctrl+/ Keys |
+| Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+/ Keys |
 
 ## Management window
 
@@ -216,6 +233,19 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 - **Startup:** "Start with Windows" (on by default) runs tuck in the tray at sign-in, once a vault exists.
 - **Troubleshooting:** "Open log folder" shows the error log (see "Running in the background"). Problems found at startup are shown at the top of the page.
 - **Later:** clipboard clear time, the abbreviation table and changing the master password, which live in the vault; drag-and-drop reorganizing.
+
+## Notes
+
+A plain-text scratchpad in the popup for the rough notes developers keep in Notepad: open with a hotkey, type, close; nothing to save or name. Notes are **not encrypted** and are not part of the vault ([ADR 0005](decisions/0005-plaintext-notes.md)); the view says so.
+
+- **Opening:** Ctrl+Alt+N (`notes_hotkey` in config.json, set in Settings like the other hotkeys) opens the popup on Notes, showing the last edited note with the cursor at the end. No unlock is needed.
+- **Storage:** one Markdown file per note in `Documents\tuck\notes` (`notes_path` in config.json). The file name is fixed when the note is created, from its creation time (`2026-12-08-143205.md`), so it never changes while typing and sorts by date; the note's title is its first line. The files can be opened, searched and backed up with any tool.
+- **Saving:** automatic, half a second after typing stops and when the popup closes or switches view; written to a temporary file and renamed over the note, so a crash cannot leave half a note. A note that is still empty is not saved. If the file changed on disk since tuck read it, tuck keeps both: its own text in the note and the other version as `<name> (changed elsewhere).md`.
+- **List:** Ctrl+L shows all notes, most recently edited first. Its box filters by title and text (case-insensitive, titles ranked first). Ctrl+N starts a new note.
+- **Delete:** asks first, then moves the file to `notes\deleted`, which tuck never empties.
+- **Secrets nudge:** when pasted text is a secret by tuck's rules (a token, a URL with a password, a secret-named environment line, …; see "Type detection"), a bar offers to move it to the vault. Accepting opens a key field with the save box grammar; on save, the value goes into the vault (unlocking first if needed) and the pasted text in the note becomes a pointer, `→ vault: postgres.local.password`. Dismissing leaves the note as it is. Nothing is scanned except pastes.
+- **Privacy:** note text is never logged. Copying from a note is a normal copy, without the clipboard rules for vault values.
+- **Text only** at first: a plain text field, no formatting. Later: a resizable notes window that stays open for longer writing, and live Markdown (headings, lists, code shown formatted as you type, Obsidian-style rather than Notion-style blocks), which needs an editor library (a dependency decision).
 
 ## Running in the background
 
@@ -248,10 +278,11 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 
   Implementation notes: the preset is `unlock_preset` in config.json (`convenient`, `balanced` or `strict`). Sleep is detected when the app's 5-second check runs at least 30 seconds late (timers stop during sleep, the wall clock does not); setting the clock forward also locks, which errs on the safe side. Strict's idle time counts minutes without using tuck, not without any keyboard or mouse input, which would need the Win32 `GetLastInputInfo` call. Locking on Windows lock uses a hidden message-only window registered with `WTSRegisterSessionNotification`, which receives `WM_WTSSESSION_CHANGE`. Windows Hello quick unlock: after a master-password unlock, the password is kept in memory encrypted with `CryptProtectMemory` (same process only). After a lock, the unlock screen opens the Hello prompt (`IUserConsentVerifierInterop`, so it belongs to the popup window) as soon as the popup is opened, never while it is hidden or right after locking from the popup; Ctrl+H asks again and the master password always works. The kept password is wiped when the password age runs out, when it no longer opens the vault, and when the app exits, so the first unlock after starting the app always needs the master password. Strict has no quick unlock.
 - **No network access** in v1.
+- **Notes:** plain files outside the vault, not encrypted, not in the vault's backups (see "Notes"). Secrets pasted into a note are offered a move to the vault.
 
 **Protects against:** someone reading the vault file, stolen disks or backups, shoulder-surfing via masked values, leaks through Win+V history and cloud clipboard.
 
-**Does not protect against:** malware running as the user while the vault is unlocked, keyloggers capturing the master password, values the user copied elsewhere before saving.
+**Does not protect against:** malware running as the user while the vault is unlocked, keyloggers capturing the master password, values the user copied elsewhere before saving, anything written in notes (readable by anyone who can read the user's files, and synced if the notes folder is in a synced folder).
 
 The code will not be independently audited at launch; `SECURITY.md` says so plainly.
 
@@ -285,7 +316,10 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Optional local AI categorization | Later | Opt-in, never cloud |
 | CLI (`tuck find stripe.sec`) | Later |  |
 | macOS | Later | After Windows v1 |
-| Popup tabs or pages | Later (to discuss) | E.g. a tips page and a reference for the save grammar and abbreviation table, reached from the popup; could use the reserved Tab and ←/→ keys |
+| Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ key sheet | v1.1 | See "Popup views" |
+| Notes: plain `.md` files, autosave, list, secrets nudge, Ctrl+Alt+N | v1.2 | See "Notes"; ADR 0005 |
+| Notes window (resizable, stays open) | v1.3 |  |
+| Live Markdown in notes | Later | Needs an editor library |
 
 ## Decisions and open questions
 
@@ -298,10 +332,13 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Environments | Key segments, e.g. `stripe.test.secret_key` |
 | Platforms | Windows for v1, then macOS; no cloud, sync or mobile |
 | Unlock policy | Presets Convenient / Balanced / Strict; Balanced is the default (ADR 0002) |
+| Notes | Plain `.md` files outside the vault, with a nudge to move pasted secrets into it (ADR 0005) |
+| Switching popup views | Ctrl+Tab / Ctrl+Shift+Tab; each hotkey opens its view |
 | Where settings live | Split by need: anything that is about the data (abbreviation table, clipboard settings, usage stats) is inside the vault, in KDBX custom data, so it is encrypted and travels with the file. Anything needed before unlock (vault path, hotkeys, unlock preset, UI preferences) is in an app config file. The app writes settings missing from that file (for example ones added in a newer version) into it with their defaults, so every setting is visible and editable. |
 
 Still open:
 
 - [x] Default hotkeys (decided for v1). All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
 - [x] Final project name: Tuck (decided 2026-12-06).
+- [ ] Notes hotkey: Ctrl+Alt+N is proposed, but AltGr+N types ń on the Polish keyboard layouts, which the hotkey rule above avoids. Test it, or pick another letter, before notes ship.
 - [ ] (v2) Spike: remove saved values from Win+V history with `GetHistoryItemsAsync` and `DeleteItemFromHistory` from an STA thread; check whether the popup must be in the foreground. First finding: the calls fail on an MTA thread (`0x8000001D`).
