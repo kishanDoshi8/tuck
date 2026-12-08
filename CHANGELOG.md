@@ -7,6 +7,12 @@ things).
 
 ## [Unreleased]
 
+### Fixed
+
+- Creating a vault: pressing Enter after typing the master password twice did
+  nothing, so a new vault could not be created from the keyboard. Enter in the
+  first field now moves to the second, and Enter there creates the vault.
+
 ## [0.2.0] - 2026-12-07
 
 Release candidate for 1.0, for a week of testing.
