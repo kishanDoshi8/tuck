@@ -12,7 +12,7 @@ import {
   typeLabel,
 } from "../shared/api";
 import { HighlightedKey } from "../shared/HighlightedKey";
-import { Hint, Kbd, KeysHint } from "../shared/Kbd";
+import { Hint, Kbd, ShortcutsHint } from "../shared/Kbd";
 import { LockIcon, SearchIcon } from "../shared/icons";
 
 const REVEAL_MS = 10_000;
@@ -27,7 +27,7 @@ interface Props {
   /** Changes when the view should focus its search box again. */
   focusKey: number;
   onLocked: () => void;
-  onShowKeys: () => void;
+  onShowShortcuts: () => void;
 }
 
 interface Revealed {
@@ -39,7 +39,7 @@ interface Revealed {
 const SKELETON_DELAY_MS = 150;
 const SKELETON_WIDTHS = [46, 62, 38];
 
-export function SearchView({ active, focusKey, onLocked, onShowKeys }: Props) {
+export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
   // Filters the backend found in the query, shown as chips.
@@ -265,7 +265,7 @@ export function SearchView({ active, focusKey, onLocked, onShowKeys }: Props) {
         {selectedItem?.secret && revealed?.key !== selectedItem.key && (
           <Hint keys={["Ctrl", "R"]} label="Reveal" />
         )}
-        <KeysHint onClick={onShowKeys} />
+        <ShortcutsHint onClick={onShowShortcuts} />
       </footer>
     </section>
   );

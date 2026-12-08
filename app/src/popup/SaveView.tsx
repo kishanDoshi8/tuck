@@ -5,12 +5,13 @@ import {
   errorText,
   hide,
   hideKeyTips,
+  parentOf,
   saveItem,
   typeLabel,
   utcOffsetSeconds,
   type SaveCheck,
 } from "../shared/api";
-import { Hint, Kbd, KeysHint } from "../shared/Kbd";
+import { Hint, Kbd, ShortcutsHint } from "../shared/Kbd";
 import { SaveIcon } from "../shared/icons";
 
 /** How long the "Saved" line stays before the popup closes. */
@@ -31,10 +32,10 @@ interface Props {
   active: boolean;
   /** Changes when the view should focus its field again. */
   focusKey: number;
-  onShowKeys: () => void;
+  onShowShortcuts: () => void;
 }
 
-export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKeys }: Props) {
+export function SaveView({ showTips: initialShowTips, active, focusKey, onShowShortcuts }: Props) {
   const [showTips, setShowTips] = useState(initialShowTips);
   const [input, setInput] = useState("");
   const [value, setValue] = useState("");
@@ -46,6 +47,10 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
   const [suggestion, setSuggestion] = useState(0);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  // The line shown after "save and add another", until the next keystroke.
+  const [saved, setSaved] = useState("");
+  // Items saved with "save and add another" since the view opened.
+  const [savedCount, setSavedCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const keyRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef<HTMLTextAreaElement>(null);
@@ -105,7 +110,12 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
     // and the value, and selects the value then.
   }, [active, focusKey]);
 
-  async function save(overwrite: boolean) {
+  /**
+   * Saves the item. Then the popup closes, or with `another` (Ctrl+Shift+Enter)
+   * it stays open for the next item: the value is cleared and the key keeps
+   * its parent (docs/SPEC.md, "Saving").
+   */
+  async function save(overwrite: boolean, another = false) {
     if (busy) return;
     if (!value.trim()) {
       setError("The value is empty. Press Tab to type one.");
@@ -144,8 +154,19 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
       });
       setValue("");
       const note = outcome.clipboardNote ? ` · ${outcome.clipboardNote}` : "";
-      setDone(`Saved ${outcome.key}${note}`);
-      closeTimer.current = window.setTimeout(() => void hide(), DONE_MS);
+      if (another) {
+        // Later values are typed, so they never touch the clipboard.
+        setFromClipboard(false);
+        setInput(parentOf(outcome.key));
+        setSaved(`Saved ${outcome.key}${note}. Type the next key and value.`);
+        setSavedCount((n) => n + 1);
+        setEditingValue(false);
+        keyRef.current?.focus();
+        setBusy(false);
+      } else {
+        setDone(`Saved ${outcome.key}${note}`);
+        closeTimer.current = window.setTimeout(() => void hide(), DONE_MS);
+      }
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -177,7 +198,8 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
       if (acceptSuggestion()) event.preventDefault();
     } else if (event.key === "Enter") {
       event.preventDefault();
-      void save(event.ctrlKey);
+      if (event.ctrlKey && event.shiftKey) void save(false, true);
+      else void save(event.ctrlKey);
     }
   }
 
@@ -185,6 +207,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
     if (event.key === "Tab" && !event.ctrlKey) {
       event.preventDefault();
       setEditingValue(false);
+    } else if (event.key === "Enter" && event.ctrlKey && event.shiftKey) {
+      event.preventDefault();
+      void save(false, true);
     } else if (event.key === "Enter" && !event.shiftKey) {
       // Shift+Enter adds a line break; Enter saves, as in the key field.
       event.preventDefault();
@@ -196,7 +221,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
   const firstLine = value.split(/\r?\n/)[0] ?? "";
   const shownValue = secret ? MASK : firstLine + (value.includes("\n") ? " …" : "");
   const suggestions = check?.suggestions ?? [];
-  const message = done || error || (input.trim() ? check?.error : "") || "";
+  // Saving and adding another refuses an existing key, so its hint goes.
+  const replacing = Boolean(check?.existing) && !done;
+  const message = done || error || saved || (input.trim() ? check?.error : "") || "";
 
   return (
     <section className="palette">
@@ -209,6 +236,7 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
           onChange={(e) => {
             setInput(e.target.value);
             setError("");
+            setSaved("");
           }}
           onKeyDown={onKeyKeyDown}
           onFocus={() => setEditingValue(false)}
@@ -252,6 +280,7 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
             onChange={(e) => {
               setValue(e.target.value);
               setFromClipboard(false);
+              setSaved("");
             }}
             onKeyDown={onValueKeyDown}
             spellCheck={false}
@@ -266,7 +295,11 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
             {value ? (
               <span className={secret ? "preview masked" : "preview"}>{shownValue}</span>
             ) : (
-              <span className="preview">Clipboard has no text. Press Tab to type a value.</span>
+              <span className="preview">
+                {savedCount > 0
+                  ? "Press Tab to type the next value."
+                  : "Clipboard has no text. Press Tab to type a value."}
+              </span>
             )}
           </div>
         )}
@@ -298,24 +331,30 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowKe
 
       {message && (
         <p
-          className={error || (!done && check?.error) ? "status status-error" : "status"}
+          className={error || (!done && !saved && check?.error) ? "status status-error" : "status"}
           role="status"
         >
           {message}
         </p>
       )}
 
-      {/* At most three keys, only those that apply; Ctrl+/ lists the rest
-          (docs/SPEC.md, "Popup views"). */}
+      {/* At most three shortcuts, only those that apply; Ctrl+/ lists the
+          rest (docs/SPEC.md, "Popup views"). */}
       <footer className="legend">
-        {check?.existing && !done ? (
+        {replacing ? (
           <Hint keys={["Ctrl", "↵"]} label="Replace" />
         ) : (
-          <Hint keys={["↵"]} label="Save" />
+          <>
+            <Hint keys={["↵"]} label="Save" />
+            <Hint keys={["Ctrl", "⇧", "↵"]} label="Save and add another" />
+          </>
         )}
-        <Hint keys={["Tab"]} label={editingValue ? "Back to key" : "Edit value"} />
-        {suggestions.length > 0 && !editingValue && <Hint keys={["→"]} label="Complete" />}
-        <KeysHint onClick={onShowKeys} />
+        {suggestions.length > 0 && !editingValue ? (
+          <Hint keys={["→"]} label="Complete" />
+        ) : (
+          <Hint keys={["Tab"]} label={editingValue ? "Back to key" : "Edit value"} />
+        )}
+        <ShortcutsHint onClick={onShowShortcuts} />
       </footer>
     </section>
   );

@@ -24,6 +24,28 @@ A keyboard-first, encrypted vault for the credentials, IDs, commands and links d
 6. **Never guess silently with secrets.** Always show the fully resolved key before copying or typing a value.
 7. **Saved content stays exactly as saved.** JSON, Java or shell snippets are never reinterpreted as templates unless you explicitly choose that.
 
+## Glossary
+
+Each word means one thing, in the app, the docs and the code.
+
+| Word | Means |
+| --- | --- |
+| Item | One saved thing: a key, a value and its details (type, secret, expiry, aliases, note). |
+| Key | An item's dotted name, such as `stripe.test.secret_key`. On its own, "key" always means this; what is pressed on the keyboard is a shortcut. |
+| Segment | One part of a key between dots (`test`). |
+| Parent | A key without its last segment, with the dot: `stripe.test.` for `stripe.test.secret_key`. |
+| Value | What an item holds: the text that is copied or pasted. |
+| Secret | An item whose value is masked (`••••`) and reaches the window only when revealed. |
+| Type | What the value looks like, detected when saving: `ip`, `url`, `email` and others. |
+| Expiry | The date after which an item shows as expired. It is still kept. |
+| Vault | The encrypted KDBX file that holds every item. |
+| Popup | The small window a hotkey opens. |
+| View | One page of the popup: Search, Save, and later Notes. |
+| Legend | The line at the bottom of a view with the shortcuts that apply right then. |
+| Shortcut | Keys pressed together inside tuck, such as Ctrl+Tab. Ctrl+/ shows the shortcut list. |
+| Hotkey | A shortcut that works anywhere in Windows and opens the popup, such as Ctrl+Alt+K. |
+| Note | A plain text file in Notes, outside the vault (see "Notes"). |
+
 ## Data model
 
 The vault is a flat list of items. Each item holds exactly one value; hierarchy comes from dotted keys, not nested records.
@@ -77,7 +99,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 1. Copy the value in any app (Ctrl+C).
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
 3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
-4. Press Enter to save. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type, note, aliases and expiry beyond `@` are edited later in the management window.
+4. Press Enter to save and close the popup, or Ctrl+Shift+Enter to save and add another: the popup stays open, the value is cleared and the key keeps its parent (`acme.staging.client_id` leaves `acme.staging.`), so the next sibling is quick to type, as in Quick add. Shift+Enter stays a line break in the value. An empty value is refused, and so is a key that exists (Ctrl+Enter replaces it). Only the first value can come from the clipboard; later ones are typed. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type, note, aliases and expiry beyond `@` are edited later in the management window.
 5. (v2) If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
 6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and note.
 
@@ -189,7 +211,7 @@ From the search popup, the selected value goes to the app the user was in before
 | Ctrl+O | Open the management window on the selected item |
 | Esc | Close |
 
-Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-paste; mouse hover only highlights. The legend at the bottom shows the main keys (see "Popup views" for which). Tab does nothing in the search box, so focus stays there; Ctrl+Tab switches views.
+Each result row shows the key, with the characters the query matched in bold (typed letters for a subsequence match, the whole word for an abbreviation match, so `link` bolds `url`), and below it one line of the value: the first line, shortened, for normal items; `••••` for secrets until Ctrl+R. A chip shows the detected type, except plain `text`. The keyboard-selected row ends with a ⇧↵ hint for auto-paste; mouse hover only highlights. The legend at the bottom shows the main shortcuts (see "Popup views" for which). Tab does nothing in the search box, so focus stays there; Ctrl+Tab switches views.
 
 **Auto-paste** puts the value on the clipboard (with the exclusion format, so it stays out of history), returns focus to the window that was active when the hotkey was pressed, waits until Shift, Ctrl and Alt are released, and presses Ctrl+V. About 1.5 seconds later it puts back the text that was on the clipboard before (also excluded from history), or clears it if there was none or it was not text. It works only when the popup was opened with the hotkey, not from the tray. Windows blocks synthetic key presses into elevated (administrator) windows from a normal app; use Enter there.
 
@@ -212,13 +234,13 @@ The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt
 - **Clipboard:** Save reads the clipboard when it is first shown in an opening, whether from its hotkey or by switching, and not again after that, so a value being edited is never replaced.
 - **Locked vault:** Search and Save need the vault; while it is locked they show the unlock screen, then the view that was asked for. Notes are not in the vault and work while it is locked.
 
-**Legend.** Each view's legend shows at most three keys: the main action and the one or two that are most useful right then. A key shows only when it applies: Reveal when the selected item is secret, Replace when the key already exists. Keys everyone knows (Esc to close, arrow keys) are left out. The legend ends with **Ctrl+/ Keys** (also a button), which shows a key sheet in place of the view: every key of that view, the keys for all views (Ctrl+Tab, Ctrl+O, Esc) and the global hotkeys, grouped. Ctrl+/ or Esc goes back to the view; typing does nothing while the sheet shows. So the legend stays short however many keys the popup grows, and nothing is hidden for good.
+**Legend.** Each view's legend shows at most three shortcuts: the main action and the one or two that are most useful right then. A shortcut shows only when it applies: Reveal when the selected item is secret, Replace when the key already exists. Shortcuts everyone knows (Esc to close, arrow keys) are left out. The legend ends with **Ctrl+/ Shortcuts** (also a button), which shows the shortcut list in place of the view: every shortcut of that view, those for all views (Ctrl+Tab, Ctrl+O, Esc) and the hotkeys, grouped. Ctrl+/ or Esc goes back to the view; typing does nothing while the list shows. So the legend stays short however many shortcuts the popup grows, and nothing is hidden for good.
 
 | View | Legend |
 | --- | --- |
-| Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected) · Ctrl+/ Keys |
-| Save | ↵ Save, or Ctrl+↵ Replace when the key exists · Tab Edit value / Back to key · → Complete (while suggestions show) · Ctrl+/ Keys |
-| Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+/ Keys |
+| Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected) · Ctrl+/ Shortcuts |
+| Save | ↵ Save and Ctrl+⇧↵ Save and add another, or only Ctrl+↵ Replace when the key exists · → Complete while suggestions show, otherwise Tab Edit value / Back to key · Ctrl+/ Shortcuts |
+| Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+/ Shortcuts |
 
 ## Management window
 
@@ -316,7 +338,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Optional local AI categorization | Later | Opt-in, never cloud |
 | CLI (`tuck find stripe.sec`) | Later |  |
 | macOS | Later | After Windows v1 |
-| Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ key sheet | v1.1 | See "Popup views" |
+| Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ shortcut list, save and add another | v1.1 | See "Popup views" |
 | Notes: plain `.md` files, autosave, list, secrets nudge, Ctrl+Alt+N | v1.2 | See "Notes"; ADR 0005 |
 | Notes window (resizable, stays open) | v1.3 |  |
 | Live Markdown in notes | Later | Needs an editor library |

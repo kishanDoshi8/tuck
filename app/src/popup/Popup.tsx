@@ -9,9 +9,9 @@ import {
   type Status,
 } from "../shared/api";
 import { UnlockView } from "../shared/UnlockView";
-import { KeySheet } from "./KeySheet";
 import { SaveView } from "./SaveView";
 import { SearchView } from "./SearchView";
+import { ShortcutList } from "./ShortcutList";
 import { ViewStrip } from "./ViewStrip";
 import { nextView } from "./views";
 
@@ -30,7 +30,7 @@ export function Popup() {
   // and kept while the popup is open, so switching back loses nothing.
   const [view, setView] = useState<Mode>("find");
   const [shown, setShown] = useState<Mode[]>([]);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   // Bumped to make the view on screen focus its text field again.
   const [focusKey, setFocusKey] = useState(0);
 
@@ -55,7 +55,7 @@ export function Popup() {
   const showView = useCallback((next: Mode) => {
     setView(next);
     setShown((views) => (views.includes(next) ? views : [...views, next]));
-    setSheetOpen(false);
+    setListOpen(false);
     setFocusKey((n) => n + 1);
   }, []);
 
@@ -79,7 +79,7 @@ export function Popup() {
       setOpenCount((n) => n + 1);
       setView(event.payload);
       setShown([event.payload]);
-      setSheetOpen(false);
+      setListOpen(false);
       visibleRef.current = true;
       setVisible(true);
       setJustOpened(true);
@@ -110,8 +110,8 @@ export function Popup() {
     [showView],
   );
 
-  const toggleSheet = useCallback(() => {
-    setSheetOpen((open) => !open);
+  const toggleList = useCallback(() => {
+    setListOpen((open) => !open);
     setFocusKey((n) => n + 1);
   }, []);
 
@@ -120,11 +120,11 @@ export function Popup() {
       const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (sheetOpen) toggleSheet();
+        if (listOpen) toggleList();
         else void hide();
       } else if (unlocked && ctrlOnly && event.key === "/") {
         event.preventDefault();
-        toggleSheet();
+        toggleList();
       } else if (unlocked && ctrlOnly && event.key === "Tab") {
         event.preventDefault();
         switchTo(nextView(view, event.shiftKey ? -1 : 1));
@@ -136,7 +136,7 @@ export function Popup() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [unlocked, view, sheetOpen, switchTo, toggleSheet]);
+  }, [unlocked, view, listOpen, switchTo, toggleList]);
 
   if (!status || !visible) {
     return <main className="popup" />;
@@ -158,28 +158,28 @@ export function Popup() {
       {unlocked ? (
         <>
           <ViewStrip current={view} onPick={switchTo} />
-          {sheetOpen && (
-            <KeySheet view={view} hotkeys={{ find: status.hotkey, save: status.saveHotkey }} />
+          {listOpen && (
+            <ShortcutList view={view} hotkeys={{ find: status.hotkey, save: status.saveHotkey }} />
           )}
           {shown.includes("find") && (
-            <div className="view" hidden={sheetOpen || view !== "find"}>
+            <div className="view" hidden={listOpen || view !== "find"}>
               <SearchView
                 key={`find-${openCount}`}
-                active={!sheetOpen && view === "find"}
+                active={!listOpen && view === "find"}
                 focusKey={focusKey}
                 onLocked={lockedWhileOpen}
-                onShowKeys={toggleSheet}
+                onShowShortcuts={toggleList}
               />
             </div>
           )}
           {shown.includes("save") && (
-            <div className="view" hidden={sheetOpen || view !== "save"}>
+            <div className="view" hidden={listOpen || view !== "save"}>
               <SaveView
                 key={`save-${openCount}`}
                 showTips={status.showKeyTips}
-                active={!sheetOpen && view === "save"}
+                active={!listOpen && view === "save"}
                 focusKey={focusKey}
-                onShowKeys={toggleSheet}
+                onShowShortcuts={toggleList}
               />
             </div>
           )}

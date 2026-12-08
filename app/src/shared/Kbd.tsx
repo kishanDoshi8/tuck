@@ -5,10 +5,10 @@ export function Kbd({ children }: { children: string }) {
 }
 
 /**
- * The legend's last hint, Ctrl+/ for the key sheet. A button too, so the
- * sheet can be found with the mouse.
+ * The legend's last hint, Ctrl+/ for the shortcut list. A button too, so
+ * the list can be found with the mouse.
  */
-export function KeysHint({ onClick }: { onClick: () => void }) {
+export function ShortcutsHint({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
@@ -17,7 +17,7 @@ export function KeysHint({ onClick }: { onClick: () => void }) {
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >
-      <Hint keys={["Ctrl", "/"]} label="Keys" />
+      <Hint keys={["Ctrl", "/"]} label="Shortcuts" />
     </button>
   );
 }

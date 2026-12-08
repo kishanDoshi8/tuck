@@ -13,14 +13,19 @@ things).
   the top. Ctrl+Tab and Ctrl+Shift+Tab switch between them, and so do the
   hotkeys while the popup is open. Each view keeps what was typed until the
   popup closes.
-- Ctrl+/ (or clicking "Keys") lists every key of the current view, the keys
-  for all views and the global hotkeys.
+- Ctrl+/ (or clicking "Shortcuts") lists every shortcut of the current view,
+  those for all views and the hotkeys.
+- Save and add another: Ctrl+Shift+Enter in the Save view saves the item and
+  keeps the popup open, with the value cleared and the key left at its parent
+  (`acme.staging.`), so several items can be saved in a row.
+- A glossary in the spec: each word (item, key, value, shortcut, hotkey, ...)
+  means one thing.
 
 ### Changed
 
-- The legends at the bottom of the popup show at most three keys, only those
-  that apply right then (Reveal when a hidden secret is selected, Replace when
-  the key exists); the key list has the rest.
+- The legends at the bottom of the popup show at most three shortcuts, only
+  those that apply right then (Reveal when a hidden secret is selected, Replace
+  when the key exists); the shortcut list has the rest.
 
 ## [0.2.1] - 2026-12-08
 

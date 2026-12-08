@@ -340,7 +340,7 @@ body,
   font-size: 12px;
 }
 
-/* The legend's Ctrl+/ hint is also a button for the key sheet. */
+/* The legend's Ctrl+/ hint is also a button for the shortcut list. */
 .hint-button {
   display: inline-flex;
   padding: 0;
@@ -406,11 +406,11 @@ body,
   display: none;
 }
 
-.key-sheet {
+.shortcut-list {
   outline: none;
 }
 
-.key-sheet-groups {
+.shortcut-groups {
   display: grid;
   flex: 1;
   grid-template-columns: 1fr 1fr;
@@ -420,7 +420,7 @@ body,
   overflow: auto;
 }
 
-.key-group h2 {
+.shortcut-group h2 {
   margin: 12px 0 8px;
   color: var(--faint);
   font-size: 11px;
@@ -429,25 +429,25 @@ body,
   text-transform: uppercase;
 }
 
-.key-group dl {
+.shortcut-group dl {
   display: grid;
   gap: 7px;
   margin: 0;
 }
 
-.key-row {
+.shortcut-row {
   display: grid;
   grid-template-columns: 104px 1fr;
   align-items: center;
   gap: 10px;
 }
 
-.key-row dt {
+.shortcut-row dt {
   display: flex;
   gap: 3px;
 }
 
-.key-row dd {
+.shortcut-row dd {
   margin: 0;
   color: var(--muted);
   font-size: 12px;

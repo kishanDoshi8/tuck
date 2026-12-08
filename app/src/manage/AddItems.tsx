@@ -7,6 +7,7 @@ import {
   checkSave,
   errorCode,
   errorText,
+  parentOf,
   saveItem,
   utcOffsetSeconds,
   type SaveCheck,
@@ -210,10 +211,4 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
       </footer>
     </section>
   );
-}
-
-/** `acme.staging.token` -> `acme.staging.`; a key without a parent -> "". */
-function parentOf(key: string): string {
-  const dot = key.lastIndexOf(".");
-  return dot < 0 ? "" : key.slice(0, dot + 1);
 }
