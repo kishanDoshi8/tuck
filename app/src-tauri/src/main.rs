@@ -153,7 +153,9 @@ fn main() -> anyhow::Result<()> {
             commands::settings::restart,
             commands::notes::open_notes,
             commands::notes::read_note,
-            commands::notes::write_note
+            commands::notes::write_note,
+            commands::notes::list_notes,
+            commands::notes::delete_note
         ])
         .build(tauri::generate_context!())?
         .run(|_app, event| {
