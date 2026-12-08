@@ -12,7 +12,7 @@ import {
   typeLabel,
 } from "../shared/api";
 import { HighlightedKey } from "../shared/HighlightedKey";
-import { Hint, Kbd } from "../shared/Kbd";
+import { Hint, Kbd, ShortcutsHint } from "../shared/Kbd";
 import { LockIcon, SearchIcon } from "../shared/icons";
 
 const REVEAL_MS = 10_000;
@@ -22,7 +22,12 @@ const MASK = "••••••••••••";
 const PLAIN_KIND = "text";
 
 interface Props {
+  /** On screen and in charge of the keyboard (see Popup). */
+  active: boolean;
+  /** Changes when the view should focus its search box again. */
+  focusKey: number;
   onLocked: () => void;
+  onShowShortcuts: () => void;
 }
 
 interface Revealed {
@@ -34,7 +39,7 @@ interface Revealed {
 const SKELETON_DELAY_MS = 150;
 const SKELETON_WIDTHS = [46, 62, 38];
 
-export function SearchView({ onLocked }: Props) {
+export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
   // Filters the backend found in the query, shown as chips.
@@ -52,8 +57,16 @@ export function SearchView({ onLocked }: Props) {
   const [notice, setNotice] = useState("");
   const [revealed, setRevealed] = useState<Revealed | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (active) inputRef.current?.focus();
+  }, [active, focusKey]);
+
+  useEffect(() => {
+    // Searched again on coming back to this view: an item saved meanwhile
+    // shows up.
+    if (!active) return;
     // Ignore results of a query the user has already typed past.
     let current = true;
     search(query).then(
@@ -81,7 +94,7 @@ export function SearchView({ onLocked }: Props) {
     return () => {
       current = false;
     };
-  }, [query, onLocked]);
+  }, [query, onLocked, active]);
 
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SKELETON_DELAY_MS);
@@ -128,7 +141,7 @@ export function SearchView({ onLocked }: Props) {
       event.preventDefault();
       setSelected((i) => Math.max(i - 1, 0));
     } else if (event.key === "Tab") {
-      // Reserved for a later feature; keep focus in the search box.
+      // Keep focus in the search box; Ctrl+Tab switches views (Popup).
       event.preventDefault();
     } else if (event.key === "Enter" && item) {
       event.preventDefault();
@@ -150,6 +163,8 @@ export function SearchView({ onLocked }: Props) {
     }
   }
 
+  const selectedItem = items[selected] as ItemSummary | undefined;
+
   async function onLock() {
     setRevealed(null);
     await lock();
@@ -166,7 +181,7 @@ export function SearchView({ onLocked }: Props) {
           </span>
         ))}
         <input
-          autoFocus
+          ref={inputRef}
           placeholder="Search keys, e.g. stripe.sec or pg.pw"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -242,13 +257,15 @@ export function SearchView({ onLocked }: Props) {
         </p>
       )}
 
+      {/* At most three keys, only those that apply; Ctrl+/ lists the rest
+          (docs/SPEC.md, "Popup views"). */}
       <footer className="legend">
-        <Hint keys={["↵"]} label="Copy" />
-        <Hint keys={["⇧", "↵"]} label="Paste" />
-        <Hint keys={["Ctrl", "↵"]} label="Copy, stay" />
-        <Hint keys={["Ctrl", "R"]} label="Reveal" />
-        <Hint keys={["Ctrl", "O"]} label="Manage" />
-        <Hint keys={["Esc"]} label="Close" />
+        {selectedItem && <Hint keys={["↵"]} label="Copy" />}
+        {selectedItem && <Hint keys={["⇧", "↵"]} label="Paste" />}
+        {selectedItem?.secret && revealed?.key !== selectedItem.key && (
+          <Hint keys={["Ctrl", "R"]} label="Reveal" />
+        )}
+        <ShortcutsHint onClick={onShowShortcuts} />
       </footer>
     </section>
   );

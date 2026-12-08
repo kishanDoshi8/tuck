@@ -109,6 +109,8 @@ export interface SaveOutcome {
 }
 
 export const clipboardText = () => invoke<string | null>("clipboard_text");
+/** Tells the backend which popup view shows, for the hotkeys (see set_view). */
+export const setView = (view: Mode) => invoke<void>("set_view", { view });
 export const checkSave = (input: string, value: string) =>
   invoke<SaveCheck>("check_save", { input, value });
 export const saveItem = (args: {
@@ -262,6 +264,15 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 /** The label for a type filter name; unknown names are shown as they are. */
+/**
+ * `acme.staging.token` -> `acme.staging.`; a key without a parent -> "". The
+ * next key after "save and add another" starts with it, so siblings are quick.
+ */
+export function parentOf(key: string): string {
+  const dot = key.lastIndexOf(".");
+  return dot < 0 ? "" : key.slice(0, dot + 1);
+}
+
 export function typeLabel(kind: string): string {
   return TYPE_LABELS[kind] ?? kind;
 }
