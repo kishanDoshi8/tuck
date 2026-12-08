@@ -84,7 +84,14 @@ fn main() -> anyhow::Result<()> {
             let _ = app.state::<AppState>().sync_start_with_windows();
             tray::setup(app.handle())?;
             lock::start(app.handle());
-            let show_now = has_hotkey_error || !app.state::<AppState>().warnings().is_empty();
+            // Started by the user (the first run, the Start menu, a restart
+            // from Settings): show the popup, so starting visibly does
+            // something: the create or unlock form, or Search. Windows
+            // starting tuck at sign-in leaves it in the tray, unless there
+            // is a problem to show.
+            let show_now = !platform::launch::started_at_sign_in()
+                || has_hotkey_error
+                || !app.state::<AppState>().warnings().is_empty();
             let handle = app.handle().clone();
             first.listen(move || popup::show(&handle, Mode::Find, None));
             if show_now {

@@ -1,7 +1,7 @@
 //! Operating system integration: auto-paste key presses, session lock
-//! notifications, Windows Hello, start with Windows, the single-instance
-//! check and MSIX package detection. All `unsafe` code in the app lives in
-//! this module; each file that needs it opts in with
+//! notifications, Windows Hello, start with Windows, how tuck was started,
+//! the single-instance check and MSIX package detection. All `unsafe` code
+//! in the app lives in this module; each file that needs it opts in with
 //! `#![allow(unsafe_code)]` and explains every block with a SAFETY note.
 //!
 //! The functions here have no-op or error fallbacks on other platforms, so
@@ -11,6 +11,7 @@ pub mod autostart;
 pub mod autotype;
 pub mod hello;
 pub mod instance;
+pub mod launch;
 pub mod package;
 pub mod session;
 

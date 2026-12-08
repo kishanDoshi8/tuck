@@ -33,6 +33,7 @@ thiserror = "2"
 # Same major version Tauri already pulls in, so it is not compiled twice.
 windows = { version = "0.62", features = [
     "ApplicationModel",
+    "ApplicationModel_Activation",
     "Foundation",
     "Security_Credentials_UI",
     "Win32_Foundation",
