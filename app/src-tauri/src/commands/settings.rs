@@ -183,9 +183,18 @@ pub fn set_vault_path(state: State<'_, AppState>, path: &str) -> CommandResult<(
 /// written stay where they are; the page says so. The folder itself is
 /// created at the first save, but its parent must exist, so a typo is caught.
 #[tauri::command]
-pub fn set_notes_path(state: State<'_, AppState>, path: &str) -> CommandResult<()> {
+pub fn set_notes_path(
+    state: State<'_, AppState>,
+    pins: State<'_, crate::note_window::Pins>,
+    path: &str,
+) -> CommandResult<()> {
     let path = PathBuf::from(path.trim());
     let invalid = |message: &str| CommandError::new(ErrorCode::InvalidInput, message);
+    // A note window saves to the folder in use, by name: moving the folder
+    // under it would write its note into the new folder.
+    if pins.any()? {
+        return Err(invalid("close the pinned note windows first"));
+    }
     if !path.is_absolute() {
         return Err(invalid(
             "use a full path, like C:\\Users\\you\\Documents\\tuck\\notes",

@@ -62,13 +62,22 @@ pub struct WriteOutcome {
     kept_other: Option<String>,
 }
 
-/// The most recently edited note in `dir`, if there is one.
+impl WriteOutcome {
+    /// The note's file name; `None` for a new note that was still empty.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+}
+
+/// The most recently edited note in `dir` that is not in `skip`, if there
+/// is one. The popup skips pinned notes: they are edited in their windows.
 ///
 /// # Errors
 /// When the folder exists but cannot be read.
-pub fn latest(dir: &Path) -> CommandResult<Option<String>> {
+pub fn latest(dir: &Path, skip: &[String]) -> CommandResult<Option<String>> {
     let newest = note_files(dir)?
         .into_iter()
+        .filter(|(name, _)| !skip.contains(name))
         .max_by_key(|(_, meta)| meta.modified().unwrap_or(UNIX_EPOCH));
     Ok(newest.map(|(name, _)| name))
 }
@@ -84,6 +93,8 @@ pub struct NoteSummary {
     snippet: String,
     /// Milliseconds since 1970, for "2 hours ago".
     modified_ms: u64,
+    /// Open in its own window (pinned), so the popup does not edit it.
+    pinned: bool,
 }
 
 /// The notes in `dir` that match `filter` (see `tuck_core::notes::match_note`),
@@ -92,7 +103,7 @@ pub struct NoteSummary {
 ///
 /// # Errors
 /// When the folder exists but cannot be read.
-pub fn list(dir: &Path, filter: &str) -> CommandResult<Vec<NoteSummary>> {
+pub fn list(dir: &Path, filter: &str, pinned: &[String]) -> CommandResult<Vec<NoteSummary>> {
     let mut found = Vec::new();
     for (name, meta) in note_files(dir)? {
         let text = if meta.len() <= READABLE_BYTES {
@@ -123,6 +134,7 @@ pub fn list(dir: &Path, filter: &str) -> CommandResult<Vec<NoteSummary>> {
         found.push((
             matched,
             NoteSummary {
+                pinned: pinned.contains(&name),
                 name,
                 title,
                 snippet,
@@ -411,7 +423,24 @@ mod tests {
         assert_eq!(first.name.as_deref(), Some("2026-12-08-143205.md"));
         let second = save_new(&dir, "another");
         assert_eq!(second.name.as_deref(), Some("2026-12-08-143205 2.md"));
-        assert!(latest(&dir).unwrap().is_some());
+        assert!(latest(&dir, &[]).unwrap().is_some());
+        // Pinned notes are skipped by the popup and marked in the list.
+        let pinned = [String::from("2026-12-08-143205 2.md")];
+        assert_eq!(
+            latest(&dir, &pinned).unwrap().as_deref(),
+            Some("2026-12-08-143205.md")
+        );
+        let listed = list(&dir, "", &pinned).unwrap();
+        assert!(
+            listed
+                .iter()
+                .any(|note| note.pinned && note.name == pinned[0])
+        );
+        assert!(
+            listed
+                .iter()
+                .any(|note| !note.pinned && note.name != pinned[0])
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -500,10 +529,10 @@ mod tests {
         fs::write(dir.join("binary.md"), [0xff, 0xfe]).unwrap();
         fs::write(dir.join("ignored.txt"), "nginx").unwrap();
 
-        let all = list(&dir, "").unwrap();
+        let all = list(&dir, "", &[]).unwrap();
         assert_eq!(all.len(), 4);
         let names = |filter: &str| -> Vec<String> {
-            list(&dir, filter)
+            list(&dir, filter, &[])
                 .unwrap()
                 .into_iter()
                 .map(|n| n.name)
@@ -513,7 +542,7 @@ mod tests {
         assert_eq!(nginx[0], "c.md", "title match first");
         assert_eq!(nginx.len(), 3);
         assert_eq!(names("binary"), ["binary.md"]);
-        let hosts = &list(&dir, "203.0").unwrap()[0];
+        let hosts = &list(&dir, "203.0", &[]).unwrap()[0];
         assert_eq!(
             (hosts.title.as_str(), hosts.snippet.as_str()),
             ("Hosts", "nginx on 203.0.113.7")
@@ -534,10 +563,10 @@ mod tests {
             "second"
         );
         assert!(
-            list(&dir, "").unwrap().is_empty(),
+            list(&dir, "", &[]).unwrap().is_empty(),
             "deleted notes are not listed"
         );
-        assert!(latest(&dir).unwrap().is_none());
+        assert!(latest(&dir, &[]).unwrap().is_none());
         assert_eq!(
             delete(&dir, "old.md").unwrap_err().code,
             ErrorCode::NotFound
