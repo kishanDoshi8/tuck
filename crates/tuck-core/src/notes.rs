@@ -1,0 +1,192 @@
+//! Notes (docs/SPEC.md, "Notes"): plain Markdown files kept outside the
+//! vault. This module holds the rules that need no file system: note file
+//! names, titles and line endings. Reading and writing the files is the
+//! app's job.
+
+use crate::parse::civil_from_days;
+
+/// The extension of note files.
+pub const EXTENSION: &str = ".md";
+
+/// Notes larger than this open read-only, so the text field stays quick.
+pub const EDITABLE_BYTES: u64 = 1024 * 1024;
+
+/// Notes larger than this are not opened at all; another editor suits them.
+pub const READABLE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Longest title shown, in characters.
+const TITLE_CHARS: usize = 80;
+
+/// Longest note file name accepted, in bytes. Windows allows 255 characters.
+const NAME_BYTES: usize = 200;
+
+/// The file name of a note created at `unix_seconds`, in local time
+/// (`utc_offset_seconds` east of UTC): `2026-12-08-143205.md`. Fixed at
+/// creation, so it never changes while typing and names sort by date.
+pub fn file_name(unix_seconds: i64, utc_offset_seconds: i32) -> String {
+    let local = unix_seconds + i64::from(utc_offset_seconds);
+    let days = local.div_euclid(86_400);
+    let second_of_day = local.rem_euclid(86_400);
+    // Outside years 0 to 65535 only with a broken clock; any fixed name will do.
+    let Some(date) = civil_from_days(days) else {
+        return format!("note{EXTENSION}");
+    };
+    format!(
+        "{:04}-{:02}-{:02}-{:02}{:02}{:02}{EXTENSION}",
+        date.year,
+        date.month,
+        date.day,
+        second_of_day / 3600,
+        second_of_day % 3600 / 60,
+        second_of_day % 60,
+    )
+}
+
+/// `name` with ` 2`, ` 3`, ... before the extension, for a name already
+/// taken: `2026-12-08-143205 2.md`. `n` below 2 leaves it as it is.
+pub fn numbered(name: &str, n: u32) -> String {
+    if n < 2 {
+        return name.to_string();
+    }
+    format!("{} {n}{EXTENSION}", stem(name))
+}
+
+/// The name for the version of `name` that another program wrote while tuck
+/// had the note open: `<stem> (changed elsewhere).md`, numbered from 2.
+pub fn changed_elsewhere_name(name: &str, n: u32) -> String {
+    let suffix = if n < 2 {
+        String::new()
+    } else {
+        format!(" {n}")
+    };
+    format!("{} (changed elsewhere{suffix}){EXTENSION}", stem(name))
+}
+
+/// Whether `name` is a plain note file name: ends in `.md`, has no folder
+/// part, and is a name Windows accepts. Names come from the frontend, so
+/// this keeps every note operation inside the notes folder.
+pub fn is_note_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(EXTENSION) else {
+        return false;
+    };
+    !stem.trim().is_empty()
+        && name.len() <= NAME_BYTES
+        && !name.starts_with('.')
+        && !stem.ends_with(['.', ' '])
+        && !name.chars().any(|c| {
+            c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+}
+
+/// The note's title: its first line with text, without Markdown heading
+/// marks, shortened. Empty for a note without text.
+pub fn title(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+    let line = line.unwrap_or("").trim_start_matches('#').trim();
+    line.chars().take(TITLE_CHARS).collect()
+}
+
+/// `text` with Windows line endings (CRLF) turned into `\n`, as the editor
+/// uses, and whether it had any, so saving can put them back.
+pub fn to_editor_text(text: &str) -> (String, bool) {
+    if text.contains("\r\n") {
+        (text.replace("\r\n", "\n"), true)
+    } else {
+        (text.to_string(), false)
+    }
+}
+
+/// The editor's text as it goes back into the file: with CRLF line endings
+/// if the file used them, so a note made in Notepad stays as it was.
+pub fn to_file_text(text: &str, crlf: bool) -> String {
+    let text = text.replace("\r\n", "\n");
+    if crlf {
+        text.replace('\n', "\r\n")
+    } else {
+        text
+    }
+}
+
+fn stem(name: &str) -> &str {
+    name.strip_suffix(EXTENSION).unwrap_or(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names_use_local_time() {
+        // 2026-12-08 14:32:05 UTC.
+        let at = 1_796_740_325;
+        assert_eq!(file_name(at, 0), "2026-12-08-143205.md");
+        assert_eq!(file_name(at, 3600), "2026-12-08-153205.md");
+        // West of UTC, early in the UTC day: still the day before locally.
+        assert_eq!(file_name(at - 14 * 3600, -5 * 3600), "2026-12-07-193205.md");
+        assert_eq!(file_name(0, 0), "1970-01-01-000000.md");
+    }
+
+    #[test]
+    fn numbering_and_conflict_names() {
+        assert_eq!(numbered("2026-12-08-143205.md", 1), "2026-12-08-143205.md");
+        assert_eq!(
+            numbered("2026-12-08-143205.md", 2),
+            "2026-12-08-143205 2.md"
+        );
+        assert_eq!(
+            changed_elsewhere_name("hosts.md", 1),
+            "hosts (changed elsewhere).md"
+        );
+        assert_eq!(
+            changed_elsewhere_name("hosts.md", 3),
+            "hosts (changed elsewhere 3).md"
+        );
+        assert!(is_note_name(&changed_elsewhere_name("hosts.md", 2)));
+    }
+
+    #[test]
+    fn note_names_stay_in_the_folder() {
+        for good in [
+            "2026-12-08-143205.md",
+            "hosts.md",
+            "plan (changed elsewhere).md",
+        ] {
+            assert!(is_note_name(good), "{good}");
+        }
+        for bad in [
+            "",
+            ".md",
+            " .md",
+            "notes.txt",
+            "../vault.md",
+            "..\\vault.md",
+            "sub/note.md",
+            "C:note.md",
+            ".hidden.md",
+            "trailing..md",
+            "what?.md",
+            "line\nbreak.md",
+        ] {
+            assert!(!is_note_name(bad), "{bad:?}");
+        }
+        assert!(!is_note_name(&format!("{}.md", "a".repeat(NAME_BYTES))));
+    }
+
+    #[test]
+    fn title_is_the_first_line_with_text() {
+        assert_eq!(title("\n\n  # Deploy plan  \nstep one"), "Deploy plan");
+        assert_eq!(title("ssh admin@203.0.113.7\n"), "ssh admin@203.0.113.7");
+        assert_eq!(title("   \n\t\n"), "");
+        assert_eq!(title(&"x".repeat(200)).chars().count(), TITLE_CHARS);
+    }
+
+    #[test]
+    fn line_endings_round_trip() {
+        let (text, crlf) = to_editor_text("one\r\ntwo\r\n");
+        assert_eq!((text.as_str(), crlf), ("one\ntwo\n", true));
+        assert_eq!(to_file_text(&text, crlf), "one\r\ntwo\r\n");
+        let (text, crlf) = to_editor_text("one\ntwo");
+        assert!(!crlf);
+        assert_eq!(to_file_text(&text, crlf), "one\ntwo");
+    }
+}

@@ -8,6 +8,7 @@
 //! - [`query`]: the search box input, free-text terms plus filters (`ip:`, `*`, `@`)
 //! - [`search`]: per-segment fuzzy matching and ranking (`postgres.pw` finds `postgres.local.password`)
 //! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
+//! - [`notes`]: note file names, titles and line endings (notes are plain files outside the vault)
 //! - [`store`]: the encrypted KDBX vault
 //! - [`tables`]: all built-in data tables in one place
 //!
@@ -18,6 +19,7 @@
 pub mod abbrev;
 pub mod detect;
 pub mod key;
+pub mod notes;
 pub mod parse;
 pub mod query;
 pub mod search;

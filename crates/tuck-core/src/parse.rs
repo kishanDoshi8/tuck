@@ -249,6 +249,30 @@ fn days_from_civil(date: Date) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
+/// The date `days` after 1970-01-01, the inverse of `days_from_civil`
+/// (Howard Hinnant's `civil_from_days`). `None` outside years 0 to 65535.
+pub(crate) fn civil_from_days(days: i64) -> Option<Date> {
+    let days = days + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_from_march = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
+    let month = if month_from_march < 10 {
+        month_from_march + 3
+    } else {
+        month_from_march - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    Some(Date {
+        year: u16::try_from(year).ok()?,
+        month: u8::try_from(month).ok()?,
+        day: u8::try_from(day).ok()?,
+    })
+}
+
 fn is_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
@@ -402,6 +426,16 @@ mod tests {
 
     fn date(year: u16, month: u8, day: u8) -> Date {
         Date { year, month, day }
+    }
+
+    #[test]
+    fn civil_from_days_inverts_days_from_civil() {
+        for days in [-1, 0, 59, 60, 365, 11_016, 20_795, 24_472] {
+            let date = civil_from_days(days).unwrap();
+            assert_eq!(days_from_civil(date), days, "{date:?}");
+        }
+        assert_eq!(civil_from_days(0), Some(date(1970, 1, 1)));
+        assert_eq!(civil_from_days(11_016), Some(date(2000, 2, 29)));
     }
 
     #[test]
