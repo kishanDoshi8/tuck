@@ -41,8 +41,9 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 - **Notes:** the notes view stores plain Markdown files in
   `Documents\tuck\notes`. They are **not encrypted** and not part of the vault, by
   design (docs/decisions/0005-plaintext-notes.md), and the view says so. Note
-  text is never logged. (Planned: a secret pasted into a note is offered a move
-  into the vault.)
+  text is never logged. A secret pasted into a note is offered a move into the
+  vault, and the note is not saved until the user chooses; a secret typed by
+  hand is not noticed.
 
 ## Threat model
 
