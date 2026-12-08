@@ -14,6 +14,9 @@ things).
   opens the last edited note; Ctrl+N starts a new one. Notes work while the
   vault is locked and are not encrypted, which the view says (ADR 0005). The
   notes hotkey can be changed in Settings.
+- The notes list: Ctrl+L in Notes lists every note, newest first, with a box
+  that filters by title and text. Enter opens a note; Del moves it to the
+  `deleted` folder in the notes folder, after asking.
 - Popup views: Search and Save are now views of one popup, named in a strip at
   the top. Ctrl+Tab and Ctrl+Shift+Tab switch between them, and so do the
   hotkeys while the popup is open. Each view keeps what was typed until the
