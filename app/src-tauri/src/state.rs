@@ -54,6 +54,8 @@ pub struct AppState {
     pub previous_window: Mutex<Option<TargetWindow>>,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
+    /// The notes folder; the settings page can change it while the app runs.
+    pub notes_path: Mutex<PathBuf>,
     /// Held while a note file is read or written, so saves of one note never
     /// overlap (closing the popup saves while the next opening reads).
     pub notes_io: Mutex<()>,
@@ -131,6 +133,7 @@ impl AppState {
             }),
             preset: Mutex::new(config.unlock_preset),
             next_vault_path: Mutex::new(config.vault_path.clone()),
+            notes_path: Mutex::new(config.notes_path.clone()),
             keep_open: AtomicBool::new(false),
             hello_available: hello::is_available().unwrap_or(false),
             quick_unlock: Mutex::new(None),
@@ -182,6 +185,14 @@ impl AppState {
         self.preset
             .lock()
             .map_or_else(|_| Preset::Strict.policy(), |preset| preset.policy())
+    }
+
+    /// The notes folder in use.
+    pub fn notes_path(&self) -> CommandResult<PathBuf> {
+        self.notes_path
+            .lock()
+            .map(|path| path.clone())
+            .map_err(|_| CommandError::internal("settings lock poisoned"))
     }
 
     /// The hotkeys in use.

@@ -47,6 +47,7 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
     { keys: ["↵"], label: "Open the note (in the list)" },
     { keys: ["Del"], label: "Delete the note, after asking (in the list)" },
     { keys: ["Tab"], label: "Indent (a tab character)" },
+    { keys: ["Ctrl", "↵"], label: "Move a pasted secret to the vault" },
   ],
 };
 

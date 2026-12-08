@@ -35,6 +35,10 @@ export function Popup() {
   // Bumped to make the view on screen focus its text field again.
   const [focusKey, setFocusKey] = useState(0);
 
+  // Notes asked for the unlock form to move a pasted secret into the vault:
+  // go back to Notes once the vault is open.
+  const returnToNotes = useRef(false);
+
   // The popup can open at startup before the "popup-shown" listener exists;
   // then the first status says which view it opened on.
   const firstStatus = useRef(true);
@@ -77,6 +81,7 @@ export function Popup() {
         return;
       }
       refresh();
+      returnToNotes.current = false;
       setOpenCount((n) => n + 1);
       setView(event.payload);
       setShown([event.payload]);
@@ -110,6 +115,18 @@ export function Popup() {
     },
     [showView],
   );
+
+  const needUnlock = useCallback(() => {
+    returnToNotes.current = true;
+    switchTo("find");
+  }, [switchTo]);
+
+  useEffect(() => {
+    if (unlocked && returnToNotes.current) {
+      returnToNotes.current = false;
+      switchTo("notes");
+    }
+  }, [unlocked, switchTo]);
 
   const toggleList = useCallback(() => {
     setListOpen((open) => !open);
@@ -213,6 +230,8 @@ export function Popup() {
           <NotesView
             key={`notes-${openCount}`}
             active={!listOpen && view === "notes"}
+            unlocked={unlocked}
+            onNeedUnlock={needUnlock}
             focusKey={focusKey}
             onShowShortcuts={toggleList}
           />

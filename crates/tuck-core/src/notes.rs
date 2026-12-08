@@ -1,8 +1,11 @@
 //! Notes (docs/SPEC.md, "Notes"): plain Markdown files kept outside the
 //! vault. This module holds the rules that need no file system: note file
-//! names, titles, line endings and the list filter. Reading and writing the
+//! names, titles, line endings, the list filter and the check for secrets
+//! pasted into a note. Reading and writing the
 //! files is the app's job.
 
+use crate::abbrev::Abbreviations;
+use crate::detect::{ValueKind, detect};
 use crate::parse::civil_from_days;
 
 /// The extension of note files.
@@ -156,6 +159,43 @@ pub fn snippet(text: &str, filter: &str) -> String {
 /// Longest snippet shown in the list, in characters (as item previews).
 const SNIPPET_CHARS: usize = 120;
 
+/// A secret found in text pasted into a note: the part to offer to move into
+/// the vault, and what it looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PastedSecret<'a> {
+    /// The pasted text, trimmed, or the one line of it that is secret.
+    pub value: &'a str,
+    pub kind: ValueKind,
+}
+
+/// Whether `pasted` is a secret by the rules that make a vault item secret
+/// (its type, or a secret-named field in it; docs/SPEC.md, "Type detection"),
+/// so the note can offer to move it into the vault (ADR 0005). The whole
+/// paste is checked first; in a paste of several lines, then each line, and
+/// the first secret line is the value.
+pub fn secret_in_paste<'a>(
+    pasted: &'a str,
+    abbreviations: &Abbreviations,
+) -> Option<PastedSecret<'a>> {
+    let whole = pasted.trim();
+    if whole.is_empty() {
+        return None;
+    }
+    let check = |value: &'a str| {
+        let kind = detect(value);
+        abbreviations
+            .is_secret_value(value, kind)
+            .then_some(PastedSecret { value, kind })
+    };
+    check(whole).or_else(|| {
+        whole
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && line.len() < whole.len())
+            .find_map(check)
+    })
+}
+
 fn stem(name: &str) -> &str {
     name.strip_suffix(EXTENSION).unwrap_or(name)
 }
@@ -258,6 +298,25 @@ mod tests {
                 .count(),
             SNIPPET_CHARS
         );
+    }
+
+    #[test]
+    fn pasted_secrets_are_found() {
+        let abbreviations = Abbreviations::default();
+        let found = |text: &str| secret_in_paste(text, &abbreviations).map(|s| s.value.to_string());
+        assert_eq!(
+            found("  DB_PASSWORD=fake-password-123\n"),
+            Some("DB_PASSWORD=fake-password-123".into())
+        );
+        assert_eq!(
+            found("restart steps\nexport API_TOKEN=fake-token-value\nthen check"),
+            Some("export API_TOKEN=fake-token-value".into())
+        );
+        let url = "postgres://admin:fake-password-123@db.example.com/app";
+        assert_eq!(found(url), Some(url.into()));
+        assert_eq!(found("ssh admin@203.0.113.7"), None);
+        assert_eq!(found("https://example.com/docs"), None);
+        assert_eq!(found("   "), None);
     }
 
     #[test]

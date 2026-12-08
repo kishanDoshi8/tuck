@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
+  checkPaste,
+  checkSave,
+  errorCode,
   errorText,
   openNotes,
   readNote,
+  saveItem,
+  typeLabel,
   utcOffsetSeconds,
   writeNote,
   type NoteContent,
@@ -34,9 +39,24 @@ const NEW_DOC = (): Doc => ({ name: null, format: { crlf: false, bom: false }, s
 
 type SaveState = "saved" | "editing" | "saving";
 
+/** A secret pasted into the note, offered a move into the vault. */
+interface Nudge {
+  value: string;
+  kind: string;
+  /** Where it was pasted, to find it again if the text around it changes. */
+  at: number;
+}
+
+/** What a moved secret leaves in the note (docs/SPEC.md, "Notes"). */
+const pointer = (key: string) => `→ vault: ${key}`;
+
 interface Props {
   /** On screen and in charge of the keyboard (see Popup). */
   active: boolean;
+  /** The vault is open, so a pasted secret can be moved into it. */
+  unlocked: boolean;
+  /** Show the unlock form; the popup comes back to Notes after unlocking. */
+  onNeedUnlock: () => void;
   /** Changes when the view should focus its field again. */
   focusKey: number;
   onShowShortcuts: () => void;
@@ -47,7 +67,7 @@ interface Props {
  * files outside the vault, so it works while the vault is locked. Opens on
  * the last edited note with the cursor at the end; saves as you type.
  */
-export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
+export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShortcuts }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [synced, setSynced] = useState(false);
   const [folder, setFolder] = useState("");
@@ -59,7 +79,19 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
   const [error, setError] = useState("");
   // Ctrl+L: the list of all notes shows in place of the editor.
   const [listing, setListing] = useState(false);
+  // The secrets nudge: the pasted secret, and the key field when moving it.
+  const [nudge, setNudge] = useState<Nudge | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [moveKey, setMoveKey] = useState("");
+  const [moveError, setMoveError] = useState("");
+  // Waiting for the vault to unlock to finish a move.
+  const [moveAfterUnlock, setMoveAfterUnlock] = useState<boolean | null>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const moveKeyRef = useRef<HTMLInputElement>(null);
+  // While a paste is checked, and while the nudge shows, the note is not
+  // saved, so a secret the user moves into the vault never reaches the file.
+  // Closing the popup saves anyway: typed text is never lost.
+  const held = useRef(false);
 
   const doc = useRef<Doc>(NEW_DOC());
   const textRef = useRef("");
@@ -70,10 +102,11 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
   // After unmounting, saves still run but must not set state.
   const mounted = useRef(true);
 
-  /** Queues a save of what is typed, if anything changed. */
-  const flush = useCallback(() => {
+  /** Queues a save of what is typed, if anything changed. `force` saves even
+   * while a pasted secret is held back (the popup is closing). */
+  const flush = useCallback((force = false) => {
     window.clearTimeout(timer.current);
-    if (!dirty.current) return queue.current;
+    if (!dirty.current || (held.current && !force)) return queue.current;
     dirty.current = false;
     const target = doc.current;
     const snapshot = textRef.current;
@@ -122,6 +155,129 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
     setSaveState("saved");
     setMessage("");
     setError("");
+    endNudge();
+  }
+
+  function endNudge() {
+    held.current = false;
+    setNudge(null);
+    setMoving(false);
+    setMoveKey("");
+    setMoveError("");
+    setMoveAfterUnlock(null);
+  }
+
+  /** Esc on the nudge: the secret stays in the note, which saves now. */
+  function keepInNote() {
+    endNudge();
+    editorRef.current?.focus();
+    void flush();
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = event.clipboardData.getData("text");
+    if (!pasted.trim() || readOnly) return;
+    const at = event.currentTarget.selectionStart;
+    held.current = true;
+    checkPaste(pasted).then(
+      (found) => {
+        if (!mounted.current) return;
+        if (!found) {
+          // Not a secret, unless an earlier paste is still waiting.
+          if (!nudge) {
+            held.current = false;
+            void flush();
+          }
+          return;
+        }
+        const offset = pasted.indexOf(found.value);
+        setNudge({ ...found, at: at + Math.max(offset, 0) });
+        setMoving(false);
+        setMoveError("");
+      },
+      () => {
+        if (!mounted.current) return;
+        held.current = Boolean(nudge);
+        void flush();
+      },
+    );
+  }
+
+  /** Saves the pasted secret in the vault, then puts a pointer in its place. */
+  async function moveToVault(overwrite: boolean) {
+    if (!nudge) return;
+    setMoveError("");
+    try {
+      const check = await checkSave(moveKey, nudge.value);
+      if (!check.key) {
+        setMoveError(check.error ?? "Type a key, e.g. postgres.local.password");
+        return;
+      }
+      if (check.existing && !overwrite) {
+        setMoveError(`${check.existing.key} already exists. Ctrl+Enter replaces it.`);
+        return;
+      }
+      const outcome = await saveItem({
+        input: moveKey,
+        value: nudge.value,
+        overwrite,
+        fromClipboard: false,
+        utcOffsetSeconds: utcOffsetSeconds(check.expiryDate),
+      });
+      const current = textRef.current;
+      const where = nearest(current, nudge.value, nudge.at);
+      if (where >= 0) {
+        replaceText(current.slice(0, where) + pointer(outcome.key) + current.slice(where + nudge.value.length));
+        setMessage(`Moved to the vault as ${outcome.key}. The note points to it.`);
+      } else {
+        setMessage(`Saved in the vault as ${outcome.key}. The pasted text changed, so the note was left as it is.`);
+      }
+      endNudge();
+      void flush();
+      editorRef.current?.focus();
+    } catch (e) {
+      if (errorCode(e) === "locked") {
+        setMoveAfterUnlock(overwrite);
+        onNeedUnlock();
+      } else {
+        setMoveError(errorText(e));
+      }
+    }
+  }
+
+  // Back from the unlock form: finish the move that needed it.
+  useEffect(() => {
+    if (active && unlocked && moveAfterUnlock !== null) {
+      const overwrite = moveAfterUnlock;
+      setMoveAfterUnlock(null);
+      void moveToVault(overwrite);
+    }
+    // moveToVault reads the latest state; running on these changes is enough.
+  }, [active, unlocked, moveAfterUnlock]);
+
+  function replaceText(next: string) {
+    textRef.current = next;
+    setText(next);
+    dirty.current = true;
+  }
+
+  function startMove() {
+    setMoving(true);
+    setMoveError("");
+    // The key field appears with this render.
+    window.setTimeout(() => moveKeyRef.current?.focus(), 0);
+  }
+
+  function onMoveKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void moveToVault(event.ctrlKey);
+    } else if (event.key === "Escape") {
+      // Back to the note; the nudge stays (see Popup for Esc).
+      event.preventDefault();
+      setMoving(false);
+      editorRef.current?.focus();
+    }
   }
 
   useEffect(() => {
@@ -143,7 +299,7 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
     return () => {
       // Closing the popup or reopening it: save what was typed.
       mounted.current = false;
-      void flush();
+      void flush(true);
     };
   }, [flush]);
 
@@ -177,6 +333,7 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
   }
 
   function newNote() {
+    endNudge();
     void flush();
     show(null);
     setListing(false);
@@ -185,11 +342,13 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
 
   /** Ctrl+L: saves the note first, so the list shows it as it is. */
   async function showList() {
+    endNudge();
     await flush();
     if (mounted.current) setListing(true);
   }
 
   async function openNote(name: string) {
+    endNudge();
     await flush();
     try {
       const content = await readNote(name);
@@ -213,7 +372,14 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
-    if (ctrlOnly && event.key.toLowerCase() === "n") {
+    if (nudge && ctrlOnly && event.key === "Enter") {
+      event.preventDefault();
+      startMove();
+    } else if (nudge && event.key === "Escape") {
+      // Keeps the secret in the note; a second Esc closes the popup.
+      event.preventDefault();
+      keepInNote();
+    } else if (ctrlOnly && event.key.toLowerCase() === "n") {
       event.preventDefault();
       newNote();
     } else if (ctrlOnly && event.key.toLowerCase() === "l") {
@@ -271,15 +437,59 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
         value={text}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
         readOnly={readOnly || !loaded}
         spellCheck={false}
         aria-label="Note"
         placeholder={loaded ? "Type a note. It saves as you type." : ""}
       />
+      {nudge && (
+        <div className="nudge" role="alert">
+          {moving ? (
+            <>
+              <input
+                ref={moveKeyRef}
+                className="nudge-key"
+                placeholder="Save as… e.g. postgres.local.password"
+                value={moveKey}
+                onChange={(e) => {
+                  setMoveKey(e.target.value);
+                  setMoveError("");
+                }}
+                onKeyDown={onMoveKeyDown}
+                spellCheck={false}
+                aria-label="Key to save the secret under"
+              />
+              <span className="nudge-text">
+                {moveError || (moveAfterUnlock !== null ? "Unlock the vault to finish." : "")}
+              </span>
+            </>
+          ) : (
+            <span className="nudge-text">
+              This looks like a secret ({typeLabel(nudge.kind)}). Notes are not encrypted: move it to
+              the vault?
+            </span>
+          )}
+        </div>
+      )}
       {status && <p className={error || problem ? "status status-error" : "status"}>{status}</p>}
       <footer className="legend">
-        <Hint keys={["Ctrl", "N"]} label="New note" />
-        <Hint keys={["Ctrl", "L"]} label="All notes" />
+        {nudge && moving ? (
+          <>
+            <Hint keys={["↵"]} label="Save in the vault" />
+            <Hint keys={["Esc"]} label="Back to the note" />
+          </>
+        ) : nudge ? (
+          <>
+            <Hint keys={["Ctrl", "↵"]} label="Move to the vault" />
+            <Hint keys={["Esc"]} label="Keep in the note" />
+          </>
+        ) : (
+          <>
+            <Hint keys={["Ctrl", "N"]} label="New note" />
+            <Hint keys={["Ctrl", "L"]} label="All notes" />
+          </>
+        )}
         <ShortcutsHint onClick={onShowShortcuts} />
       </footer>
     </section>
@@ -293,4 +503,16 @@ export function NotesView({ active, focusKey, onShowShortcuts }: Props) {
 function noteTitle(text: string): string {
   const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
   return line.replace(/^#+/, "").trim().slice(0, 80);
+}
+
+/**
+ * Where `value` is in `text`, the occurrence nearest `at`, or -1. Typing
+ * before the paste moves it, so the recorded position is only a hint.
+ */
+function nearest(text: string, value: string, at: number): number {
+  let best = -1;
+  for (let i = text.indexOf(value); i >= 0; i = text.indexOf(value, i + 1)) {
+    if (best < 0 || Math.abs(i - at) < Math.abs(best - at)) best = i;
+  }
+  return best;
 }

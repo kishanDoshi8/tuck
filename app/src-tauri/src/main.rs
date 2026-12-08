@@ -148,6 +148,7 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_unlock_preset,
             commands::settings::set_show_key_tips,
             commands::settings::set_vault_path,
+            commands::settings::set_notes_path,
             commands::settings::set_start_with_windows,
             commands::settings::open_log_folder,
             commands::settings::restart,
@@ -155,7 +156,8 @@ fn main() -> anyhow::Result<()> {
             commands::notes::read_note,
             commands::notes::write_note,
             commands::notes::list_notes,
-            commands::notes::delete_note
+            commands::notes::delete_note,
+            commands::notes::check_paste
         ])
         .build(tauri::generate_context!())?
         .run(|_app, event| {

@@ -1,5 +1,6 @@
 // Settings: the fields of config.json. Hotkeys, the unlock preset and the
-// key tips apply at once; the vault path applies after a restart.
+// key tips and the notes folder apply at once; the vault path applies after a
+// restart.
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   errorText,
@@ -10,6 +11,7 @@ import {
   setStartWithWindows,
   openLogFolder,
   setUnlockPreset,
+  setNotesPath,
   setVaultPath,
   suspendHotkeys,
   type Mode,
@@ -135,8 +137,9 @@ export function SettingsPage() {
         </label>
 
         <h2>Vault file</h2>
-        <VaultPathField
+        <PathField
           value={settings.vaultPath}
+          button="Save path"
           onSave={(path) => apply(() => setVaultPath(path))}
         />
         {restartNeeded && (
@@ -147,6 +150,17 @@ export function SettingsPage() {
             </button>
           </p>
         )}
+
+        <h2>Notes folder</h2>
+        <p className="field-help">
+          Notes are plain Markdown files here, not encrypted. A new folder is used at once; notes
+          already written stay in the old one, so move them yourself if you want them listed.
+        </p>
+        <PathField
+          value={settings.notesPath}
+          button="Save folder"
+          onSave={(path) => apply(() => setNotesPath(path))}
+        />
 
         <h2>Troubleshooting</h2>
         <p className="field-help">
@@ -258,7 +272,14 @@ function comboOf(event: KeyboardEvent): string | null {
   return [...modifiers, key].join("+");
 }
 
-function VaultPathField({ value, onSave }: { value: string; onSave: (path: string) => Promise<void> }) {
+interface PathFieldProps {
+  value: string;
+  /** The save button's text. */
+  button: string;
+  onSave: (path: string) => Promise<void>;
+}
+
+function PathField({ value, button, onSave }: PathFieldProps) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const changed = text.trim() !== value;
@@ -273,7 +294,7 @@ function VaultPathField({ value, onSave }: { value: string; onSave: (path: strin
       <span className="field-name">Path</span>
       <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
       <button type="submit" className="button" disabled={!changed}>
-        Save path
+        {button}
       </button>
     </form>
   );

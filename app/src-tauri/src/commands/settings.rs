@@ -31,6 +31,8 @@ pub struct Settings {
     start_with_windows: bool,
     /// The vault path in config.json, used from the next start.
     vault_path: String,
+    /// The notes folder, in use at once.
+    notes_path: String,
     /// The vault open now; differs from `vault_path` until a restart.
     running_vault_path: String,
     /// Windows Hello is set up, so presets with quick unlock can use it.
@@ -58,6 +60,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
         start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
+        notes_path: state.notes_path()?.display().to_string(),
         running_vault_path: state.config.vault_path.display().to_string(),
         hello_available: state.hello_available,
     })
@@ -171,6 +174,36 @@ pub fn set_vault_path(state: State<'_, AppState>, path: &str) -> CommandResult<(
     )?;
     *state
         .next_vault_path
+        .lock()
+        .map_err(|_| CommandError::internal("settings lock poisoned"))? = path;
+    Ok(())
+}
+
+/// Changes the notes folder at once (docs/SPEC.md, "Notes"). Notes already
+/// written stay where they are; the page says so. The folder itself is
+/// created at the first save, but its parent must exist, so a typo is caught.
+#[tauri::command]
+pub fn set_notes_path(state: State<'_, AppState>, path: &str) -> CommandResult<()> {
+    let path = PathBuf::from(path.trim());
+    let invalid = |message: &str| CommandError::new(ErrorCode::InvalidInput, message);
+    if !path.is_absolute() {
+        return Err(invalid(
+            "use a full path, like C:\\Users\\you\\Documents\\tuck\\notes",
+        ));
+    }
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Err(invalid("the folder that holds it does not exist"));
+    }
+    if path.exists() && !path.is_dir() {
+        return Err(invalid("that is a file, not a folder"));
+    }
+    set_setting(
+        &state.config_path,
+        "notes_path",
+        path.display().to_string().into(),
+    )?;
+    *state
+        .notes_path
         .lock()
         .map_err(|_| CommandError::internal("settings lock poisoned"))? = path;
     Ok(())
