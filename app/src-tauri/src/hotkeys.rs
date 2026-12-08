@@ -24,21 +24,20 @@ pub fn register(app: &AppHandle, hotkey: &str, mode: Mode) -> Option<String> {
 /// another app owns is reported at once and the old one keeps working.
 ///
 /// # Errors
-/// A message for people when `new` is not a valid hotkey, is the other
-/// mode's hotkey, or cannot be registered.
+/// A message for people when `new` is not a valid hotkey, is another
+/// view's hotkey, or cannot be registered.
 pub fn replace(app: &AppHandle, mode: Mode, new: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut hotkeys = state.hotkeys().map_err(|e| e.message)?;
     let old = hotkeys.get(mode).to_string();
-    let other = match mode {
-        Mode::Find => &hotkeys.save,
-        Mode::Save => &hotkeys.find,
-    };
     let parsed: Shortcut = new
         .parse()
         .map_err(|_| format!("{new} is not a hotkey tuck understands"))?;
-    if same_shortcut(&parsed, other) {
-        return Err(format!("{new} is already the other tuck hotkey"));
+    if Mode::ALL
+        .into_iter()
+        .any(|other| other != mode && same_shortcut(&parsed, hotkeys.get(other)))
+    {
+        return Err(format!("{new} is already another tuck hotkey"));
     }
     if same_shortcut(&parsed, &old) {
         return Ok(());
@@ -48,15 +47,12 @@ pub fn replace(app: &AppHandle, mode: Mode, new: &str) -> Result<(), String> {
     }
     // It may never have been registered (taken at startup); nothing to undo.
     let _ = app.global_shortcut().unregister(old.as_str());
-    match mode {
-        Mode::Find => hotkeys.find = new.to_string(),
-        Mode::Save => hotkeys.save = new.to_string(),
-    }
+    hotkeys.set(mode, new.to_string());
     hotkeys.error = None;
     Ok(())
 }
 
-/// Turns both hotkeys off while the settings page records a new one;
+/// Turns the hotkeys off while the settings page records a new one;
 /// otherwise pressing the current hotkey there would open the popup instead
 /// of reaching the recorder. `false` registers them again.
 pub fn suspend(app: &AppHandle, suspended: bool) {
@@ -64,7 +60,7 @@ pub fn suspend(app: &AppHandle, suspended: bool) {
     let Ok(hotkeys) = state.hotkeys() else {
         return;
     };
-    for mode in [Mode::Find, Mode::Save] {
+    for mode in Mode::ALL {
         let hotkey = hotkeys.get(mode);
         if suspended {
             let _ = app.global_shortcut().unregister(hotkey);

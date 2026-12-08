@@ -1,5 +1,5 @@
 //! tuck desktop app: a background process with a tray icon and
-//! two global hotkeys, one opening the popup to find and one to save.
+//! global hotkeys that open the popup to find, to save or on notes.
 //! Secret values never reach the web frontend unless revealed; copying and
 //! auto-paste happen in Rust.
 
@@ -14,6 +14,7 @@ mod hotkeys;
 mod lock;
 mod log;
 mod manager;
+mod notes;
 mod platform;
 mod popup;
 mod state;
@@ -62,6 +63,7 @@ fn main() -> anyhow::Result<()> {
             let errors: Vec<String> = [
                 hotkeys::register(app.handle(), &config.hotkey, Mode::Find),
                 hotkeys::register(app.handle(), &config.save_hotkey, Mode::Save),
+                hotkeys::register(app.handle(), &config.notes_hotkey, Mode::Notes),
             ]
             .into_iter()
             .flatten()
@@ -141,7 +143,10 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_vault_path,
             commands::settings::set_start_with_windows,
             commands::settings::open_log_folder,
-            commands::settings::restart
+            commands::settings::restart,
+            commands::notes::open_notes,
+            commands::notes::read_note,
+            commands::notes::write_note
         ])
         .build(tauri::generate_context!())?
         .run(|_app, event| {

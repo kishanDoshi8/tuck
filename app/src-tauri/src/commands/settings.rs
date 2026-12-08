@@ -22,6 +22,7 @@ use crate::state::{AppState, Mode};
 pub struct Settings {
     hotkey: String,
     save_hotkey: String,
+    notes_hotkey: String,
     hotkey_error: Option<String>,
     /// Problems found at startup (see `AppState::warnings`).
     warnings: Vec<String>,
@@ -47,6 +48,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
     Ok(Settings {
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
+        notes_hotkey: hotkeys.notes,
         hotkey_error: hotkeys.error,
         warnings: state.warnings(),
         unlock_preset: *state
@@ -75,6 +77,7 @@ pub fn set_hotkey(
     let name = match mode {
         Mode::Find => "hotkey",
         Mode::Save => "save_hotkey",
+        Mode::Notes => "notes_hotkey",
     };
     set_setting(&state.config_path, name, hotkey.into())?;
     Ok(())

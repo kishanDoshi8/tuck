@@ -1,6 +1,6 @@
 //! App settings that are needed before the vault is unlocked (docs/SPEC.md,
-//! "Where settings live"): vault location, hotkeys, unlock preset, key tips
-//! and start with Windows. Everything about the
+//! "Where settings live"): vault location, notes folder, hotkeys, unlock
+//! preset, key tips and start with Windows. Everything about the
 //! data itself is stored inside the vault instead.
 
 use std::fs;
@@ -23,6 +23,12 @@ const DEFAULT_HOTKEY: &str = "Ctrl+Alt+K";
 /// AltGr (Ctrl+Alt) turns into characters on common layouts, such as S, L,
 /// E, Q and Z, are avoided.
 const DEFAULT_SAVE_HOTKEY: &str = "Ctrl+Alt+J";
+/// N for notes. AltGr+N types a letter on some layouts (ń in Polish); they
+/// pick another one in Settings (docs/SPEC.md, "Default hotkeys").
+const DEFAULT_NOTES_HOTKEY: &str = "Ctrl+Alt+N";
+
+/// The notes folder in the default vault folder (Documents\tuck).
+const DEFAULT_NOTES_FOLDER: &str = "notes";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -32,6 +38,10 @@ pub struct Config {
     pub hotkey: String,
     /// Opens the popup to save the clipboard.
     pub save_hotkey: String,
+    /// Opens the popup on notes.
+    pub notes_hotkey: String,
+    /// Where notes are kept, as plain files (docs/decisions/0005-plaintext-notes.md).
+    pub notes_path: PathBuf,
     /// When the vault locks again (docs/decisions/0002-unlock-policy.md).
     pub unlock_preset: Preset,
     /// Shows the key tips box in the save popup.
@@ -43,11 +53,14 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            // Empty until `resolve_vault_path`: the default folder is only
+            // Empty until `resolve_paths`: the default folder is only
             // known at runtime.
             vault_path: PathBuf::new(),
             hotkey: DEFAULT_HOTKEY.to_string(),
             save_hotkey: DEFAULT_SAVE_HOTKEY.to_string(),
+            notes_hotkey: DEFAULT_NOTES_HOTKEY.to_string(),
+            // Empty until `resolve_paths`, like the vault path.
+            notes_path: PathBuf::new(),
             unlock_preset: Preset::default(),
             show_key_tips: true,
             start_with_windows: true,
@@ -67,7 +80,7 @@ impl Config {
                 .with_context(|| format!("cannot read {}", path.display()))?;
             let mut config: Self = serde_json::from_str(&text)
                 .with_context(|| format!("invalid settings in {}", path.display()))?;
-            config.resolve_vault_path(vault_dir);
+            config.resolve_paths(vault_dir);
             if let Some(completed) = add_missing_settings(&text, &config)? {
                 fs::write(&path, completed)
                     .with_context(|| format!("cannot write {}", path.display()))?;
@@ -87,7 +100,7 @@ impl Config {
     /// The default settings, with the vault in `vault_dir`.
     pub fn defaults(vault_dir: &Path) -> Self {
         let mut config = Self::default();
-        config.resolve_vault_path(vault_dir);
+        config.resolve_paths(vault_dir);
         config
     }
 
@@ -95,12 +108,19 @@ impl Config {
     /// otherwise be read relative to whatever folder tuck was started from,
     /// which differs between a shortcut, sign-in and a terminal. It is taken
     /// relative to the default vault folder instead.
-    fn resolve_vault_path(&mut self, vault_dir: &Path) {
-        if self.vault_path.as_os_str().is_empty() {
-            self.vault_path = vault_dir.join(DEFAULT_VAULT_NAME);
-        } else if self.vault_path.is_relative() {
-            self.vault_path = vault_dir.join(&self.vault_path);
-        }
+    /// The same goes for `notes_path`.
+    fn resolve_paths(&mut self, vault_dir: &Path) {
+        resolve(&mut self.vault_path, vault_dir, DEFAULT_VAULT_NAME);
+        resolve(&mut self.notes_path, vault_dir, DEFAULT_NOTES_FOLDER);
+    }
+}
+
+/// `path` made absolute against `dir`, or `dir/default` when it is empty.
+fn resolve(path: &mut PathBuf, dir: &Path, default: &str) {
+    if path.as_os_str().is_empty() {
+        *path = dir.join(default);
+    } else if path.is_relative() {
+        *path = dir.join(&*path);
     }
 }
 
@@ -152,6 +172,7 @@ mod tests {
         let completed = add_missing_settings(text, &config).unwrap().unwrap();
         let file: serde_json::Value = serde_json::from_str(&completed).unwrap();
         assert_eq!(file["save_hotkey"], DEFAULT_SAVE_HOTKEY);
+        assert_eq!(file["notes_hotkey"], DEFAULT_NOTES_HOTKEY);
         assert_eq!(file["unlock_preset"], "balanced");
         assert_eq!(file["unknown"], 1);
     }
@@ -160,11 +181,12 @@ mod tests {
     fn missing_or_relative_vault_paths_use_the_vault_folder() {
         let dir = std::env::temp_dir().join("tuck-config-vault-folder");
         let mut config: Config = serde_json::from_str("{}").unwrap();
-        config.resolve_vault_path(&dir);
+        config.resolve_paths(&dir);
         assert_eq!(config.vault_path, dir.join(DEFAULT_VAULT_NAME));
+        assert_eq!(config.notes_path, dir.join(DEFAULT_NOTES_FOLDER));
 
         let mut config: Config = serde_json::from_str(r#"{ "vault_path": "work.kdbx" }"#).unwrap();
-        config.resolve_vault_path(&dir);
+        config.resolve_paths(&dir);
         assert_eq!(config.vault_path, dir.join("work.kdbx"));
 
         let absolute = dir.join("elsewhere").join(DEFAULT_VAULT_NAME);
@@ -172,7 +194,7 @@ mod tests {
             vault_path: absolute.clone(),
             ..Config::default()
         };
-        config.resolve_vault_path(&dir);
+        config.resolve_paths(&dir);
         assert_eq!(config.vault_path, absolute);
     }
 
