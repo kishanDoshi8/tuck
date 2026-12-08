@@ -192,8 +192,13 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
   }
 
   async function onLock() {
+    try {
+      await lock();
+    } catch (e) {
+      setError(errorText(e));
+      return;
+    }
     dirty.current = false;
-    await lock();
     onLocked();
   }
 

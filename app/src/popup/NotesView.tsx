@@ -17,6 +17,7 @@ import {
   type NoteContent,
   type NoteFormat,
   type NoteStamp,
+  type PastedSecret,
 } from "../shared/api";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
 import { NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
@@ -104,6 +105,9 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   // saved, so a secret the user moves into the vault never reaches the file.
   // Closing the popup saves anyway: typed text is never lost.
   const held = useRef(false);
+  // Pastes still being checked, and whether the nudge shows (see onPaste).
+  const checking = useRef(0);
+  const nudgeShown = useRef(false);
 
   const doc = useRef<Doc>(NEW_DOC());
   const textRef = useRef("");
@@ -171,7 +175,8 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   }
 
   function endNudge() {
-    held.current = false;
+    nudgeShown.current = false;
+    held.current = checking.current > 0;
     setNudge(null);
     setMoving(false);
     setMoveKey("");
@@ -190,29 +195,28 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     const pasted = event.clipboardData.getData("text");
     if (!pasted.trim() || readOnly) return;
     const at = event.currentTarget.selectionStart;
+    const target = doc.current;
     held.current = true;
-    checkPaste(pasted).then(
-      (found) => {
-        if (!mounted.current) return;
-        if (!found) {
-          // Not a secret, unless an earlier paste is still waiting.
-          if (!nudge) {
-            held.current = false;
-            void flush();
-          }
-          return;
-        }
+    checking.current += 1;
+    // Refs, not state: a second paste can be answered before the first, and
+    // state read here would be from the render of this paste.
+    const answered = (found: PastedSecret | null) => {
+      checking.current -= 1;
+      if (!mounted.current) return;
+      if (found && doc.current === target) {
+        nudgeShown.current = true;
         const offset = pasted.indexOf(found.value);
         setNudge({ ...found, at: at + Math.max(offset, 0) });
         setMoving(false);
         setMoveError("");
-      },
-      () => {
-        if (!mounted.current) return;
-        held.current = Boolean(nudge);
+      }
+      // Saved only once no paste is being checked and no secret waits.
+      if (!nudgeShown.current && checking.current === 0) {
+        held.current = false;
         void flush();
-      },
-    );
+      }
+    };
+    checkPaste(pasted).then(answered, () => answered(null));
   }
 
   /** Saves the pasted secret in the vault, then puts a pointer in its place. */

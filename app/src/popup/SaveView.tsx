@@ -257,7 +257,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
               onMouseDown={(e) => {
                 e.preventDefault();
                 setSuggestion(index);
-                setInput(parent);
+                // Keep a leading * or !, as → does.
+                const marker = input.trimStart().match(/^[*!]\s*/)?.[0] ?? "";
+                setInput(marker + parent);
               }}
             >
               <span className="key">{parent}</span>
@@ -314,7 +316,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
           <div className="existing">
             <span className="field-label">Replaces</span>
             <span className="key">{check.existing.key}</span>
-            <span className="preview masked-if-null">{check.existing.preview ?? MASK}</span>
+            <span className={check.existing.preview === null ? "preview masked" : "preview"}>
+              {check.existing.preview ?? MASK}
+            </span>
           </div>
         )}
 

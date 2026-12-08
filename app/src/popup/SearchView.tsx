@@ -167,8 +167,11 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Prop
 
   async function onLock() {
     setRevealed(null);
-    await lock();
-    onLocked();
+    // A failure shows like any other; onLocked only once it worked.
+    await run(async () => {
+      await lock();
+      onLocked();
+    });
   }
 
   return (

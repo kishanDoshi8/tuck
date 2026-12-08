@@ -255,8 +255,8 @@ function hasModifier(event: KeyboardEvent): boolean {
   return event.ctrlKey || event.altKey || event.metaKey;
 }
 
-/** `Ctrl+Alt+K` from a key press, in the form config.json uses; null until a
- * non-modifier key is pressed with at least one modifier. */
+/** `Ctrl+Alt+K` (or `F9`) from a key press, in the form config.json uses;
+ * null while only modifiers are pressed. */
 function comboOf(event: KeyboardEvent): string | null {
   const modifiers = [
     event.ctrlKey && "Ctrl",
@@ -265,7 +265,9 @@ function comboOf(event: KeyboardEvent): string | null {
     event.metaKey && "Super",
   ].filter(Boolean);
   const code = event.code;
-  if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(code) || modifiers.length === 0) {
+  // A modifier on its own is not a hotkey yet. A key without one is passed
+  // on, so onKeyDown can accept a function key alone and refuse the rest.
+  if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(code)) {
     return null;
   }
   const key = /^Key([A-Z])$/.exec(code)?.[1] ?? /^Digit(\d)$/.exec(code)?.[1] ?? code;
