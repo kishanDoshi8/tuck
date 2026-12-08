@@ -636,6 +636,11 @@
 
 /* Quick add */
 
+/* The Quick add help text: room before the key box, so they do not touch. */
+.add-help {
+  margin: 0 0 12px;
+}
+
 .add-suggestions {
   display: flex;
   flex-wrap: wrap;

@@ -38,7 +38,7 @@ things).
 - While the vault opens, a turning ring replaces the lock and the title says
   "Opening your vault…", so the wait is easy to see.
 - Deleting a note asks in red, with the note outlined, so it is not missed.
-- Quick add in the management window has more room under the suggested keys.
+- Quick add in the management window has more room under the help text and the suggested keys.
 - Starting tuck yourself (the first run, the Start menu) now opens the popup,
   so it is clear tuck is running: the create-vault form on the first run.
   Starting at Windows sign-in still stays in the tray.
