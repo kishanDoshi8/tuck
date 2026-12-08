@@ -793,11 +793,52 @@ body,
   text-overflow: ellipsis;
 }
 
+/* Saved, saving or editing, as one fixed-size icon (see NotesView). */
 .note-state {
-  min-width: 52px;
-  color: var(--faint);
-  font-size: 12px;
-  text-align: right;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.note-state .icon {
+  width: 16px;
+  height: 16px;
+  stroke: var(--faint);
+}
+
+.note-state-editing .icon {
+  stroke: var(--accent);
+}
+
+.spinner-small {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+
+/* Text for screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A pinned note in the notes list. */
+.badge-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.badge-pin .icon {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
 }
 
 .note-editor {

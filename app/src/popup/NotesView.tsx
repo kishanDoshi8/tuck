@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
   checkSave,
   errorCode,
   errorText,
   openNotes,
+  openPinnedNote,
+  pinNote,
   readNote,
   saveItem,
   typeLabel,
@@ -15,7 +18,7 @@ import {
   type NoteStamp,
 } from "../shared/api";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
-import { NoteIcon } from "../shared/icons";
+import { CheckIcon, NoteIcon, PencilIcon, PinIcon, UnpinIcon } from "../shared/icons";
 import { NoteList } from "./NoteList";
 
 /** How long after the last keystroke a note is saved. */
@@ -51,6 +54,12 @@ interface Nudge {
 const pointer = (key: string) => `→ vault: ${key}`;
 
 interface Props {
+  /**
+   * Where the note is edited: the popup's Notes view, or a note window (a
+   * pinned note, docs/SPEC.md "Notes", Pinning). A note window edits its one
+   * note: no list, no new note; Ctrl+P unpins and closes it.
+   */
+  place?: "popup" | "window";
   /** On screen and in charge of the keyboard (see Popup). */
   active: boolean;
   /** The vault is open, so a pasted secret can be moved into it. */
@@ -59,7 +68,8 @@ interface Props {
   onNeedUnlock: () => void;
   /** Changes when the view should focus its field again. */
   focusKey: number;
-  onShowShortcuts: () => void;
+  /** The shortcut list; the popup has one, a note window does not. */
+  onShowShortcuts?: () => void;
 }
 
 /**
@@ -67,7 +77,8 @@ interface Props {
  * files outside the vault, so it works while the vault is locked. Opens on
  * the last edited note with the cursor at the end; saves as you type.
  */
-export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShortcuts }: Props) {
+export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, focusKey, onShowShortcuts }: Props) {
+  const inWindow = place === "window";
   const [loaded, setLoaded] = useState(false);
   const [synced, setSynced] = useState(false);
   const [folder, setFolder] = useState("");
@@ -282,7 +293,7 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
 
   useEffect(() => {
     mounted.current = true;
-    openNotes().then(
+    (inWindow ? openPinnedNote() : openNotes()).then(
       (start) => {
         if (!mounted.current) return;
         setFolder(start.folder);
@@ -301,7 +312,21 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
       mounted.current = false;
       void flush(true);
     };
-  }, [flush]);
+  }, [flush, inWindow]);
+
+  // A note window: closing it (the title bar's X, Alt+F4) saves first; Tauri
+  // destroys the window once this resolves. Moving to another window saves
+  // too, so quitting tuck from the tray loses nothing typed.
+  useEffect(() => {
+    if (!inWindow) return;
+    const closing = getCurrentWindow().onCloseRequested(() => flush(true));
+    const onBlur = () => void flush();
+    window.addEventListener("blur", onBlur);
+    return () => {
+      void closing.then((stop) => stop());
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [inWindow, flush]);
 
   // Switching to another view saves too.
   useEffect(() => {
@@ -330,6 +355,34 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
     setError("");
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void flush(), SAVE_AFTER_MS);
+  }
+
+  /**
+   * Ctrl+P in the popup: saves the note, then opens it in its own window
+   * (pins it). The popup hides and starts on another note next time, so the
+   * file is edited in one place only.
+   */
+  async function pin(name: string | null = doc.current.name) {
+    // A pasted secret waits for an answer first; pinning must not save it.
+    if (nudge) return;
+    const current = name === doc.current.name;
+    if (current) await flush();
+    try {
+      await pinNote(current ? doc.current.name : name);
+      if (current && mounted.current) {
+        show(null);
+        cursorPlaced.current = false;
+      }
+    } catch (e) {
+      if (mounted.current) setError(errorText(e));
+      throw e;
+    }
+  }
+
+  /** Ctrl+P in a note window: saves the note and closes the window. */
+  async function unpin() {
+    await flush(true);
+    await getCurrentWindow().destroy();
   }
 
   function newNote() {
@@ -379,10 +432,15 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
       // Keeps the secret in the note; a second Esc closes the popup.
       event.preventDefault();
       keepInNote();
-    } else if (ctrlOnly && event.key.toLowerCase() === "n") {
+    } else if (ctrlOnly && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      if (inWindow) void unpin();
+      else pin().catch(() => {});
+    } else if (!inWindow && ctrlOnly && event.key.toLowerCase() === "n") {
+      // A note window edits its one note: no new note, no list.
       event.preventDefault();
       newNote();
-    } else if (ctrlOnly && event.key.toLowerCase() === "l") {
+    } else if (!inWindow && ctrlOnly && event.key.toLowerCase() === "l") {
       event.preventDefault();
       void showList();
     } else if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !readOnly) {
@@ -396,8 +454,12 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
   }
 
   const title = noteTitle(text) || (doc.current.name ? "Untitled note" : "New note");
-  const stateLabel = saveState === "saved" ? (doc.current.name ? "Saved" : "") : saveState === "saving" ? "Saving…" : "Editing";
   const status = error || message || problem;
+
+  // A note window's title is the note's, for Alt+Tab and the taskbar.
+  useEffect(() => {
+    if (inWindow) void getCurrentWindow().setTitle(`${title} – tuck`).catch(() => {});
+  }, [inWindow, title]);
 
   if (listing) {
     return (
@@ -408,9 +470,10 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
           current={doc.current.name}
           onOpen={(name) => void openNote(name)}
           onBack={() => setListing(false)}
+          onPin={(name) => pin(name)}
           onNew={newNote}
           onDeleted={onDeleted}
-          onShowShortcuts={onShowShortcuts}
+          onShowShortcuts={onShowShortcuts ?? (() => {})}
         />
       </section>
     );
@@ -427,9 +490,18 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
         >
           {synced ? "Not encrypted · in OneDrive" : "Not encrypted"}
         </span>
-        <span className="note-state" role="status">
-          {stateLabel}
-        </span>
+        <SaveStateIcon state={saveState} named={Boolean(doc.current.name)} />
+        <button
+          type="button"
+          className="icon-button"
+          // Keep keyboard focus in the note.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => (inWindow ? void unpin() : void pin().catch(() => {}))}
+          title={inWindow ? "Unpin: close this window (Ctrl+P)" : "Pin: open in its own window (Ctrl+P)"}
+          aria-label={inWindow ? "Unpin the note" : "Pin the note"}
+        >
+          {inWindow ? <UnpinIcon /> : <PinIcon />}
+        </button>
       </div>
       <textarea
         ref={editorRef}
@@ -484,15 +556,44 @@ export function NotesView({ active, unlocked, onNeedUnlock, focusKey, onShowShor
             <Hint keys={["Ctrl", "↵"]} label="Move to the vault" />
             <Hint keys={["Esc"]} label="Keep in the note" />
           </>
+        ) : inWindow ? (
+          <Hint keys={["Ctrl", "P"]} label="Unpin and close" />
         ) : (
           <>
             <Hint keys={["Ctrl", "N"]} label="New note" />
             <Hint keys={["Ctrl", "L"]} label="All notes" />
+            <Hint keys={["Ctrl", "P"]} label="Pin" />
           </>
         )}
-        <ShortcutsHint onClick={onShowShortcuts} />
+        {onShowShortcuts && <ShortcutsHint onClick={onShowShortcuts} />}
       </footer>
     </section>
+  );
+}
+
+/**
+ * Whether the note is saved, as an icon of fixed size so the title does not
+ * move: a pencil while typing, a turning ring while saving, a check once
+ * saved. The words are there for screen readers and the tooltip.
+ */
+function SaveStateIcon({ state, named }: { state: SaveState; named: boolean }) {
+  const label =
+    state === "saving" ? "Saving…" : state === "editing" ? "Editing" : named ? "Saved" : "";
+  const tip =
+    state === "editing" ? "Editing: saves when you stop typing" : label || "Saves when you type";
+  return (
+    <span className={`note-state note-state-${state}`} title={tip}>
+      {state === "saving" ? (
+        <span className="spinner spinner-small" aria-hidden="true" />
+      ) : state === "editing" ? (
+        <PencilIcon />
+      ) : named ? (
+        <CheckIcon />
+      ) : null}
+      <span className="visually-hidden" role="status">
+        {label}
+      </span>
+    </span>
   );
 }
 

@@ -34,8 +34,8 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   uninstaller. The Microsoft Store build uses the startup task declared in its
   package instead, which Windows removes with the package.
 - **App permissions:** the windows may only call tuck's own commands, listen to its
-  events and close the management window; no file system, shell, network or other
-  Tauri plugin APIs.
+  events, close the management window and pinned note windows, and set a note
+  window's title; no file system, shell, network or other Tauri plugin APIs.
 - **Unlock policy:** presets; the default (Balanced) asks for the master password once per Windows sign-in and at least every 14 days, uses Windows Hello after Windows lock or sleep, and has no idle timeout. See docs/SPEC.md and docs/decisions/0002-unlock-policy.md.
 - **No network access.**
 - **Notes:** the notes view stores plain Markdown files in

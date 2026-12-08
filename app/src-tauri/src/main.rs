@@ -14,6 +14,7 @@ mod hotkeys;
 mod lock;
 mod log;
 mod manager;
+mod note_window;
 mod notes;
 mod platform;
 mod popup;
@@ -76,6 +77,7 @@ fn main() -> anyhow::Result<()> {
             let has_hotkey_error = hotkey_error.is_some();
             let config_path = config::file_path(&config_dir);
             app.manage(AppState::new(config, config_path, hotkey_error));
+            app.manage(note_window::Pins::default());
             if let Some(error) = config_error {
                 app.state::<AppState>().warn(error);
             }
@@ -103,6 +105,14 @@ fn main() -> anyhow::Result<()> {
             // The management window is an ordinary window: it closes for
             // real and stays open when it loses focus. If it closes while
             // the settings page records a hotkey, turn the hotkeys back on.
+            // Note windows are ordinary windows too; closing one unpins its
+            // note (the frontend saves it first, see NotesView).
+            if note_window::is_note_window(window.label()) {
+                if let WindowEvent::Destroyed = event {
+                    note_window::closed(window.app_handle(), window.label());
+                }
+                return;
+            }
             if window.label() != popup::POPUP {
                 if let WindowEvent::Destroyed = event {
                     hotkeys::suspend(window.app_handle(), false);
@@ -153,6 +163,8 @@ fn main() -> anyhow::Result<()> {
             commands::settings::open_log_folder,
             commands::settings::restart,
             commands::notes::open_notes,
+            commands::notes::open_pinned_note,
+            commands::notes::pin_note,
             commands::notes::read_note,
             commands::notes::write_note,
             commands::notes::list_notes,

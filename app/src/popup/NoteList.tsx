@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { deleteNote, errorText, listNotes, type NoteSummary } from "../shared/api";
 import { fromNow } from "../shared/format";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
-import { SearchIcon } from "../shared/icons";
+import { PinIcon, SearchIcon } from "../shared/icons";
 
 /** Keys that only start a combination; they do not cancel a deletion. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
@@ -15,6 +16,8 @@ interface Props {
   /** The note open in the editor, marked in the list. */
   current: string | null;
   onOpen: (name: string) => void;
+  /** Ctrl+P, or Enter on a pinned note: open it in its own window. */
+  onPin: (name: string) => Promise<void>;
   /** Back to the note in the editor (Esc, Ctrl+L). */
   onBack: () => void;
   onNew: () => void;
@@ -28,7 +31,7 @@ interface Props {
  * edited first. The box filters by title and text, title matches first.
  * Delete asks first, then moves the file to the `deleted` folder.
  */
-export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onDeleted, onShowShortcuts }: Props) {
+export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onNew, onDeleted, onShowShortcuts }: Props) {
   const [filter, setFilter] = useState("");
   const [notes, setNotes] = useState<NoteSummary[] | null>(null);
   const [selected, setSelected] = useState(0);
@@ -61,11 +64,28 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
     };
   }, [filter, reload]);
 
+  // A note window opened or closed: update the pin marks.
+  useEffect(() => {
+    const unlisten = listen("notes-pins-changed", () => setReload((n) => n + 1));
+    return () => void unlisten.then((stop) => stop());
+  }, []);
+
   useEffect(() => {
     listRef.current?.children[selected]?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
   const chosen = notes?.[selected];
+
+  /** A pinned note is edited in its window: Enter goes there. */
+  function open(note: NoteSummary) {
+    if (note.pinned) pin(note);
+    else onOpen(note.name);
+  }
+
+  function pin(note: NoteSummary) {
+    setError("");
+    onPin(note.name).catch((e) => setError(errorText(e)));
+  }
 
   async function remove(note: NoteSummary) {
     setConfirming(null);
@@ -114,7 +134,10 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
       setSelected((i) => Math.max(i - 1, 0));
     } else if (event.key === "Enter" && chosen) {
       event.preventDefault();
-      onOpen(chosen.name);
+      open(chosen);
+    } else if (ctrlOnly && event.key.toLowerCase() === "p" && chosen) {
+      event.preventDefault();
+      pin(chosen);
     } else if (
       event.key === "Delete" &&
       plain &&
@@ -123,6 +146,11 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
       event.currentTarget.selectionStart === filter.length
     ) {
       event.preventDefault();
+      if (chosen.pinned) {
+        // Its window would save it back.
+        setError(`“${chosen.title || "Untitled note"}” is pinned. Close its window first, then delete it.`);
+        return;
+      }
       setError("");
       setConfirming(chosen);
     }
@@ -163,14 +191,20 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
               onMouseEnter={() => setHovered(index)}
               onMouseLeave={() => setHovered(null)}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onOpen(note.name)}
+              onClick={() => open(note)}
             >
               <div className="row-main">
                 <span className="note-row-title">{note.title || "Untitled note"}</span>
                 <span className="preview">{note.snippet || note.name}</span>
               </div>
               <div className="row-meta">
-                {note.name === current && <span className="badge">open</span>}
+                {note.pinned && (
+                  <span className="badge badge-pin" title="Pinned: open in its own window">
+                    <PinIcon />
+                    pinned
+                  </span>
+                )}
+                {note.name === current && !note.pinned && <span className="badge">open</span>}
                 <span className="note-row-time">{fromNow(note.modifiedMs)}</span>
               </div>
             </li>
@@ -192,8 +226,8 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
           </>
         ) : (
           <>
-            {chosen && <Hint keys={["↵"]} label="Open" />}
-            {chosen && <Hint keys={["Del"]} label="Delete" />}
+            {chosen && <Hint keys={["↵"]} label={chosen.pinned ? "Go to its window" : "Open"} />}
+            {chosen && !chosen.pinned && <Hint keys={["Del"]} label="Delete" />}
             <Hint keys={["Esc"]} label="Back to the note" />
           </>
         )}

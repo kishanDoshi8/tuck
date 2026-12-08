@@ -9,11 +9,12 @@ use std::sync::MutexGuard;
 use std::time::SystemTime;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State, Window};
 
 use tuck_core::notes::secret_in_paste;
 
-use crate::error::{CommandError, CommandResult};
+use crate::error::{CommandError, CommandResult, ErrorCode};
+use crate::note_window::{self, Pins};
 use crate::notes::{self, FileFormat, NoteContent, NoteSummary, Stamp, WriteOutcome};
 use crate::state::AppState;
 
@@ -28,17 +29,42 @@ pub struct NotesStart {
     note: Option<NoteContent>,
 }
 
+/// The popup's notes view opens on the last edited note that is not pinned:
+/// a pinned note is edited in its own window only, so two places never save
+/// the same file.
 #[tauri::command]
-pub fn open_notes(state: State<'_, AppState>) -> CommandResult<NotesStart> {
+pub fn open_notes(state: State<'_, AppState>, pins: State<'_, Pins>) -> CommandResult<NotesStart> {
     let _io = notes_io(&state)?;
     let dir = state.notes_path()?;
-    let note = notes::latest(&dir)?
-        .map(|name| notes::read(&dir, &name))
-        .transpose()?;
+    let note = notes::latest(&dir, &pins.notes()?)?;
+    start(&dir, note.as_deref())
+}
+
+/// What a note window shows: its pinned note, or a new note.
+#[tauri::command]
+pub fn open_pinned_note(
+    window: Window,
+    state: State<'_, AppState>,
+    pins: State<'_, Pins>,
+) -> CommandResult<NotesStart> {
+    let note = pins.note_of(window.label())?;
+    let _io = notes_io(&state)?;
+    start(&state.notes_path()?, note.as_deref())
+}
+
+/// Pins a note (`None`: a new one), opening it in its own window or bringing
+/// its window to the front. Async because creating a window from a
+/// synchronous command deadlocks on Windows.
+#[tauri::command]
+pub async fn pin_note(app: AppHandle, name: Option<String>) -> CommandResult<()> {
+    note_window::pin(&app, name)
+}
+
+fn start(dir: &std::path::Path, note: Option<&str>) -> CommandResult<NotesStart> {
     Ok(NotesStart {
         folder: dir.display().to_string(),
-        synced: notes::is_in_onedrive(&dir),
-        note,
+        synced: notes::is_in_onedrive(dir),
+        note: note.map(|name| notes::read(dir, name)).transpose()?,
     })
 }
 
@@ -50,14 +76,29 @@ pub fn read_note(state: State<'_, AppState>, name: &str) -> CommandResult<NoteCo
 
 /// The notes list (Ctrl+L), filtered by `filter`.
 #[tauri::command]
-pub fn list_notes(state: State<'_, AppState>, filter: &str) -> CommandResult<Vec<NoteSummary>> {
+pub fn list_notes(
+    state: State<'_, AppState>,
+    pins: State<'_, Pins>,
+    filter: &str,
+) -> CommandResult<Vec<NoteSummary>> {
     let _io = notes_io(&state)?;
-    notes::list(&state.notes_path()?, filter)
+    notes::list(&state.notes_path()?, filter, &pins.notes()?)
 }
 
-/// Moves a note to the `deleted` folder; returns its name there.
+/// Moves a note to the `deleted` folder; returns its name there. A pinned
+/// note is refused: its window would save it back.
 #[tauri::command]
-pub fn delete_note(state: State<'_, AppState>, name: &str) -> CommandResult<String> {
+pub fn delete_note(
+    state: State<'_, AppState>,
+    pins: State<'_, Pins>,
+    name: &str,
+) -> CommandResult<String> {
+    if pins.notes()?.iter().any(|pinned| pinned == name) {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            "the note is pinned: close its window first",
+        ));
+    }
     let _io = notes_io(&state)?;
     notes::delete(&state.notes_path()?, name)
 }
@@ -89,10 +130,14 @@ pub fn check_paste(state: State<'_, AppState>, text: &str) -> Option<PastedSecre
     })
 }
 
-/// Saves a note (see `notes::write`); `name` is `None` for a new note.
+/// Saves a note (see `notes::write`); `name` is `None` for a new note. A new
+/// note in a note window keeps its window: the window now pins that file.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn write_note(
+    window: Window,
     state: State<'_, AppState>,
+    pins: State<'_, Pins>,
     name: Option<String>,
     text: String,
     format: FileFormat,
@@ -100,7 +145,7 @@ pub fn write_note(
     utc_offset_seconds: i32,
 ) -> CommandResult<WriteOutcome> {
     let _io = notes_io(&state)?;
-    notes::write(
+    let outcome = notes::write(
         &state.notes_path()?,
         name.as_deref(),
         &text,
@@ -108,7 +153,14 @@ pub fn write_note(
         stamp,
         SystemTime::now(),
         utc_offset_seconds,
-    )
+    )?;
+    if let Some(saved) = outcome.name()
+        && name.is_none()
+        && note_window::is_note_window(window.label())
+    {
+        pins.named(window.label(), saved)?;
+    }
+    Ok(outcome)
 }
 
 fn notes_io<'a>(state: &'a State<'_, AppState>) -> CommandResult<MutexGuard<'a, ()>> {

@@ -21,6 +21,10 @@ things).
   string with a password) into a note offers to move it into the vault, leaving
   `→ vault: <key>` in its place. The note is not saved until you choose.
 - The notes folder can be changed in Settings, at once.
+- Pinned notes: Ctrl+P in Notes (or the pin button) opens the note in its own
+  window, with a taskbar button and an entry in Alt+Tab. Closing the window
+  (or Ctrl+P there) saves the note and unpins it. The notes list marks pinned
+  notes, and Enter on one brings its window to the front.
 - Popup views: Search and Save are now views of one popup, named in a strip at
   the top. Ctrl+Tab and Ctrl+Shift+Tab switch between them, and so do the
   hotkeys while the popup is open. Each view keeps what was typed until the
@@ -38,6 +42,8 @@ things).
 - While the vault opens, a turning ring replaces the lock and the title says
   "Opening your vault…", so the wait is easy to see.
 - Deleting a note asks in red, with the note outlined, so it is not missed.
+- Notes show whether the note is saved as an icon (a pencil while typing, a
+  turning ring while saving, a check once saved) instead of words.
 - Quick add in the management window has more room under the help text and the suggested keys.
 - Starting tuck yourself (the first run, the Start menu) now opens the popup,
   so it is clear tuck is running: the create-vault form on the first run.

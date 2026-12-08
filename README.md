@@ -74,7 +74,8 @@ makes it into one goes. The vault is a standard KeePass file, so KeePassXC can o
   in place, quick add, rename items and branches, delete, expiring filter, settings
   with a hotkey recorder
 - Notes (Ctrl+Alt+N): a plain text scratchpad for rough notes, saved as you type as
-  Markdown files; no unlock needed, and not encrypted (the view says so)
+  Markdown files; no unlock needed, and not encrypted (the view says so); Ctrl+P pins a
+  note in its own window, reachable from Alt+Tab and the taskbar
 - Runs in the tray: starts with Windows, one running copy, a small error log with no
   values or key names
 

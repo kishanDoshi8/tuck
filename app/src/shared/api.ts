@@ -325,7 +325,15 @@ export interface NoteSaved {
   keptOther: string | null;
 }
 
+/** The popup's Notes view: the last edited note that is not pinned. */
 export const openNotes = () => invoke<NotesStart>("open_notes");
+/** A note window: its pinned note, or null for a new note. */
+export const openPinnedNote = () => invoke<NotesStart>("open_pinned_note");
+/**
+ * Opens a note in its own window (null: a new note), or brings its window
+ * to the front if it is pinned already. Hides the popup.
+ */
+export const pinNote = (name: string | null) => invoke<void>("pin_note", { name });
 export const readNote = (name: string) => invoke<NoteContent>("read_note", { name });
 export const writeNote = (args: {
   name: string | null;
@@ -343,6 +351,8 @@ export interface NoteSummary {
   /** A line under the title: one matching the filter, or else the first one. */
   snippet: string;
   modifiedMs: number;
+  /** Open in its own window; the popup does not edit it. */
+  pinned: boolean;
 }
 
 /** Notes matching every word of `filter`, title matches first, then newest. */

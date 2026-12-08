@@ -47,6 +47,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
   msix/               Microsoft Store package: manifest + build-msix.ps1
   src/                frontend: receives keys and metadata only, never values
     popup/            the popup: Popup.tsx switches between Search, Save and Unlock views
+    notewindow/       a pinned note in its own window (reuses the popup's NotesView)
     manage/           the management window: tree, details, quick add, settings
     shared/           code for every window: api.ts (typed commands), key hints, icons
   src-tauri/src/      Rust side; main.rs only wires the modules together
@@ -54,7 +55,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
                       manage, settings)
     state.rs          shared state: open vault, lock timing, quick unlock
     error.rs          CommandError { code, message } returned by every command
-    popup.rs, manager.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
+    popup.rs, manager.rs, note_window.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
     lock.rs (unlock policy), config.rs, log.rs (error log), notes.rs (note
     files: plain Markdown outside the vault, ADR 0005)
     platform/         OS integration (auto-paste, session lock, Windows Hello, start
