@@ -5,7 +5,7 @@
 //! 2. Each query segment must match a key segment, in order, by prefix, by
 //!    the abbreviation table, or by subsequence (`pw` matches `password`).
 //! 3. Key segments may be skipped: `postgres.pw` matches `postgres.local.password`.
-//! 4. Free-text terms also match aliases, notes, type names and non-secret
+//! 4. Free-text terms also match aliases, comments, type names and non-secret
 //!    values. Secret values are never searched: a match would reveal
 //!    something about them.
 //!
@@ -40,7 +40,7 @@ pub enum Tier {
     Abbreviation,
     /// At least one query segment matched only as scattered letters.
     Subsequence,
-    /// The term matched an alias, the note or the type name.
+    /// The term matched an alias, the comment or the type name.
     AliasOrNote,
     /// The term appears in the (non-secret) value.
     Value,
@@ -149,7 +149,7 @@ fn rank<'a>(terms: &[String], entry: &'a Entry, abbreviations: &Abbreviations) -
 }
 
 /// The best way `term` matches `entry`: in the key first, then aliases,
-/// note and type name, then the value. Matches outside the key highlight
+/// comment and type name, then the value. Matches outside the key highlight
 /// nothing.
 fn rank_term(term: &str, entry: &Entry, abbreviations: &Abbreviations) -> Option<KeyMatch> {
     if let Some(found) = match_key(term, &entry.key, abbreviations) {
@@ -159,9 +159,9 @@ fn rank_term(term: &str, entry: &Entry, abbreviations: &Abbreviations) -> Option
         Key::parse(alias).is_ok_and(|alias| match_key(term, &alias, abbreviations).is_some())
     });
     let in_note = entry
-        .note
+        .comment
         .as_deref()
-        .is_some_and(|note| contains_ignore_case(note, term));
+        .is_some_and(|comment| contains_ignore_case(comment, term));
     let is_type = entry.kind.filter_name().eq_ignore_ascii_case(term);
     if in_alias || in_note || is_type {
         return Some(KeyMatch::outside_key(Tier::AliasOrNote));
@@ -627,7 +627,7 @@ mod tests {
     #[test]
     fn notes_aliases_type_names_and_values_match_in_lower_tiers() {
         let mut noted = text("acme.prod.client_id");
-        noted.note = Some(String::from("Billing service account"));
+        noted.comment = Some(String::from("Billing service account"));
         let mut aliased = text("acme.prod.tax_id");
         aliased.aliases = vec![String::from("acme.vat")];
         let ip = entry(

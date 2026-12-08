@@ -160,7 +160,7 @@ export interface ItemDetails {
   expiresAt: number | null;
   expired: boolean;
   aliases: string[];
-  note: string | null;
+  comment: string | null;
   createdAt: number;
   updatedAt: number;
   lastUsedAt: number | null;
@@ -181,7 +181,7 @@ export interface ItemUpdate {
   secret: boolean;
   expiry: ExpiryChange;
   aliases: string[];
-  note: string;
+  comment: string;
   /** Only when the user edited the value. */
   value: string | null;
   utcOffsetSeconds: number;

@@ -116,7 +116,7 @@ pub struct SaveOutcome {
 }
 
 /// Saves `value` under the key and modifiers in `input`. `overwrite` must be
-/// set to replace an existing item (its aliases and note are kept).
+/// set to replace an existing item (its aliases and comment are kept).
 /// `from_clipboard` clears the clipboard after saving. Async: encrypting the vault takes about half a second. The
 /// frontend closes the popup after showing the outcome.
 #[tauri::command]
@@ -163,7 +163,7 @@ pub async fn save_item(
             }
             Some(old) => {
                 entry.aliases.clone_from(&old.aliases);
-                entry.note.clone_from(&old.note);
+                entry.comment.clone_from(&old.comment);
                 vault.change_and_save(|vault| vault.update(&entry))?;
             }
             None => vault.change_and_save(|vault| vault.insert(&entry))?,

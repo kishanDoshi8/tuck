@@ -89,8 +89,9 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 - Memory wiping is best-effort: Rust can leave copies behind (reallocations, swap, the
   OS clipboard, the webview). Values passed to and from the webview (a revealed value,
   the save box text, the master password while unlocking) are not wiped.
-- Notes are stored inside the encrypted file but are not a protected field, and are
-  shown in full in the management window; do not put secrets in notes.
+- An item's comment is stored inside the encrypted file but is not a protected
+  field, and is shown in full in the management window; do not put secrets in
+  comments.
 - The installer is not code-signed yet, so Windows SmartScreen warns about it. The
   Microsoft Store package (once published) is signed by Microsoft.
 - Windows Hello quick unlock keeps the master password in memory (encrypted for this

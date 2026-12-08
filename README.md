@@ -43,7 +43,7 @@ ip:postgres      -> only IP addresses under postgres
 ```
 
 You don't need to remember your own names: search also matches abbreviations
-(`pw`, `tok`, `cid`), types, aliases and notes.
+(`pw`, `tok`, `cid`), types, aliases and comments.
 
 ## How it differs
 
@@ -102,7 +102,7 @@ All values shown are fake.
 
 ![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
 
-![The management window: a tree of keys on the left, the selected item's value, type, aliases, note and history on the right](docs/screenshots/4-manage.png)
+![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and history on the right](docs/screenshots/4-manage.png)
 
 ## Install
 

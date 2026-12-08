@@ -240,7 +240,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Fake items in `topic.context.field` shape, the same every run. Some are
-/// recently used, some expire (a few already have), some have notes, so
+/// recently used, some expire (a few already have), some have comments, so
 /// ranking, `@` and expired rows all have something to show.
 fn fake_entries(
     count: usize,
@@ -274,7 +274,7 @@ fn fake_entries(
             entry.expires_at = now.checked_add(DAY * u32::try_from(n % 30 + 1)?);
         }
         if n % 50 == 0 {
-            entry.note = Some(String::from("rotated every quarter"));
+            entry.comment = Some(String::from("rotated every quarter"));
         }
         entries.push(entry);
     }
@@ -327,8 +327,8 @@ fn print_entry(entry: &Entry, show: bool) {
     if !entry.aliases.is_empty() {
         println!("aliases:  {}", entry.aliases.join(", "));
     }
-    if let Some(note) = &entry.note {
-        println!("note:     {note}");
+    if let Some(comment) = &entry.comment {
+        println!("comment:  {comment}");
     }
     println!("created:  {}", format_utc(entry.created_at));
     println!("updated:  {}", format_utc(entry.updated_at));

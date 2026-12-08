@@ -5,7 +5,7 @@
 //! and ChaCha20.
 //!
 //! - Items live in a group named [`GROUP_NAME`] at the top of the file. Each is
-//!   one KDBX entry: title = key, password = value (protected), Notes = note,
+//!   one KDBX entry: title = key, password = value (protected), Notes = comment,
 //!   type, secret flag and aliases in custom fields, expiry in the native
 //!   expiry field, last use in the native access time and usage count.
 //! - Entries outside that group, and titles that are not valid keys, are left
@@ -148,7 +148,7 @@ pub struct Entry {
     /// Extra names search should match, e.g. `db`, `pg`.
     pub aliases: Vec<String>,
     /// Free text, searchable.
-    pub note: Option<String>,
+    pub comment: Option<String>,
     /// When the item was first saved.
     pub created_at: SystemTime,
     /// When the item was last changed.
@@ -158,7 +158,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// A new item with no expiry, aliases or note, created now.
+    /// A new item with no expiry, aliases or comment, created now.
     pub fn new(key: Key, value: &str, kind: ValueKind, secret: bool) -> Self {
         let now = now();
         Self {
@@ -168,7 +168,7 @@ impl Entry {
             secret,
             expires_at: None,
             aliases: Vec::new(),
-            note: None,
+            comment: None,
             created_at: now,
             updated_at: now,
             last_used_at: None,
@@ -185,7 +185,7 @@ impl fmt::Debug for Entry {
             .field("secret", &self.secret)
             .field("expires_at", &self.expires_at)
             .field("aliases", &self.aliases)
-            .field("note", &self.note)
+            .field("comment", &self.comment)
             .field("created_at", &self.created_at)
             .field("updated_at", &self.updated_at)
             .field("last_used_at", &self.last_used_at)
@@ -694,9 +694,9 @@ fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
                 .collect()
         })
         .unwrap_or_default();
-    let note = source
+    let comment = source
         .get(fields::NOTES)
-        .filter(|note| !note.is_empty())
+        .filter(|comment| !comment.is_empty())
         .map(String::from);
 
     let times = &source.times;
@@ -723,7 +723,7 @@ fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
         secret,
         expires_at,
         aliases,
-        note,
+        comment,
         created_at,
         updated_at,
         last_used_at,
@@ -740,8 +740,8 @@ fn write_entry(target: &mut keepass::db::Entry, entry: &Entry) {
     } else {
         target.set_unprotected(FIELD_ALIASES, entry.aliases.join("\n"));
     }
-    match &entry.note {
-        Some(note) => target.set_unprotected(fields::NOTES, note.as_str()),
+    match &entry.comment {
+        Some(comment) => target.set_unprotected(fields::NOTES, comment.as_str()),
         None => {
             target.fields.remove(fields::NOTES);
         }
@@ -885,7 +885,7 @@ mod tests {
             true,
         );
         entry.aliases = vec![String::from("pay"), String::from("billing")];
-        entry.note = Some(String::from("Sandbox account on example.com"));
+        entry.comment = Some(String::from("Sandbox account on example.com"));
         entry.expires_at = Some(UNIX_EPOCH + Duration::from_secs(1_900_000_000));
         entry
     }
@@ -916,7 +916,7 @@ mod tests {
         assert_eq!(loaded.kind, ValueKind::Token);
         assert!(loaded.secret);
         assert_eq!(loaded.aliases, original.aliases);
-        assert_eq!(loaded.note, original.note);
+        assert_eq!(loaded.comment, original.comment);
         assert_eq!(loaded.expires_at, original.expires_at);
         assert_eq!(loaded.created_at, original.created_at);
         assert_eq!(loaded.last_used_at, None);
@@ -1123,7 +1123,7 @@ mod tests {
         changed.value = Zeroizing::new(String::from("fake-rotated-value-456"));
         changed.created_at = UNIX_EPOCH;
         changed.aliases.clear();
-        changed.note = None;
+        changed.comment = None;
         changed.expires_at = None;
         vault.update(&changed).unwrap();
 
@@ -1131,7 +1131,7 @@ mod tests {
         assert_eq!(loaded.value.as_str(), "fake-rotated-value-456");
         assert_eq!(loaded.created_at, original.created_at);
         assert!(loaded.aliases.is_empty());
-        assert_eq!(loaded.note, None);
+        assert_eq!(loaded.comment, None);
         assert_eq!(loaded.expires_at, None);
     }
 

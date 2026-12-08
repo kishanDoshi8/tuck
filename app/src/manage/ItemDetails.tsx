@@ -45,7 +45,7 @@ interface Form {
   secret: boolean;
   expiry: ExpiryChange;
   aliases: string;
-  note: string;
+  comment: string;
 }
 
 function formOf(details: Details): Form {
@@ -55,7 +55,7 @@ function formOf(details: Details): Form {
     secret: details.secret,
     expiry: { change: "keep" },
     aliases: details.aliases.join(", "),
-    note: details.note ?? "",
+    comment: details.comment ?? "",
   };
 }
 
@@ -85,7 +85,7 @@ export function ItemDetails(props: Props) {
       form.secret !== details.secret ||
       form.expiry.change !== "keep" ||
       form.aliases !== details.aliases.join(", ") ||
-      form.note !== (details.note ?? "") ||
+      form.comment !== (details.comment ?? "") ||
       (valueEdit !== null && valueEdit.text !== valueEdit.original));
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
@@ -196,7 +196,7 @@ export function ItemDetails(props: Props) {
         secret: form.secret,
         expiry,
         aliases: form.aliases.split(","),
-        note: form.note,
+        comment: form.comment,
         value: valueEdit && valueEdit.text !== valueEdit.original ? valueEdit.text : null,
         utcOffsetSeconds: utcOffsetSeconds(date),
       });
@@ -375,10 +375,10 @@ export function ItemDetails(props: Props) {
           </label>
 
           <label className="field field-top">
-            <span className="field-name">Note</span>
+            <span className="field-name">Comment</span>
             <textarea
-              value={form.note}
-              onChange={(e) => set({ note: e.target.value })}
+              value={form.comment}
+              onChange={(e) => set({ comment: e.target.value })}
               rows={3}
               placeholder="Where it came from, what it is for"
             />

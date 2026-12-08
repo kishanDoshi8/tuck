@@ -88,7 +88,7 @@ pub struct ItemDetails {
     expires_at: Option<u64>,
     expired: bool,
     aliases: Vec<String>,
-    note: Option<String>,
+    comment: Option<String>,
     created_at: u64,
     updated_at: u64,
     last_used_at: Option<u64>,
@@ -110,7 +110,7 @@ pub fn get_item(state: State<'_, AppState>, key: &str) -> CommandResult<ItemDeta
         expires_at: entry.expires_at.map(millis),
         expired: is_expired(&entry, SystemTime::now()),
         aliases: entry.aliases.clone(),
-        note: entry.note.clone(),
+        comment: entry.comment.clone(),
         created_at: millis(entry.created_at),
         updated_at: millis(entry.updated_at),
         last_used_at: entry.last_used_at.map(millis),
@@ -142,7 +142,7 @@ pub struct ItemUpdate {
     secret: bool,
     expiry: ExpiryChange,
     aliases: Vec<String>,
-    note: String,
+    comment: String,
     /// The new value; `None` when the user did not edit it. Moved into a
     /// `Zeroizing` as soon as the command runs.
     value: Option<String>,
@@ -262,8 +262,8 @@ fn apply_update(
     };
 
     updated.aliases = clean_aliases(&update.aliases)?;
-    let note = update.note.trim();
-    updated.note = (!note.is_empty()).then(|| note.to_string());
+    let comment = update.comment.trim();
+    updated.comment = (!comment.is_empty()).then(|| comment.to_string());
     updated.updated_at = now;
     Ok(updated)
 }
@@ -315,7 +315,7 @@ mod tests {
             false,
         );
         entry.aliases = vec![String::from("db")];
-        entry.note = Some(String::from("docker compose"));
+        entry.comment = Some(String::from("docker compose"));
         entry.expires_at = Some(UNIX_EPOCH + Duration::from_secs(2_000_000_000));
         entry
     }
@@ -328,7 +328,7 @@ mod tests {
             secret: false,
             expiry: ExpiryChange::Keep,
             aliases: vec![String::from("db")],
-            note: String::from("docker compose"),
+            comment: String::from("docker compose"),
             value: None,
             utc_offset_seconds: 0,
         }
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(updated.kind, ValueKind::Ip);
         assert_eq!(updated.expires_at, entry().expires_at);
         assert_eq!(updated.aliases, ["db"]);
-        assert_eq!(updated.note.as_deref(), Some("docker compose"));
+        assert_eq!(updated.comment.as_deref(), Some("docker compose"));
         assert_eq!(updated.updated_at, now());
     }
 
@@ -407,10 +407,10 @@ mod tests {
             String::from("PG"),
             String::from("db"),
         ];
-        update.note = String::from("   ");
+        update.comment = String::from("   ");
         let updated = apply_update(&entry(), &update, None, now()).unwrap();
         assert_eq!(updated.aliases, ["pg", "db"]);
-        assert_eq!(updated.note, None);
+        assert_eq!(updated.comment, None);
     }
 
     #[test]
