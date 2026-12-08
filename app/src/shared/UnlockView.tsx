@@ -114,7 +114,19 @@ export function UnlockView({
     }
   }
 
-  const title = mode === "create" ? "Create a vault" : "Unlock tuck";
+  // While the vault opens (deriving the key takes a moment) or Windows Hello
+  // is up, a spinner takes the lock's place and the title says what is
+  // happening, so the wait is plain to see.
+  const working = busy || helloOpen;
+  const title = busy
+    ? mode === "create"
+      ? "Creating your vault…"
+      : "Opening your vault…"
+    : helloOpen
+      ? "Waiting for Windows Hello…"
+      : mode === "create"
+        ? "Create a vault"
+        : "Unlock tuck";
   const action = mode === "create" ? "Create" : "Unlock";
 
   return (
@@ -145,13 +157,11 @@ export function UnlockView({
         </div>
       )}
       <div className="form-body">
-        <div className="lock-badge">
-          <LockIcon />
+        <div className={working ? "lock-badge working" : "lock-badge"} aria-busy={working}>
+          {working ? <span className="spinner" /> : <LockIcon />}
         </div>
-        <h1>{title}</h1>
+        <h1 role="status">{title}</h1>
         <p className="path">{vaultPath}</p>
-        {helloOpen && <p className="status">Waiting for Windows Hello…</p>}
-        {busy && <p className="status">Opening vault…</p>}
         {error && <p className="status status-error">{error}</p>}
       </div>
       <footer className="legend">

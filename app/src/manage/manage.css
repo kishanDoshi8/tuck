@@ -640,7 +640,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0;
+  /* Room before the value box, so the chips do not crowd it. */
+  margin: 0 0 12px;
 }
 
 .add-suggestions .filter-chip {

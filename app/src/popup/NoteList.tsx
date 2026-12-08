@@ -153,6 +153,7 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
         {notes?.map((note, index) => {
           const classes = [
             index === selected ? "selected" : "",
+            note.name === confirming?.name ? "deleting" : "",
             index !== selected && index === hovered ? "hovered" : "",
           ].join(" ");
           return (
@@ -178,7 +179,7 @@ export function NoteList({ active, focusKey, current, onOpen, onBack, onNew, onD
         {notes?.length === 0 && <li className="empty">{empty}</li>}
       </ul>
       {(confirming || error) && (
-        <p className={error ? "status status-error" : "status"} role="status">
+        <p className={error ? "status status-error" : "status status-danger"} role="status">
           {error ||
             `Delete “${confirming?.title || "Untitled note"}”? It moves to the deleted folder in your notes folder.`}
         </p>
