@@ -77,6 +77,7 @@ export function SettingsPage() {
         <div className="fields">
           <HotkeyField label="Find" mode="find" value={settings.hotkey} onSaved={reload} />
           <HotkeyField label="Save clipboard" mode="save" value={settings.saveHotkey} onSaved={reload} />
+          <HotkeyField label="Notes" mode="notes" value={settings.notesHotkey} onSaved={reload} />
         </div>
 
         <h2>Unlock</h2>

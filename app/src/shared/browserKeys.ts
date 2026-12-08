@@ -19,6 +19,8 @@ const BROWSER_SHORTCUTS = new Set([
   "Ctrl+Shift+G",
   "Ctrl+H",
   "Ctrl+J",
+  "Ctrl+N",
+  "Ctrl+Shift+N",
   "Ctrl+S",
   "Ctrl+U",
   "Ctrl+Shift+Delete",
