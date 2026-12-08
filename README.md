@@ -73,6 +73,8 @@ makes it into one goes. The vault is a standard KeePass file, so KeePassXC can o
 - Management window (tray menu, or Ctrl+O on a result): vault tree with filter, edit
   in place, quick add, rename items and branches, delete, expiring filter, settings
   with a hotkey recorder
+- Notes (Ctrl+Alt+N): a plain text scratchpad for rough notes, saved as you type as
+  Markdown files; no unlock needed, and not encrypted (the view says so)
 - Runs in the tray: starts with Windows, one running copy, a small error log with no
   values or key names
 

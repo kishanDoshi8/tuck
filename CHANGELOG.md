@@ -9,6 +9,11 @@ things).
 
 ### Added
 
+- Notes: a plain text scratchpad in the popup, saved as you type as Markdown
+  files in `Documents\tuck\notes`. Ctrl+Alt+N (or Notes in the tray menu)
+  opens the last edited note; Ctrl+N starts a new one. Notes work while the
+  vault is locked and are not encrypted, which the view says (ADR 0005). The
+  notes hotkey can be changed in Settings.
 - Popup views: Search and Save are now views of one popup, named in a strip at
   the top. Ctrl+Tab and Ctrl+Shift+Tab switch between them, and so do the
   hotkeys while the popup is open. Each view keeps what was typed until the

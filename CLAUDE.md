@@ -38,6 +38,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/query.rs        search box input -> terms + filters
   src/search.rs       per-segment fuzzy matching and ranking
   src/abbrev.rs       user-editable abbreviation table + secret-by-name rule
+  src/notes.rs        note file names, titles, line endings (no file access)
   src/tables.rs       all built-in data tables (abbreviation defaults, token
                       prefixes, command binaries, connection schemes)
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
@@ -54,7 +55,8 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     state.rs          shared state: open vault, lock timing, quick unlock
     error.rs          CommandError { code, message } returned by every command
     popup.rs, manager.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
-    lock.rs (unlock policy), config.rs, log.rs (error log)
+    lock.rs (unlock policy), config.rs, log.rs (error log), notes.rs (note
+    files: plain Markdown outside the vault, ADR 0005)
     platform/         OS integration (auto-paste, session lock, Windows Hello, start
                       with Windows, single instance); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md
@@ -127,7 +129,8 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user
   is about to save. Non-secret items get a one-line preview (first line, at most
-  120 characters). Copying and auto-paste happen in Rust.
+  120 characters). Copying and auto-paste happen in Rust. Notes are not vault
+  values: their text goes to the frontend (ADR 0005), but is never logged.
 
 ## Docs rule
 
