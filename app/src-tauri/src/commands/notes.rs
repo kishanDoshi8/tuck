@@ -11,6 +11,8 @@ use std::time::SystemTime;
 use serde::Serialize;
 use tauri::State;
 
+use tuck_core::notes::secret_in_paste;
+
 use crate::error::{CommandError, CommandResult};
 use crate::notes::{self, FileFormat, NoteContent, NoteSummary, Stamp, WriteOutcome};
 use crate::state::AppState;
@@ -29,13 +31,13 @@ pub struct NotesStart {
 #[tauri::command]
 pub fn open_notes(state: State<'_, AppState>) -> CommandResult<NotesStart> {
     let _io = notes_io(&state)?;
-    let dir = &state.config.notes_path;
-    let note = notes::latest(dir)?
-        .map(|name| notes::read(dir, &name))
+    let dir = state.notes_path()?;
+    let note = notes::latest(&dir)?
+        .map(|name| notes::read(&dir, &name))
         .transpose()?;
     Ok(NotesStart {
         folder: dir.display().to_string(),
-        synced: notes::is_in_onedrive(dir),
+        synced: notes::is_in_onedrive(&dir),
         note,
     })
 }
@@ -43,21 +45,48 @@ pub fn open_notes(state: State<'_, AppState>) -> CommandResult<NotesStart> {
 #[tauri::command]
 pub fn read_note(state: State<'_, AppState>, name: &str) -> CommandResult<NoteContent> {
     let _io = notes_io(&state)?;
-    notes::read(&state.config.notes_path, name)
+    notes::read(&state.notes_path()?, name)
 }
 
 /// The notes list (Ctrl+L), filtered by `filter`.
 #[tauri::command]
 pub fn list_notes(state: State<'_, AppState>, filter: &str) -> CommandResult<Vec<NoteSummary>> {
     let _io = notes_io(&state)?;
-    notes::list(&state.config.notes_path, filter)
+    notes::list(&state.notes_path()?, filter)
 }
 
 /// Moves a note to the `deleted` folder; returns its name there.
 #[tauri::command]
 pub fn delete_note(state: State<'_, AppState>, name: &str) -> CommandResult<String> {
     let _io = notes_io(&state)?;
-    notes::delete(&state.config.notes_path, name)
+    notes::delete(&state.notes_path()?, name)
+}
+
+/// A secret found in pasted text (see `check_paste`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastedSecret {
+    /// The part to move into the vault: the paste trimmed, or one line of it.
+    value: String,
+    kind: &'static str,
+}
+
+/// The secrets nudge (docs/SPEC.md, "Notes"): whether text pasted into a
+/// note is a secret, so the note can offer to move it into the vault. Uses
+/// the vault's abbreviation table when it is unlocked, else the built-in one.
+/// Does not count as using the vault, so pasting does not delay the idle lock.
+#[tauri::command]
+pub fn check_paste(state: State<'_, AppState>, text: &str) -> Option<PastedSecret> {
+    let from_vault = state
+        .vault
+        .lock()
+        .ok()
+        .and_then(|vault| vault.as_ref().and_then(|vault| vault.abbreviations().ok()));
+    let abbreviations = from_vault.unwrap_or_default();
+    secret_in_paste(text, &abbreviations).map(|found| PastedSecret {
+        value: found.value.to_string(),
+        kind: found.kind.filter_name(),
+    })
 }
 
 /// Saves a note (see `notes::write`); `name` is `None` for a new note.
@@ -72,7 +101,7 @@ pub fn write_note(
 ) -> CommandResult<WriteOutcome> {
     let _io = notes_io(&state)?;
     notes::write(
-        &state.config.notes_path,
+        &state.notes_path()?,
         name.as_deref(),
         &text,
         format,
