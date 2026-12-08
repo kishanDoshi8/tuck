@@ -62,3 +62,12 @@ export function ClockIcon() {
     </svg>
   );
 }
+
+export function NoteIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M9 11h7M9 15h7M9 7h3" />
+    </svg>
+  );
+}

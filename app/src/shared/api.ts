@@ -1,17 +1,19 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands/.
 // The frontend receives keys, metadata and one-line previews of non-secret
 // values. A secret value arrives only through reveal(), and the save box
-// works with the clipboard text the user is about to save.
+// works with the clipboard text the user is about to save. Notes are plain
+// files outside the vault, so their text comes here (ADR 0005).
 import { invoke } from "@tauri-apps/api/core";
 
 export type VaultState = "noVault" | "locked" | "unlocked";
-export type Mode = "find" | "save";
+export type Mode = "find" | "save" | "notes";
 
 export interface Status {
   state: VaultState;
   vaultPath: string;
   hotkey: string;
   saveHotkey: string;
+  notesHotkey: string;
   hotkeyError: string | null;
   /** Problems found at startup, e.g. an unreadable config.json. */
   warnings: string[];
@@ -200,6 +202,7 @@ export type UnlockPreset = "convenient" | "balanced" | "strict";
 export interface Settings {
   hotkey: string;
   saveHotkey: string;
+  notesHotkey: string;
   hotkeyError: string | null;
   warnings: string[];
   unlockPreset: UnlockPreset;
@@ -276,3 +279,55 @@ export function parentOf(key: string): string {
 export function typeLabel(kind: string): string {
   return TYPE_LABELS[kind] ?? kind;
 }
+
+// Notes (src-tauri/src/commands/notes.rs): plain files, no unlock needed.
+
+/** What a note file looked like when read or saved; another program changing it shows as a new stamp. */
+export interface NoteStamp {
+  modifiedUs: number;
+  len: number;
+}
+
+/** How the file stores what the editor does not show; passed back when saving. */
+export interface NoteFormat {
+  crlf: boolean;
+  bom: boolean;
+}
+
+export interface NoteContent {
+  /** The file name, e.g. 2026-12-08-143205.md. */
+  name: string;
+  /** null when the file cannot be shown; `problem` says why. */
+  text: string | null;
+  format: NoteFormat;
+  stamp: NoteStamp;
+  /** Too large to edit in tuck. */
+  readOnly: boolean;
+  problem: string | null;
+}
+
+export interface NotesStart {
+  folder: string;
+  /** In OneDrive: notes are uploaded as plain text. */
+  synced: boolean;
+  /** The last edited note; null when there are none yet. */
+  note: NoteContent | null;
+}
+
+export interface NoteSaved {
+  /** null for a new note that was still empty, so nothing was written. */
+  name: string | null;
+  stamp: NoteStamp | null;
+  /** The file changed elsewhere: the name its version was kept under. */
+  keptOther: string | null;
+}
+
+export const openNotes = () => invoke<NotesStart>("open_notes");
+export const readNote = (name: string) => invoke<NoteContent>("read_note", { name });
+export const writeNote = (args: {
+  name: string | null;
+  text: string;
+  format: NoteFormat;
+  stamp: NoteStamp | null;
+  utcOffsetSeconds: number;
+}) => invoke<NoteSaved>("write_note", args);

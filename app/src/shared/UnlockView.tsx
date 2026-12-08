@@ -14,6 +14,8 @@ interface Props {
   onDone: () => void;
   /** Esc closes the popup; the management window closes like any window. */
   escCloses?: boolean;
+  /** Changes when the form is shown again (the popup switched back to it). */
+  focusKey?: number;
 }
 
 export function UnlockView({
@@ -24,6 +26,7 @@ export function UnlockView({
   askHelloNow,
   onDone,
   escCloses = true,
+  focusKey,
 }: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -63,6 +66,10 @@ export function UnlockView({
     }
     // Once per popup opening: the form is re-created each time it opens.
   }, [canUseHello, askHelloNow]);
+
+  useEffect(() => {
+    if (focusKey !== undefined) passwordRef.current?.focus();
+  }, [focusKey]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

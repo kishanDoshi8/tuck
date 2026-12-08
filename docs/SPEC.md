@@ -240,7 +240,7 @@ The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt
 | --- | --- |
 | Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected) · Ctrl+/ Shortcuts |
 | Save | ↵ Save and Ctrl+⇧↵ Save and add another, or only Ctrl+↵ Replace when the key exists · → Complete while suggestions show, otherwise Tab Edit value / Back to key · Ctrl+/ Shortcuts |
-| Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+/ Shortcuts |
+| Notes | Ctrl+N New note · Ctrl+L All notes (with the list) · Ctrl+/ Shortcuts |
 
 ## Management window
 
@@ -260,14 +260,15 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 
 A plain-text scratchpad in the popup for the rough notes developers keep in Notepad: open with a hotkey, type, close; nothing to save or name. Notes are **not encrypted** and are not part of the vault ([ADR 0005](decisions/0005-plaintext-notes.md)); the view says so.
 
-- **Opening:** Ctrl+Alt+N (`notes_hotkey` in config.json, set in Settings like the other hotkeys) opens the popup on Notes, showing the last edited note with the cursor at the end. No unlock is needed.
-- **Storage:** one Markdown file per note in `Documents\tuck\notes` (`notes_path` in config.json). The file name is fixed when the note is created, from its creation time (`2026-12-08-143205.md`), so it never changes while typing and sorts by date; the note's title is its first line. The files can be opened, searched and backed up with any tool.
-- **Saving:** automatic, half a second after typing stops and when the popup closes or switches view; written to a temporary file and renamed over the note, so a crash cannot leave half a note. A note that is still empty is not saved. If the file changed on disk since tuck read it, tuck keeps both: its own text in the note and the other version as `<name> (changed elsewhere).md`.
-- **List:** Ctrl+L shows all notes, most recently edited first. Its box filters by title and text (case-insensitive, titles ranked first). Ctrl+N starts a new note.
+- **Opening:** Ctrl+Alt+N (`notes_hotkey` in config.json, set in Settings like the other hotkeys), the tray menu's **Notes**, or Ctrl+Tab from another view opens Notes, showing the last edited note with the cursor at the end; with no notes yet, a blank new note. No unlock is needed: while the vault is locked, Notes work as usual and Search and Save show the unlock form. A header shows the note's title and **Not encrypted** (**Not encrypted · in OneDrive** when the folder is in OneDrive, which uploads it), and whether the note is saved.
+- **Storage:** one Markdown file per note in `Documents\tuck\notes` (`notes_path` in config.json; a relative path is taken from `Documents\tuck`, like the vault path). The file name is fixed when the note is created, from its creation time (`2026-12-08-143205.md`), so it never changes while typing and sorts by date; the note's title is its first line. The files can be opened, searched and backed up with any tool.
+- **Saving:** automatic, half a second after typing stops and when the popup closes or switches view; written to a temporary file and renamed over the note, so a crash cannot leave half a note. A new note gets its file at the first save with text, so an untouched blank note leaves nothing behind. If the file changed on disk since tuck read it, tuck keeps both: its own text in the note and the other version as `<name> (changed elsewhere).md`. A note keeps its line endings (CRLF from Notepad stays CRLF) and a UTF-8 byte order mark if it had one; new notes use `\n`.
+- **Editing:** a plain text field. Tab types a tab character, as in Notepad; Ctrl+Tab still switches views. Ctrl+N starts a new note (the current one is saved first). A note over 1 MB opens read-only and one over 8 MB, or one that is not UTF-8 text, is not opened: the view says to use another editor.
+- **List:** Ctrl+L shows all notes, most recently edited first. Its box filters by title and text (case-insensitive, titles ranked first).
 - **Delete:** asks first, then moves the file to `notes\deleted`, which tuck never empties.
 - **Secrets nudge:** when pasted text is a secret by tuck's rules (a token, a URL with a password, a secret-named environment line, …; see "Type detection"), a bar offers to move it to the vault. Accepting opens a key field with the save box grammar; on save, the value goes into the vault (unlocking first if needed) and the pasted text in the note becomes a pointer, `→ vault: postgres.local.password`. Dismissing leaves the note as it is. Nothing is scanned except pastes.
 - **Privacy:** note text is never logged. Copying from a note is a normal copy, without the clipboard rules for vault values.
-- **Text only** at first: a plain text field, no formatting. Later: a resizable notes window that stays open for longer writing, and live Markdown (headings, lists, code shown formatted as you type, Obsidian-style rather than Notion-style blocks), which needs an editor library (a dependency decision).
+- **Text only** at first: a plain text field, no formatting. Later: a resizable notes window that stays open for longer writing (pinning a note opens it there, so it can be reached with Alt+Tab and the taskbar, not only the hotkey), and live Markdown (headings, lists, code shown formatted as you type, Obsidian-style rather than Notion-style blocks), which needs an editor library (a dependency decision).
 
 ## Running in the background
 
@@ -340,7 +341,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | macOS | Later | After Windows v1 |
 | Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ shortcut list, save and add another | v1.1 | See "Popup views" |
 | Notes: plain `.md` files, autosave, list, secrets nudge, Ctrl+Alt+N | v1.2 | See "Notes"; ADR 0005 |
-| Notes window (resizable, stays open) | v1.3 |  |
+| Notes window (resizable, stays open; pin a note to open it there, in Alt+Tab and the taskbar) | v1.3 |  |
 | Live Markdown in notes | Later | Needs an editor library |
 
 ## Decisions and open questions
@@ -360,7 +361,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 Still open:
 
-- [x] Default hotkeys (decided for v1). All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
+- [x] Default hotkeys (decided for v1). All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided. Notes use Ctrl+Alt+N anyway, because N is easy to remember: AltGr+N types ń on Polish keyboards, so Polish users pick another notes hotkey in Settings; Ctrl+Alt+Space was already taken on the first test machine. When the hotkey is taken the app keeps running, opens from the tray and says so.
 - [x] Final project name: Tuck (decided 2026-12-06).
 - [ ] Notes hotkey: Ctrl+Alt+N is proposed, but AltGr+N types ń on the Polish keyboard layouts, which the hotkey rule above avoids. Test it, or pick another letter, before notes ship.
 - [ ] (v2) Spike: remove saved values from Win+V history with `GetHistoryItemsAsync` and `DeleteItemFromHistory` from an STA thread; check whether the popup must be in the foreground. First finding: the calls fail on an MTA thread (`0x8000001D`).

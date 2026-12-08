@@ -19,6 +19,7 @@ pub struct Status {
     vault_path: String,
     hotkey: String,
     save_hotkey: String,
+    notes_hotkey: String,
     hotkey_error: Option<String>,
     /// Problems found at startup (see `AppState::warnings`).
     warnings: Vec<String>,
@@ -44,6 +45,7 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
         vault_path: state.config.vault_path.display().to_string(),
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
+        notes_hotkey: hotkeys.notes,
         hotkey_error: hotkeys.error,
         warnings: state.warnings(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),

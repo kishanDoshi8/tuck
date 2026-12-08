@@ -5,6 +5,7 @@
 pub mod app;
 pub mod items;
 pub mod manage;
+pub mod notes;
 pub mod save;
 pub mod settings;
 pub mod vault;

@@ -735,3 +735,50 @@ body,
     animation: none;
   }
 }
+
+/* Notes */
+
+.note-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: 52px;
+  border-bottom: 1px solid var(--border);
+}
+
+.note-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-state {
+  min-width: 52px;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+}
+
+.note-editor {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  tab-size: 4;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  user-select: text;
+}
+
+.note-editor::placeholder {
+  color: var(--faint);
+}

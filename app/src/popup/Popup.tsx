@@ -9,6 +9,7 @@ import {
   type Status,
 } from "../shared/api";
 import { UnlockView } from "../shared/UnlockView";
+import { NotesView } from "./NotesView";
 import { SaveView } from "./SaveView";
 import { SearchView } from "./SearchView";
 import { ShortcutList } from "./ShortcutList";
@@ -122,10 +123,10 @@ export function Popup() {
         event.preventDefault();
         if (listOpen) toggleList();
         else void hide();
-      } else if (unlocked && ctrlOnly && event.key === "/") {
+      } else if (status && ctrlOnly && event.key === "/") {
         event.preventDefault();
         toggleList();
-      } else if (unlocked && ctrlOnly && event.key === "Tab") {
+      } else if (status && ctrlOnly && event.key === "Tab") {
         event.preventDefault();
         switchTo(nextView(view, event.shiftKey ? -1 : 1));
       } else if (event.ctrlKey && event.key.toLowerCase() === "o" && !event.defaultPrevented) {
@@ -136,7 +137,7 @@ export function Popup() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [unlocked, view, listOpen, switchTo, toggleList]);
+  }, [status, view, listOpen, switchTo, toggleList]);
 
   if (!status || !visible) {
     return <main className="popup" />;
@@ -155,12 +156,32 @@ export function Popup() {
           Manage, Settings.
         </p>
       )}
-      {unlocked ? (
+      <ViewStrip current={view} onPick={switchTo} />
+      {listOpen && (
+        <ShortcutList
+          view={view}
+          hotkeys={{ find: status.hotkey, save: status.saveHotkey, notes: status.notesHotkey }}
+        />
+      )}
+      {/* Search and Save need the vault; Notes do not (ADR 0005). One unlock
+          form serves both, kept while switching so Windows Hello is not
+          asked again. */}
+      {!unlocked && (shown.includes("find") || shown.includes("save")) && (
+        <div className="view" hidden={listOpen || view === "notes"}>
+          <UnlockView
+            key={`${status.state}-${openCount}`}
+            mode={status.state === "noVault" ? "create" : "unlock"}
+            vaultPath={status.vaultPath}
+            hotkey={status.hotkey}
+            quickUnlock={status.quickUnlock}
+            askHelloNow={justOpened}
+            onDone={refresh}
+            focusKey={listOpen || view === "notes" ? undefined : focusKey}
+          />
+        </div>
+      )}
+      {unlocked && (
         <>
-          <ViewStrip current={view} onPick={switchTo} />
-          {listOpen && (
-            <ShortcutList view={view} hotkeys={{ find: status.hotkey, save: status.saveHotkey }} />
-          )}
           {shown.includes("find") && (
             <div className="view" hidden={listOpen || view !== "find"}>
               <SearchView
@@ -184,16 +205,16 @@ export function Popup() {
             </div>
           )}
         </>
-      ) : (
-        <UnlockView
-          key={`${status.state}-${openCount}`}
-          mode={status.state === "noVault" ? "create" : "unlock"}
-          vaultPath={status.vaultPath}
-          hotkey={status.hotkey}
-          quickUnlock={status.quickUnlock}
-          askHelloNow={justOpened}
-          onDone={refresh}
-        />
+      )}
+      {shown.includes("notes") && (
+        <div className="view" hidden={listOpen || view !== "notes"}>
+          <NotesView
+            key={`notes-${openCount}`}
+            active={!listOpen && view === "notes"}
+            focusKey={focusKey}
+            onShowShortcuts={toggleList}
+          />
+        </div>
       )}
     </main>
   );

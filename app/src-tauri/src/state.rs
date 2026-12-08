@@ -54,6 +54,9 @@ pub struct AppState {
     pub previous_window: Mutex<Option<TargetWindow>>,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
+    /// Held while a note file is read or written, so saves of one note never
+    /// overlap (closing the popup saves while the next opening reads).
+    pub notes_io: Mutex<()>,
     /// Problems the user should know about, found at startup (an unreadable
     /// config.json, locking with Windows not working). Shown in the popup
     /// and the settings page.
@@ -68,6 +71,7 @@ pub struct AppState {
 pub struct Hotkeys {
     pub find: String,
     pub save: String,
+    pub notes: String,
     /// Why a hotkey could not be registered at startup, if one could not.
     pub error: Option<String>,
 }
@@ -78,6 +82,16 @@ impl Hotkeys {
         match mode {
             Mode::Find => &self.find,
             Mode::Save => &self.save,
+            Mode::Notes => &self.notes,
+        }
+    }
+
+    /// Sets the hotkey for `mode`.
+    pub fn set(&mut self, mode: Mode, hotkey: String) {
+        match mode {
+            Mode::Find => self.find = hotkey,
+            Mode::Save => self.save = hotkey,
+            Mode::Notes => self.notes = hotkey,
         }
     }
 }
@@ -88,12 +102,19 @@ pub struct QuickUnlock {
     entered_at: SystemTime,
 }
 
-/// What the popup is open for: finding an item or saving the clipboard.
+/// The popup's views (docs/SPEC.md, "Popup views"): finding an item, saving
+/// the clipboard, or notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     Find,
     Save,
+    Notes,
+}
+
+impl Mode {
+    /// Every view, in the order of the view strip.
+    pub const ALL: [Mode; 3] = [Mode::Find, Mode::Save, Mode::Notes];
 }
 
 impl AppState {
@@ -105,6 +126,7 @@ impl AppState {
             hotkeys: Mutex::new(Hotkeys {
                 find: config.hotkey.clone(),
                 save: config.save_hotkey.clone(),
+                notes: config.notes_hotkey.clone(),
                 error: hotkey_error,
             }),
             preset: Mutex::new(config.unlock_preset),
@@ -118,6 +140,7 @@ impl AppState {
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
             mode: Mutex::new(Mode::Find),
+            notes_io: Mutex::new(()),
             warnings: Mutex::new(Vec::new()),
             lock_epoch: AtomicU64::new(0),
         }

@@ -8,6 +8,7 @@ import type { Mode } from "../shared/api";
 export const VIEWS: { id: Mode; label: string }[] = [
   { id: "find", label: "Search" },
   { id: "save", label: "Save" },
+  { id: "notes", label: "Notes" },
 ];
 
 /** The view after (step 1) or before (step -1) `current`, wrapping around. */
@@ -39,6 +40,10 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
     { keys: ["⇧", "↵"], label: "New line in the value" },
     { keys: ["↑", "↓"], label: "Pick a suggested parent key" },
     { keys: ["→"], label: "Complete the suggestion" },
+  ],
+  notes: [
+    { keys: ["Ctrl", "N"], label: "New note" },
+    { keys: ["Tab"], label: "Indent (a tab character)" },
   ],
 };
 
