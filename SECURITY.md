@@ -38,6 +38,10 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   Tauri plugin APIs.
 - **Unlock policy:** presets; the default (Balanced) asks for the master password once per Windows sign-in and at least every 14 days, uses Windows Hello after Windows lock or sleep, and has no idle timeout. See docs/SPEC.md and docs/decisions/0002-unlock-policy.md.
 - **No network access.**
+- **Notes (planned):** the notes view stores plain Markdown files in
+  `Documents\tuck\notes`. They are **not encrypted** and not part of the vault, by
+  design (docs/decisions/0005-plaintext-notes.md). A secret pasted into a note is
+  offered a move into the vault.
 
 ## Threat model
 
@@ -70,6 +74,8 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 - Keyloggers capturing the master password.
 - Values the user copied elsewhere before saving.
 - Weak master passwords (we can encourage, not enforce).
+- Anything written in notes (planned): anyone who can read your files can read
+  them, and they are synced if the notes folder is in a synced folder.
 - Old values after an edit: the previous versions of an item (up to 10) stay in
   the vault's KeePass history, encrypted like the rest of the file, so a value can
   be recovered after an accidental overwrite. To remove a leaked value for good,
