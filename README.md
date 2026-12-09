@@ -122,23 +122,24 @@ sharing, no custom crypto, no AI in v1.
 
 ## Install
 
-Windows 10 or 11: download `tuck_<version>_x64-setup.exe` from
-[Releases](https://github.com/kishanDoshi8/tuck/releases). It installs for the
-current user in `%LOCALAPPDATA%\tuck`, no administrator rights needed. tuck uses the
-Microsoft Edge WebView2 runtime, which Windows 10 and 11 normally have; if it is
-missing, the installer downloads it from Microsoft.
+Windows 10 or 11, either way (not both: they are separate apps with separate
+settings):
 
-The installer is not code-signed yet, so Windows SmartScreen warns before installing
-("Windows protected your PC"): choose **More info**, then **Run anyway**.
+- **[Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)**: signed by
+  Microsoft, updates on its own, and installs on work laptops that block unsigned
+  programs; IT can deploy it with Intune. A new version reaches the Store after
+  Microsoft's review, usually a few days after the GitHub release.
+- **Installer**: download `tuck_<version>_x64-setup.exe` from
+  [Releases](https://github.com/kishanDoshi8/tuck/releases). It installs for the
+  current user in `%LOCALAPPDATA%\tuck`, no administrator rights needed. It is not
+  code-signed yet, so Windows SmartScreen warns before installing ("Windows
+  protected your PC"): choose **More info**, then **Run anyway**.
 
-A Microsoft Store version, signed by Microsoft, is on its way (see
-[docs/RELEASING-STORE.md](docs/RELEASING-STORE.md)). It installs on work laptops
-that block unsigned programs, and IT can deploy it with Intune. Install either the
-Store version or the installer, not both: they are separate apps with separate
-settings.
+tuck uses the Microsoft Edge WebView2 runtime, which Windows 10 and 11 normally
+have; if it is missing, the installer downloads it from Microsoft.
 
 <details>
-<summary>Checking the download</summary>
+<summary>Checking the installer download</summary>
 
 Compare it with `SHA256SUMS.txt` from the same release:
 
