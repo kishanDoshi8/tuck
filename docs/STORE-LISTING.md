@@ -88,12 +88,11 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.3.0:
+Draft for 0.3.1:
 
 ```
-Notes: press Ctrl+Alt+N for a scratchpad that saves as you type, as plain Markdown files. Ctrl+L lists and filters them. Paste a password into a note and tuck offers to move it into the encrypted vault.
-Pinned notes: Ctrl+P opens a note in its own window, in Alt+Tab and the taskbar, and it reopens where you left it.
-One popup: Search, Save and Notes are views of one popup; Ctrl+Tab switches between them and Ctrl+/ lists every shortcut. Ctrl+Shift+Enter saves and stays open for the next value.
+Check before you overwrite: when you save under a key that already exists, Ctrl+R shows the value it would replace, even a secret, for 10 seconds.
+Branch overview: select a group like "acme" in the management window to see all its items at a glance, with what expires soon or hasn't been used in months. Copy any of them in one click, or add a new item right there.
 ```
 
 ## GitHub repository "About"
