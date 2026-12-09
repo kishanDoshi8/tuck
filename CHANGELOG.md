@@ -7,6 +7,11 @@ things).
 
 ## [Unreleased]
 
+### Changed
+
+- The app's description in Windows (installer and Store package) says what it is
+  for: "Save and find keys, IPs, commands and notes with one hotkey."
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

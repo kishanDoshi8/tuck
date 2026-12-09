@@ -4,11 +4,13 @@ Dec 8, 2026 · @Kishan
 
 ## Overview
 
-A keyboard-first, encrypted vault for the credentials, IDs, commands and links developers need rarely but urgently: save in two seconds, find in three, months later.
+**Stop messaging yourself passwords.** Save keys, IPs, commands and quick notes with one hotkey, and find any of them in seconds from whatever app you're in. Secrets are encrypted, and nothing leaves your PC.
 
-**The problem.** Developers collect dozens of values spread across files, notes and apps: API keys, OAuth client IDs and secrets, database passwords, server IPs, SSH commands, test accounts and URLs. Most are needed every few weeks or months, not daily. When they are needed, finding them means opening several files and copying values one by one.
+Inside the project: a keyboard-first, encrypted, local-only vault for the values developers need rarely but urgently, plus plain notes. Save in two seconds, find in three, months later.
 
-**Why existing tools fall short.** Clipboard managers (Ortu, Raycast, PowerToys, Win+V) capture everything and protect some of it, and they optimize for what was copied recently. Password managers (KeePassXC, 1Password) protect everything but are built around website logins and are slow to reach. Text expanders (Espanso) store flat, plaintext snippets.
+**The problem.** Developers keep these values wherever is open at the moment: a chat with themselves in one of several messaging apps, a text file, a note-taking app, a sticky note. When one is needed, finding it means searching several apps; when a new one arrives, the question is "where do I save this?" Secrets end up readable in chat history and synced notes.
+
+**Why existing tools fall short.** Messages to yourself and note apps are easy to save to but scattered, slow to search, and not meant for secrets. Clipboard managers capture everything and protect some of it, and they optimize for what was copied recently. Password managers protect everything but are built around website logins and are slow to reach. Text expanders store flat, plaintext snippets.
 
 **Who it's for.** Primary: developers juggling many services, clients and environments. Secondary: QA, support and DevOps engineers who reuse test accounts, URLs and commands.
 
@@ -259,7 +261,7 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 
 ## Notes
 
-A plain-text scratchpad in the popup for the rough notes developers keep in Notepad: open with a hotkey, type, close; nothing to save or name. Notes are **not encrypted** and are not part of the vault ([ADR 0005](decisions/0005-plaintext-notes.md)); the view says so.
+A plain-text scratchpad in the popup for the rough notes developers keep in text files: open with a hotkey, type, close; nothing to save or name. Notes are **not encrypted** and are not part of the vault ([ADR 0005](decisions/0005-plaintext-notes.md)); the view says so.
 
 - **Opening:** Ctrl+Alt+N (`notes_hotkey` in config.json, set in Settings like the other hotkeys), the tray menu's **Notes**, or Ctrl+Tab from another view opens Notes, showing the last edited note with the cursor at the end; with no notes yet, a blank new note. No unlock is needed: while the vault is locked, Notes work as usual and Search and Save show the unlock form. A header shows the note's title and **Not encrypted** (**Not encrypted · in OneDrive** when the folder is in OneDrive, which uploads it), and a pin button (see Pinning). The note icon before the title turns into a small grey ring while the note has changes not saved yet, from the first keystroke until the save is done (the words are in its tooltip and for screen readers); nothing else shows the save state. Ctrl+Alt+N skips pinned notes: it opens the last edited note that is not pinned.
 - **Storage:** one Markdown file per note in `Documents\tuck\notes` (`notes_path` in config.json; a relative path is taken from `Documents\tuck`, like the vault path). Settings changes the folder at once; notes already written stay in the old one. It refuses while a note is pinned, since a note window saves to the folder in use. The file name is fixed when the note is created, from its creation time (`2026-12-08-143205.md`), so it never changes while typing and sorts by date; the note's title is its first line. The files can be opened, searched and backed up with any tool.
@@ -273,7 +275,7 @@ A plain-text scratchpad in the popup for the rough notes developers keep in Note
   - **Unpinning:** Ctrl+P in the window, its unpin button, or closing it (its X, Alt+F4) saves the note and closes the window, which is destroyed like the management window. The note is saved too whenever the window loses focus, so quitting tuck from the tray loses nothing typed.
   - **At start:** pinned notes reopen when tuck starts, also when Windows starts it at sign-in, like sticky notes, without taking the focus. Each window comes back at the size and place it had, recorded when the window is left (not while it is dragged); a minimized or maximized window keeps the place it had before, and one whose place is on a monitor no longer connected opens centred. Quitting tuck keeps notes pinned; only unpinning ends it. The list is `pinned-notes.json` next to config.json; a note whose file is gone is dropped from it, and a damaged file counts as no pins.
 - **Privacy:** note text is never logged. Copying from a note is a normal copy, without the clipboard rules for vault values.
-- **Text only** at first: a plain text field, no formatting. Later: live Markdown (headings, lists, code shown formatted as you type, Obsidian-style rather than Notion-style blocks), which needs an editor library (a dependency decision).
+- **Text only** at first: a plain text field, no formatting. Later: live Markdown (headings, lists, code shown formatted as you type, with the Markdown marks visible where the cursor is, rather than separate blocks), which needs an editor library (a dependency decision).
 
 ## Running in the background
 

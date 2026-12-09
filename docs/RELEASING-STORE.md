@@ -34,7 +34,8 @@ that block unsigned programs. Why: [ADR 0004](decisions/0004-msix-store-package.
 2. Open the release workflow run on GitHub, Actions, and download the
    `store-package` artifact (`tuck_<version>_x64.msix`).
 3. In Partner Center, start a new submission, upload the `.msix` under Packages,
-   and fill in or keep the listing. Answers for the first submission:
+   and fill in or keep the listing: the text is in
+   [STORE-LISTING.md](STORE-LISTING.md). Answers for the first submission:
    - **Restricted capability `runFullTrust`:** "tuck is a desktop app built with
      Tauri (Win32 + WebView2). It needs global hotkeys, synthetic key presses to
      paste into the previously focused window, session lock notifications and

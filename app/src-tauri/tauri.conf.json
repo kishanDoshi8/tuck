@@ -34,7 +34,7 @@
     "publisher": "tuck contributors",
     "copyright": "Copyright (c) 2026 Kishan Doshi. MIT License.",
     "category": "DeveloperTool",
-    "shortDescription": "Keyboard-first local vault for developer credentials and snippets",
+    "shortDescription": "Save and find keys, IPs, commands and notes with one hotkey. Secrets encrypted, all local.",
     "homepage": "https://github.com/kishanDoshi8/tuck",
     "windows": {
       "nsis": {
