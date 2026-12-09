@@ -10,7 +10,7 @@ and nothing leaves your PC.
 [Download the installer](https://github.com/kishanDoshi8/tuck/releases) · Windows 10
 and 11, free and open source
 
-![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/1-search.png)
+![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/01-search.png)
 
 ## The problem
 
@@ -131,11 +131,17 @@ sharing, no custom crypto, no AI in v1.
 
 All values shown are fake.
 
-![The save popup: a kubectl command from the clipboard saved as k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/2-save.png)
+![Save: a kubectl command from the clipboard named k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/02-save.png)
 
-![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
+![Notes: a "Deploy staging" note with numbered steps, marked Not encrypted](docs/screenshots/03-notes.png)
 
-![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and history on the right](docs/screenshots/4-manage.png)
+![A password pasted into a note: a bar says it looks like a secret and offers to move it to the vault](docs/screenshots/04-secret-in-note.png)
+
+![A pinned note in its own window, listing host IP addresses](docs/screenshots/05-pinned-note.png)
+
+![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/06-filter.png)
+
+![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and dates on the right](docs/screenshots/07-manage.png)
 
 ## Install
 
