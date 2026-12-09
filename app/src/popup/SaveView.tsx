@@ -4,9 +4,9 @@ import {
   clipboardText,
   errorText,
   hide,
-  hideKeyTips,
   parentOf,
   saveItem,
+  setShowKeyTips,
   typeLabel,
   utcOffsetSeconds,
   type SaveCheck,
@@ -327,7 +327,7 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
             typedKey={check?.key ?? null}
             onHide={() => {
               setShowTips(false);
-              hideKeyTips().catch((e) => setError(errorText(e)));
+              setShowKeyTips(false).catch((e) => setError(errorText(e)));
             }}
           />
         )}

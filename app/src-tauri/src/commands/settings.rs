@@ -61,7 +61,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
         notes_path: state.notes_path()?.display().to_string(),
-        running_vault_path: state.config.vault_path.display().to_string(),
+        running_vault_path: state.vault_path.display().to_string(),
         hello_available: state.hello_available,
     })
 }
@@ -112,6 +112,8 @@ pub fn set_unlock_preset(state: State<'_, AppState>, preset: Preset) -> CommandR
     Ok(())
 }
 
+/// Shows or hides the key tips in the save popup (Settings, or "Hide tips"
+/// in the popup), at once and in config.json.
 #[tauri::command]
 pub fn set_show_key_tips(state: State<'_, AppState>, show: bool) -> CommandResult<()> {
     set_setting(&state.config_path, "show_key_tips", show.into())?;

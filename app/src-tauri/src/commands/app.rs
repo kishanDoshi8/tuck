@@ -42,14 +42,14 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
     let hotkeys = state.hotkeys()?.clone();
     let state_name = if unlocked {
         "unlocked"
-    } else if state.config.vault_path.exists() {
+    } else if state.vault_path.exists() {
         "locked"
     } else {
         "noVault"
     };
     Ok(Status {
         state: state_name,
-        vault_path: state.config.vault_path.display().to_string(),
+        vault_path: state.vault_path.display().to_string(),
         hotkey_error: hotkeys.error(),
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
@@ -71,14 +71,7 @@ pub fn set_view(state: State<'_, AppState>, view: Mode) {
     }
 }
 
-/// Turns off the key tips in the save popup and remembers it in config.json.
-#[tauri::command]
-pub fn hide_key_tips(state: State<'_, AppState>) -> CommandResult<()> {
-    state.show_key_tips.store(false, Ordering::Relaxed);
-    crate::config::set_setting(&state.config_path, "show_key_tips", false.into())?;
-    Ok(())
-}
-
+/// Hides the popup (Esc, or after copying).
 #[tauri::command]
 pub fn hide(app: AppHandle) {
     crate::popup::hide(&app);

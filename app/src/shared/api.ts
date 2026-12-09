@@ -47,7 +47,6 @@ export const search = (query: string) => invoke<SearchResults>("search", { query
 /** Enter (close = true) or Ctrl+Enter (close = false). */
 export const copy = (key: string, close: boolean) => invoke<void>("copy", { key, close });
 export const unlockWithHello = () => invoke<boolean>("unlock_with_hello");
-export const hideKeyTips = () => invoke<void>("hide_key_tips");
 /** Shift+Enter: pastes into the previous window through the clipboard, then
  * puts back what was there. */
 export const pasteValue = (key: string) => invoke<void>("paste_value", { key });

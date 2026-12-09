@@ -151,7 +151,6 @@ fn main() -> anyhow::Result<()> {
             commands::items::search,
             commands::items::copy,
             commands::items::paste_value,
-            commands::app::hide_key_tips,
             commands::app::set_view,
             commands::vault::unlock_with_hello,
             commands::items::reveal,

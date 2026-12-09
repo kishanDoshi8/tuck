@@ -21,9 +21,11 @@ use crate::platform::hello::{self, ProtectedPassword};
 
 /// Shared state for all commands, managed by Tauri.
 pub struct AppState {
-    /// Settings as read at startup.
-    pub config: Config,
-    /// Where `config` was read from, for settings changed in the popup.
+    /// The vault in use, from config.json at startup. Changing the vault in
+    /// Settings takes effect at the next start (`next_vault_path`). The other
+    /// settings are kept in the fields below, which Settings updates.
+    pub vault_path: PathBuf,
+    /// Where config.json is, for settings changed while tuck runs.
     pub config_path: PathBuf,
     /// Whether Windows Hello was set up when the app started.
     pub hello_available: bool,
@@ -43,7 +45,7 @@ pub struct AppState {
     /// The unlock preset in use; the settings page can change it.
     pub preset: Mutex<Preset>,
     /// The vault path in config.json. It takes effect at the next start, so
-    /// it can differ from `config.vault_path`, the vault in use.
+    /// it can differ from `vault_path`, the vault in use.
     pub next_vault_path: Mutex<PathBuf>,
     pub vault: Mutex<Option<Vault>>,
     /// When the open vault was unlocked and last used; `None` while locked.
@@ -149,7 +151,7 @@ impl AppState {
             keep_open: AtomicBool::new(false),
             hello_available: hello::is_available().unwrap_or(false),
             quick_unlock: Mutex::new(None),
-            config,
+            vault_path: config.vault_path,
             config_path,
             vault: Mutex::new(None),
             activity: Mutex::new(None),
@@ -186,8 +188,7 @@ impl AppState {
     /// # Errors
     /// When Windows refuses the change (see `autostart::set`).
     pub fn sync_start_with_windows(&self) -> anyhow::Result<()> {
-        let wanted =
-            self.start_with_windows.load(Ordering::Relaxed) && self.config.vault_path.exists();
+        let wanted = self.start_with_windows.load(Ordering::Relaxed) && self.vault_path.exists();
         autostart::set(wanted).inspect_err(|error| log::error(&format!("{error:#}")))
     }
 

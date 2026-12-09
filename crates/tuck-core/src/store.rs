@@ -270,11 +270,6 @@ impl Vault {
         })
     }
 
-    /// The vault file's location.
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     /// Keys of all items, in file order. Entries whose title is not a valid
     /// key, or repeats an earlier key in another case (both possible in a
     /// file edited in KeePassXC), are skipped: every lookup finds the first
@@ -354,7 +349,10 @@ impl Vault {
     /// Like [`Vault::update`], for an edit that may also rename the item: the
     /// item `old` takes `entry`'s key and contents in one step, so the edit
     /// files one version in the history, not one for the rename and one for
-    /// the rest.
+    /// the rest. The KDBX entry is changed in place rather than removed and
+    /// added again, so it keeps its identity, history and usage count (what
+    /// KeePass apps use to merge and sort). A rename that only changes case
+    /// is allowed.
     ///
     /// # Errors
     ///
@@ -382,25 +380,6 @@ impl Vault {
     pub fn remove(&mut self, key: &Key) -> Result<(), StoreError> {
         let mut target = self.entry_mut(key)?;
         target.track_changes().remove();
-        Ok(())
-    }
-
-    /// Gives the item `old` the key `new`. The KDBX entry is changed in place
-    /// rather than removed and added again, so it keeps its identity, history
-    /// and usage count (what KeePass apps use to merge and sort). A rename
-    /// that only changes case is allowed.
-    ///
-    /// # Errors
-    ///
-    /// [`StoreError::NotFound`] if no item has the key `old`;
-    /// [`StoreError::Duplicate`] if another item already has the key `new`.
-    pub fn rename(&mut self, old: &Key, new: &Key) -> Result<(), StoreError> {
-        if !old.same_as(new) && self.find(new).is_some() {
-            return Err(StoreError::Duplicate(new.to_string()));
-        }
-        self.keep_history(old)?;
-        let mut target = self.entry_mut(old)?;
-        set_title(&mut target, new);
         Ok(())
     }
 
@@ -985,6 +964,13 @@ mod tests {
         Entry::new(key(text), "fake-value", ValueKind::Text, false)
     }
 
+    /// Renames an item without other changes, as the management window does.
+    fn rename(vault: &mut Vault, old: &str, new: &str) -> Result<(), StoreError> {
+        let mut entry = vault.get(&key(old)).unwrap();
+        entry.key = key(new);
+        vault.update_renamed(&key(old), &entry)
+    }
+
     #[test]
     fn rename_keeps_the_entry_and_its_fields() {
         let dir = TestDir::new("rename");
@@ -993,12 +979,12 @@ mod tests {
         vault.mark_used(&key("stripe.test.secret_key")).unwrap();
         let id_before = vault.find(&key("stripe.test.secret_key"));
 
-        vault
-            .rename(
-                &key("stripe.test.secret_key"),
-                &key("stripe.sandbox.secret_key"),
-            )
-            .unwrap();
+        rename(
+            &mut vault,
+            "stripe.test.secret_key",
+            "stripe.sandbox.secret_key",
+        )
+        .unwrap();
         vault.save().unwrap();
 
         let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
@@ -1016,12 +1002,10 @@ mod tests {
         vault.insert(&plain("github.work.token")).unwrap();
         vault.insert(&plain("github.home.token")).unwrap();
         assert!(matches!(
-            vault.rename(&key("github.work.token"), &key("GitHub.HOME.token")),
+            rename(&mut vault, "github.work.token", "GitHub.HOME.token"),
             Err(StoreError::Duplicate(_))
         ));
-        vault
-            .rename(&key("github.work.token"), &key("GitHub.work.token"))
-            .unwrap();
+        rename(&mut vault, "github.work.token", "GitHub.work.token").unwrap();
         assert_eq!(vault.keys()[0].to_string(), "GitHub.work.token");
     }
 
@@ -1294,12 +1278,12 @@ mod tests {
         let mut changed = sample();
         changed.value = Zeroizing::new(String::from("fake-secret-value-456"));
         vault.update(&changed).unwrap();
-        vault
-            .rename(
-                &key("stripe.test.secret_key"),
-                &key("stripe.sandbox.secret_key"),
-            )
-            .unwrap();
+        rename(
+            &mut vault,
+            "stripe.test.secret_key",
+            "stripe.sandbox.secret_key",
+        )
+        .unwrap();
         vault.save().unwrap();
 
         let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();

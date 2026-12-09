@@ -26,13 +26,13 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Comma
             "the master password must not be empty",
         ));
     }
-    if let Some(folder) = state.config.vault_path.parent() {
+    if let Some(folder) = state.vault_path.parent() {
         std::fs::create_dir_all(folder).map_err(|e| {
             CommandError::internal(format!("cannot create {}: {e}", folder.display()))
         })?;
     }
     let epoch = state.lock_epoch();
-    let vault = Vault::create(&state.config.vault_path, &password)?;
+    let vault = Vault::create(&state.vault_path, &password)?;
     let now = SystemTime::now();
     state.remember_for_quick_unlock(&password, now);
     state.set_unlocked(vault, now, epoch)?;
@@ -46,7 +46,7 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Comma
 pub async fn unlock(state: State<'_, AppState>, password: String) -> CommandResult<()> {
     let password = Zeroizing::new(password);
     let epoch = state.lock_epoch();
-    let vault = Vault::open(&state.config.vault_path, &password)?;
+    let vault = Vault::open(&state.vault_path, &password)?;
     let now = SystemTime::now();
     state.remember_for_quick_unlock(&password, now);
     state.set_unlocked(vault, now, epoch)
@@ -90,7 +90,7 @@ pub async fn unlock_with_hello(
 
     // The password age may have run out while the prompt was open.
     let (password, entered_at) = state.quick_unlock_password()?.ok_or_else(password_needed)?;
-    match Vault::open(&state.config.vault_path, &password) {
+    match Vault::open(&state.vault_path, &password) {
         Ok(vault) => state.set_unlocked(vault, entered_at, epoch).map(|()| true),
         Err(StoreError::WrongPassword) => {
             // The master password was changed elsewhere.
