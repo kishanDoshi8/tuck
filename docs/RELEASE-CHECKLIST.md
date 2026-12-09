@@ -3,7 +3,7 @@
 A manual test of the installer before a release is published, on Windows 10 or
 11 (step 2 of CONTRIBUTING.md, "Releasing"). Use a fresh Windows user or a
 virtual machine, and only fake data: keys like `stripe.test.secret_key`, values
-like `fake-password-123` and `https://example.com`. Takes about 20 minutes.
+like `fake-password-123` and `https://example.com`. Takes about 30 minutes.
 
 Write down anything that fails, then fix it and rehearse again before tagging.
 
@@ -29,6 +29,28 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Shift+Enter pastes into the window that was in front (Notepad) and leaves
       the clipboard as it was.
 - [ ] Ctrl+R reveals a secret for about 10 seconds.
+
+## Views and notes
+
+- [ ] Ctrl+Tab and Ctrl+Shift+Tab switch between Search, Save and Notes, and
+      each keeps what was typed; the hotkey of the view showing closes the popup.
+- [ ] Ctrl+/ lists the shortcuts; Esc goes back to the view.
+- [ ] In Save, Ctrl+Shift+Enter saves and stays open with the key at its
+      parent (`demo.local.`); a second value saves the same way.
+- [ ] Ctrl+Alt+N opens Notes while the vault is locked, and it says Not
+      encrypted. Typing saves within a second: the file appears in
+      `Documents\tuck\notes` and opens in Notepad.
+- [ ] Ctrl+N starts a new note. Ctrl+L lists both, the filter finds one by a
+      word of its text, and Del (asking first) moves one to `notes\deleted`.
+- [ ] Paste `DB_PASSWORD=fake-password-123` into a note: the bar offers to move
+      it. Ctrl+Enter, `demo.local.db_password`, Enter: the item is in the vault
+      and the note shows `→ vault: demo.local.db_password`. The file never held
+      the password.
+- [ ] Ctrl+P pins a note: its window has a taskbar button and is in Alt+Tab,
+      and the list marks the note pinned.
+- [ ] Move and resize the window, quit tuck from the tray, start it again: the
+      note reopens in the same place and size, with nothing typed lost.
+- [ ] Ctrl+P in the window (or its X) closes it and unpins the note.
 
 ## Manage
 

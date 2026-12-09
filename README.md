@@ -1,23 +1,23 @@
 # tuck
 
-> Beta: the v1 features are done and being tested. Not independently audited; see
-> [SECURITY.md](SECURITY.md). Keep a backup of your vault file.
-
 A keyboard-first, encrypted vault for the credentials, IDs, commands and links
 developers need rarely but urgently. Save in two seconds, find in three, months later.
 
+> Beta: the v1 features are done and being tested on Windows 10 and 11. Not
+> independently audited; see [SECURITY.md](SECURITY.md). Keep a backup of your vault file.
+
 ![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/1-search.png)
 
-## The problem
+## Why
 
-Developers collect dozens of values spread across files, notes and apps: API keys,
-OAuth client IDs and secrets, database passwords, server IPs, SSH commands, test
-accounts and URLs. Most are needed every few weeks or months, not daily. When they are
-needed, finding them means opening several files and copying values one by one.
+API keys, OAuth client IDs, database passwords, server IPs, SSH commands, test
+accounts: developers collect dozens of them, spread across files, notes and apps.
+Most are needed every few weeks or months, and then urgently. tuck keeps them in one
+encrypted place you reach with a hotkey, without opening a password manager.
 
-## The idea
+## How it works
 
-**Save:** copy a value, press a hotkey, type a dotted key, Enter.
+**Save.** Copy a value, press **Ctrl+Alt+J**, type a dotted key, Enter.
 
 ```
 stripe.test.secret_key               plain key (detection decides type and secret flag)
@@ -28,11 +28,10 @@ acme.prod.cert @2027-03-31           @ = expires on a date
 ```
 
 Keys read as `topic.context.field`: `github.work.token`, `postgres.local.password`,
-`aws.dev.access_key_id`. Saving several in a row? The management window has a
-quick add pane that keeps the parent (`acme.staging.`) between saves.
+`aws.dev.access_key_id`.
 
-**Find:** press a hotkey, type a few letters per segment, Enter to copy or
-Shift+Enter to paste it straight into the app you were in.
+**Find.** Press **Ctrl+Alt+K**, type a few letters per segment, Enter to copy or
+Shift+Enter to paste straight into the app you were in.
 
 ```
 stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
@@ -45,6 +44,66 @@ ip:postgres      -> only IP addresses under postgres
 You don't need to remember your own names: search also matches abbreviations
 (`pw`, `tok`, `cid`), types, aliases and comments.
 
+**Notes.** Press **Ctrl+Alt+N** for a scratchpad: rough steps, a half-finished
+command, a list of hosts. It saves as you type, as plain Markdown files.
+
+```
+Deploy staging
+1. ssh deploy@203.0.113.7
+2. → vault: acme.staging.db_password      a pasted secret, moved to the vault
+```
+
+The hotkeys are views of one popup: Ctrl+Tab switches between Search, Save and
+Notes, and **Ctrl+/** lists every shortcut.
+
+## Features
+
+### Saving
+
+- One hotkey and a key; the `*`, `!` and `@` modifiers set secret and expiry.
+- The type is detected: JWT, PEM key, connection string, URL, IP (with port),
+  email, UUID, JSON, env line, command, secret, text. JWTs expire on their own.
+- Ctrl+Shift+Enter saves and keeps the popup open on the same parent
+  (`acme.staging.`), for several values in a row.
+
+### Finding
+
+- Per-segment fuzzy search with a built-in abbreviation table.
+- Filters by type (`ip:`, `url:`), secrets (`*`) and expiry (`@`).
+- Secrets are masked in results; Ctrl+R reveals one for 10 seconds.
+- Expired items are dimmed, never deleted automatically.
+
+### Security and clipboard
+
+- One encrypted KeePass (KDBX 4) file with a master password and five rolling
+  backups. KeePassXC opens it too.
+- Unlock presets lock on Windows lock, sleep or idle time; Windows Hello can unlock
+  again quickly.
+- Copied values stay out of Win+V history and cloud clipboard, and are cleared
+  after 30 seconds. Auto-paste leaves your clipboard as it was.
+
+### Notes
+
+- Plain `.md` files in `Documents\tuck\notes`, saved as you type. Not encrypted, and
+  the view says so; they work while the vault is locked.
+- Ctrl+L lists and filters every note. Pasting a secret offers to move it into the
+  vault instead.
+- Ctrl+P pins a note in its own window, in Alt+Tab and the taskbar. Pinned notes
+  reopen where they were when tuck starts.
+
+### Managing the vault
+
+- The management window (tray menu, or Ctrl+O on a result) shows a tree of keys
+  with a filter.
+- Edit in place, rename items and whole branches, delete, and see earlier versions.
+- Quick add keeps the parent between saves. Settings has a hotkey recorder.
+
+### Runs in the background
+
+- Lives in the tray and starts with Windows; starting it again opens the running copy.
+- A small error log that never holds values or key names.
+- No network code at all: no cloud, sync or telemetry.
+
 ## How it differs
 
 | | Clipboard managers (Win+V, PowerToys, Raycast) | Password managers (KeePassXC, 1Password) | Text expanders (Espanso) | tuck |
@@ -56,54 +115,10 @@ You don't need to remember your own names: search also matches abbreviations
 | Keeps values out of Win+V / cloud clipboard | no | some | no | yes |
 
 It is not a replacement for your password manager. It is where the stuff that never
-makes it into one goes. The vault is a standard KeePass file, so KeePassXC can open it.
+makes it into one goes.
 
-## Features
-
-- Quick save with a global hotkey, dotted keys and `*` / `!` / `@` modifiers
-- Per-segment fuzzy search with a built-in abbreviation table and `type:` filters
-- Deterministic type detection: JWT, PEM key, connection string, URL, IP (with port),
-  email, UUID, JSON, env lines, command, secret, text
-- JWT auto-expiry; expired items dimmed, never deleted automatically
-- Masked secrets in results; reveal for 10 seconds
-- Encrypted KDBX 4 vault with a master password and five rolling backups
-- Unlock presets (Convenient, Balanced, Strict): lock on Windows lock, sleep or idle
-  time, with optional Windows Hello quick unlock
-- Clipboard hygiene: excluded from Win+V history and cloud sync, auto-clear, auto-paste
-- Management window (tray menu, or Ctrl+O on a result): vault tree with filter, edit
-  in place, quick add, rename items and branches, delete, expiring filter, settings
-  with a hotkey recorder
-- Notes (Ctrl+Alt+N): a plain text scratchpad for rough notes, saved as you type as
-  Markdown files; no unlock needed, and not encrypted (the view says so); Ctrl+P pins a
-  note in its own window, reachable from Alt+Tab and the taskbar
-- Runs in the tray: starts with Windows, one running copy, a small error log with no
-  values or key names
-
-Later, if people want it: splitting JSON and `.env` values into items, an editable
-abbreviation table, templates, `#tags`, import/export (`.env`, CSV, Postman), a
-`tuck find` CLI, macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later);
-vote or comment on the [issues](https://github.com/kishanDoshi8/tuck/issues).
-
-## Non-goals
-
-No cloud, no sync, no mobile app, no browser extension, no team sharing, no custom
-crypto, no AI in v1.
-
-## Status
-
-Beta, Windows 10 and 11. Everything listed under Features works and is being tested
-before 1.0. The code has had internal security reviews but no independent audit. See
-[SECURITY.md](SECURITY.md) for the threat model and known limitations.
-
-## Screenshots
-
-All values shown are fake.
-
-![The save popup: a kubectl command from the clipboard saved as k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/2-save.png)
-
-![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
-
-![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and history on the right](docs/screenshots/4-manage.png)
+**Non-goals:** no cloud, no sync, no mobile app, no browser extension, no team
+sharing, no custom crypto, no AI in v1.
 
 ## Install
 
@@ -113,15 +128,19 @@ current user in `%LOCALAPPDATA%\tuck`, no administrator rights needed. tuck uses
 Microsoft Edge WebView2 runtime, which Windows 10 and 11 normally have; if it is
 missing, the installer downloads it from Microsoft.
 
+The installer is not code-signed yet, so Windows SmartScreen warns before installing
+("Windows protected your PC"): choose **More info**, then **Run anyway**.
+
 A Microsoft Store version, signed by Microsoft, is on its way (see
 [docs/RELEASING-STORE.md](docs/RELEASING-STORE.md)). It installs on work laptops
 that block unsigned programs, and IT can deploy it with Intune. Install either the
 Store version or the installer, not both: they are separate apps with separate
 settings.
 
-The installer is not code-signed yet, so Windows SmartScreen warns before installing
-("Windows protected your PC"): choose **More info**, then **Run anyway**. To check
-the download, compare it with `SHA256SUMS.txt` from the same release:
+<details>
+<summary>Checking the download</summary>
+
+Compare it with `SHA256SUMS.txt` from the same release:
 
 ```powershell
 Get-FileHash .\tuck_*_x64-setup.exe -Algorithm SHA256
@@ -133,20 +152,53 @@ or, with the GitHub CLI, confirm it was built by this repository's release workf
 gh attestation verify (Get-Item .\tuck_*_x64-setup.exe) --repo kishanDoshi8/tuck
 ```
 
-Where things live:
+</details>
+
+<details>
+<summary>Where things live</summary>
 
 | What | Where |
 |---|---|
 | Vault (new installs) | `Documents\tuck\vault.kdbx`, plus `vault.backup-1.kdbx` … `-5` |
+| Notes | `Documents\tuck\notes`, one `.md` file per note; deleted notes go to `notes\deleted` |
 | Settings | `config.json` in `%APPDATA%\dev.tuck.app` (also editable in Manage, Settings) |
+| Pinned notes | `pinned-notes.json`, next to `config.json` |
 | Error log | `%LOCALAPPDATA%\dev.tuck.app\logs` (Manage, Settings, Open log folder) |
 
 The Store version keeps settings and the log in its package folder
 (`%LOCALAPPDATA%\Packages\…\LocalCache`) and removes them when uninstalled.
 
 Upgrading keeps everything. Uninstalling (Settings, Apps) removes the app and its
-startup entry but never the vault in Documents; ticking "delete application data"
-also removes the settings and the log.
+startup entry but never the vault or notes in Documents; ticking "delete application
+data" also removes the settings and the log.
+
+</details>
+
+## Screenshots
+
+All values shown are fake.
+
+![The save popup: a kubectl command from the clipboard saved as k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/2-save.png)
+
+![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
+
+![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and history on the right](docs/screenshots/4-manage.png)
+
+## Roadmap
+
+Next, in 0.4.0:
+
+- Live Markdown in notes: headings, lists and code shown as you type.
+- Vault keys in notes shown as chips, so `acme.staging.db_password` in a note
+  stands out and can be copied from there.
+- `#tags` on items, several per key (`stripe.test.secret_key #billing #payments`),
+  searchable and shown in KeePassXC. Tags would replace aliases, which move over on
+  their own.
+
+Later, if people want it: splitting JSON and `.env` values into items, an editable
+abbreviation table, templates, import/export (`.env`, CSV, Postman), a `tuck find`
+CLI, macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or
+comment on the [issues](https://github.com/kishanDoshi8/tuck/issues).
 
 ## Building
 
@@ -166,7 +218,7 @@ npm run tauri dev
 npm run tauri build -- --bundles nsis
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and tests, and
 [docs/SPEC.md](docs/SPEC.md) for the design.
 
 ## License

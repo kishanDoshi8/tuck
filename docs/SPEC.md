@@ -41,7 +41,7 @@ Each word means one thing, in the app, the docs and the code.
 | Comment | Free text about an item, searchable (KeePass's Notes field). Not a note. |
 | Vault | The encrypted KDBX file that holds every item. |
 | Popup | The small window a hotkey opens. |
-| View | One page of the popup: Search, Save, and later Notes. |
+| View | One page of the popup: Search, Save and Notes. |
 | Legend | The line at the bottom of a view with the shortcuts that apply right then. |
 | Shortcut | Keys pressed together inside tuck, such as Ctrl+Tab. Ctrl+/ shows the shortcut list. |
 | Hotkey | A shortcut that works anywhere in Windows and opens the popup, such as Ctrl+Alt+K. |
@@ -126,7 +126,7 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 
 ## Searching
 
-The retrieve hotkey opens a single search box. A query is free text plus optional filters, in any order, separated by spaces. Because terms and filters combine, `ip:10.` and `ip: 10.` mean the same thing (IP items matching `10.`).
+The search hotkey opens a single search box. A query is free text plus optional filters, in any order, separated by spaces. Because terms and filters combine, `ip:10.` and `ip: 10.` mean the same thing (IP items matching `10.`).
 
 **Query grammar**
 
@@ -228,10 +228,10 @@ The first prototype typed the value as one Unicode keystroke per character inste
 
 ## Popup views
 
-The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt+J) and, with notes, **Notes** (Ctrl+Alt+N). A hotkey opens the popup on its view. Pressing another view's hotkey while the popup is open switches to that view; pressing the hotkey of the view already showing closes the popup.
+The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt+J) and **Notes** (Ctrl+Alt+N). A hotkey opens the popup on its view. Pressing another view's hotkey while the popup is open switches to that view; pressing the hotkey of the view already showing closes the popup.
 
 - **Switching:** Ctrl+Tab goes to the next view and Ctrl+Shift+Tab to the previous one, wrapping around. A strip of view names at the top of the popup shows where you are and takes clicks. Tab and the arrow keys keep their jobs inside each view (Tab moves between the key and the value in Save; → completes a suggestion).
-- **State:** each view keeps what was typed while the popup stays open, so switching away and back loses nothing. Closing the popup clears Search and Save, as today; notes are saved as you type.
+- **State:** each view keeps what was typed while the popup stays open, so switching away and back loses nothing. Closing the popup clears Search and Save; notes are saved as you type.
 - **Clipboard:** Save reads the clipboard when it is first shown in an opening, whether from its hotkey or by switching, and not again after that, so a value being edited is never replaced.
 - **Locked vault:** Search and Save need the vault; while it is locked they show the unlock screen, then the view that was asked for. Notes are not in the vault and work while it is locked.
 
@@ -338,17 +338,18 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Templates with Tab-through blanks | Later | Explicit template type at save time; placeholders written as `{{name}}` |
 | Inline `;` template filling | Later | Positional and named (`;database=x`) |
 | Templates that reference vault fields | Later | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
-| `#tags` and `env:` (environment, e.g. `env:prod`) filters | Later | `.env`-style values use `dotenv:` so `env:` stays free |
+| `#tags` and `env:` (environment, e.g. `env:prod`) filters | 0.4.0 (planned) for tags, later for `env:` | `.env`-style values use `dotenv:` so `env:` stays free |
 | Drag-and-drop reorganizing and bulk edits | Later | Built on dotted keys |
 | Export to Postman environment and `.env` | Later | Good first contributor issue |
 | Import from CSV and `.env` files | Later |  |
 | Optional local AI categorization | Later | Opt-in, never cloud |
 | CLI (`tuck find stripe.sec`) | Later |  |
 | macOS | Later | After Windows v1 |
-| Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ shortcut list, save and add another | v1.1 | See "Popup views" |
-| Notes: plain `.md` files, autosave, list, secrets nudge, Ctrl+Alt+N | v1.2 | See "Notes"; ADR 0005 |
-| Pinned notes: a note in its own window, in Alt+Tab and the taskbar, reopened at start where it was | v1.3 | See "Notes", Pinning |
-| Live Markdown in notes | Later | Needs an editor library |
+| Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ shortcut list, save and add another | 0.3.0 | See "Popup views" |
+| Notes: plain `.md` files, autosave, list, secrets nudge, Ctrl+Alt+N | 0.3.0 | See "Notes"; ADR 0005 |
+| Pinned notes: a note in its own window, in Alt+Tab and the taskbar, reopened at start where it was | 0.3.0 | See "Notes", Pinning |
+| Live Markdown in notes | 0.4.0 (planned) | Needs an editor library |
+| Vault keys in notes shown as chips | 0.4.0 (planned) | A key written in a note stands out and can be copied from there |
 
 ## Decisions and open questions
 

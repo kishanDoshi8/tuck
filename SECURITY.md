@@ -25,7 +25,8 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   the previous file to one of five rolling backups. If another program changed the
   file since it was opened, the save is refused instead of overwriting it.
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys and
-  metadata only. A value reaches the frontend only when it is revealed (Ctrl+R) or
+  metadata, and for items that are not secret a one-line preview (the first line, at
+  most 120 characters). A full value reaches the frontend only when it is revealed (Ctrl+R) or
   fetched to edit in the management window, and as the clipboard text shown in the
   save box. Copy and auto-paste go from the vault to the clipboard in Rust.
 - **Log:** a small local error log (startup, locks, internal errors). It never holds
