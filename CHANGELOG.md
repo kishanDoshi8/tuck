@@ -7,6 +7,8 @@ things).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
 ### Added
 
 - Notes: a plain text scratchpad in the popup, saved as you type as Markdown
@@ -208,7 +210,8 @@ First pre-release, for Windows 10 and 11. Not audited; do not store real secrets
 - Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
   delete, and settings.
 
-[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kishanDoshi8/tuck/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/kishanDoshi8/tuck/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/kishanDoshi8/tuck/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kishanDoshi8/tuck/releases/tag/v0.1.0
