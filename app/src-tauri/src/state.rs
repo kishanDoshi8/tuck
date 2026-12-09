@@ -47,6 +47,8 @@ pub struct AppState {
     /// The vault path in config.json. It takes effect at the next start, so
     /// it can differ from `vault_path`, the vault in use.
     pub next_vault_path: Mutex<PathBuf>,
+    /// The open vault; `None` while locked. Commands acting for the user go
+    /// through `vault()`, which counts as use for the idle lock.
     pub vault: Mutex<Option<Vault>>,
     /// When the open vault was unlocked and last used; `None` while locked.
     /// Lock order: `vault` before `activity`.
@@ -272,6 +274,8 @@ impl AppState {
         }
     }
 
+    /// Forgets the kept master password: the next unlock needs it typed
+    /// (a preset without quick unlock, or the password changed).
     pub fn forget_quick_unlock(&self) {
         if let Ok(mut slot) = self.quick_unlock.lock() {
             *slot = None;
@@ -290,6 +294,7 @@ impl AppState {
         }
     }
 
+    /// Whether Windows Hello can unlock now, with the kept password.
     pub fn has_quick_unlock(&self) -> bool {
         self.quick_unlock.lock().is_ok_and(|slot| slot.is_some())
     }

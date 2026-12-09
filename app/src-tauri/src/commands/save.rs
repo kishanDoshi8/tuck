@@ -56,6 +56,9 @@ pub struct ExistingItem {
     preview: Option<String>,
 }
 
+/// The save box's live feedback as the user types: the parsed key, the
+/// detected type and secret flag, the expiry, an existing item with this key
+/// and parent keys to complete.
 #[tauri::command]
 pub fn check_save(
     state: State<'_, AppState>,

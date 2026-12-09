@@ -39,6 +39,7 @@ pub fn focus(window: &WebviewWindow) {
     let _ = webview.set_focus();
 }
 
+/// Hides the popup, if it is open.
 pub fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(POPUP) {
         hide_window(&window.as_ref().window());

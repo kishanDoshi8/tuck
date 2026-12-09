@@ -14,6 +14,8 @@
 //!
 //! docs/SPEC.md is the source of truth for the rules each module implements.
 
+// Every public item is documented; CI checks it with -D warnings.
+#![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
 pub mod abbrev;

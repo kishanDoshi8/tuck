@@ -40,6 +40,7 @@ impl Query {
 /// Why a query cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum QueryError {
+    /// A `name:` filter tuck does not have.
     #[error("unknown filter {0}: (try ip:, url:, email:, cmd:, * or @)")]
     UnknownFilter(String),
 }

@@ -165,6 +165,7 @@ const SNIPPET_CHARS: usize = 120;
 pub struct PastedSecret<'a> {
     /// The pasted text, trimmed, or the one line of it that is secret.
     pub value: &'a str,
+    /// What the secret was detected as, for the nudge's wording.
     pub kind: ValueKind,
 }
 

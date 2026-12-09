@@ -39,6 +39,7 @@ pub struct Settings {
     hello_available: bool,
 }
 
+/// Everything the settings page shows, as in use now.
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
     let hotkeys = state.hotkeys()?.clone();
@@ -75,6 +76,7 @@ pub fn set_hotkey(
     hotkey: &str,
 ) -> CommandResult<()> {
     let hotkey = hotkey.trim();
+    let old = state.hotkeys()?.get(mode).to_string();
     hotkeys::replace(&app, mode, hotkey)
         .map_err(|message| CommandError::new(ErrorCode::Unavailable, message))?;
     let name = match mode {
@@ -82,7 +84,13 @@ pub fn set_hotkey(
         Mode::Save => "save_hotkey",
         Mode::Notes => "notes_hotkey",
     };
-    set_setting(&state.config_path, name, hotkey.into())?;
+    // Not saved, not changed: a hotkey that works now but is gone after a
+    // restart would be a surprise. The old one was released a moment ago,
+    // so taking it back normally works.
+    if let Err(error) = set_setting(&state.config_path, name, hotkey.into()) {
+        let _ = hotkeys::replace(&app, mode, &old);
+        return Err(error.into());
+    }
     Ok(())
 }
 

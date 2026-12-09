@@ -174,6 +174,12 @@ impl Entry {
             last_used_at: None,
         }
     }
+
+    /// Whether the item's expiry has passed at `now`. Expired items are kept
+    /// and shown dimmed, never deleted (docs/SPEC.md, "Saving", Expiry behavior).
+    pub fn is_expired(&self, now: SystemTime) -> bool {
+        self.expires_at.is_some_and(|at| at <= now)
+    }
 }
 
 impl fmt::Debug for Entry {

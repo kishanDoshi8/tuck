@@ -97,10 +97,13 @@ impl fmt::Display for Key {
 /// Why a key was rejected.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum KeyError {
+    /// Nothing was typed.
     #[error("key is empty")]
     Empty,
+    /// `a..b`, `.a` or `a.`.
     #[error("key has an empty segment (two dots in a row, or a dot at the start or end)")]
     EmptySegment,
+    /// A character keys cannot hold, such as a space or one the grammar uses.
     #[error("invalid character {0:?} in key (use letters, digits, '_' and '-')")]
     InvalidChar(char),
 }

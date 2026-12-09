@@ -44,6 +44,8 @@ pub struct SearchResults {
     filters: Vec<&'static str>,
 }
 
+/// The popup's results for `query` (docs/SPEC.md, "Searching"): keys and
+/// previews only, never a secret value.
 #[tauri::command]
 pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchResults> {
     // Locked wins over a bad query, so the popup switches to the unlock view.
@@ -62,7 +64,7 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
             highlights: hit.highlights,
             kind: hit.entry.kind.filter_name(),
             secret: hit.entry.secret,
-            expired: hit.entry.expires_at.is_some_and(|at| at <= now),
+            expired: hit.entry.is_expired(now),
             preview: (!hit.entry.secret).then(|| preview(&hit.entry.value)),
         })
         .collect();
@@ -151,9 +153,7 @@ pub(super) fn preview(value: &str) -> String {
 fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
-    let entry = vault.get(key).ok_or_else(|| {
-        CommandError::new(ErrorCode::NotFound, format!("no item has the key {key}"))
-    })?;
+    let entry = vault.get(key).ok_or_else(|| CommandError::not_found(key))?;
     Ok(entry.value.clone())
 }
 

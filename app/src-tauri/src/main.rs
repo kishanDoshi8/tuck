@@ -21,7 +21,7 @@ mod popup;
 mod state;
 mod tray;
 
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Manager, RunEvent, Window, WindowEvent};
 
 use crate::config::Config;
 use crate::state::{AppState, Mode};
@@ -105,44 +105,7 @@ fn main() -> anyhow::Result<()> {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // The management window is an ordinary window: it closes for
-            // real and stays open when it loses focus. If it closes while
-            // the settings page records a hotkey, turn the hotkeys back on.
-            // Note windows are ordinary windows too; closing one unpins its
-            // note (the frontend saves it first, see NotesView).
-            if note_window::is_note_window(window.label()) {
-                match event {
-                    WindowEvent::Destroyed => {
-                        note_window::closed(window.app_handle(), window.label());
-                    }
-                    // Where the window is, for the next start.
-                    WindowEvent::Focused(false) => {
-                        if let Some(window) = window.get_webview_window(window.label()) {
-                            window.state::<note_window::Pins>().left(&window);
-                        }
-                    }
-                    _ => {}
-                }
-                return;
-            }
-            if window.label() != popup::POPUP {
-                if let WindowEvent::Destroyed = event {
-                    hotkeys::suspend(window.app_handle(), false);
-                }
-                return;
-            }
-            match event {
-                // A popup, not a window: clicking elsewhere dismisses it.
-                WindowEvent::Focused(false) => popup::hide_unless_still_in_front(window),
-                // Closing (Alt+F4) only hides; quitting is in the tray menu.
-                WindowEvent::CloseRequested { api, .. } => {
-                    api.prevent_close();
-                    popup::hide_window(window);
-                }
-                _ => {}
-            }
-        })
+        .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::app::status,
             commands::vault::create_vault,
@@ -193,4 +156,42 @@ fn main() -> anyhow::Result<()> {
             }
         });
     Ok(())
+}
+
+/// What each kind of window does when it loses focus or closes.
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    // Note windows are ordinary windows; closing one unpins its note (the
+    // frontend saves it and unpins first, see NotesView).
+    if note_window::is_note_window(window.label()) {
+        match event {
+            WindowEvent::Destroyed => note_window::closed(window.app_handle(), window.label()),
+            // Where the window is, for the next start.
+            WindowEvent::Focused(false) => {
+                if let Some(window) = window.get_webview_window(window.label()) {
+                    window.state::<note_window::Pins>().left(&window);
+                }
+            }
+            _ => {}
+        }
+        return;
+    }
+    // The management window is an ordinary window too: it closes for real
+    // and stays open when it loses focus. If it closes while the settings
+    // page records a hotkey, turn the hotkeys back on.
+    if window.label() != popup::POPUP {
+        if let WindowEvent::Destroyed = event {
+            hotkeys::suspend(window.app_handle(), false);
+        }
+        return;
+    }
+    match event {
+        // A popup, not a window: clicking elsewhere dismisses it.
+        WindowEvent::Focused(false) => popup::hide_unless_still_in_front(window),
+        // Closing (Alt+F4) only hides; quitting is in the tray menu.
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            popup::hide_window(window);
+        }
+        _ => {}
+    }
 }
