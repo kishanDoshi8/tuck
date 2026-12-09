@@ -4,6 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { branchItems, copy, errorCode, errorText, renameBranch, typeLabel, type BranchItem } from "../shared/api";
 import { fromNow } from "../shared/format";
+import { CheckIcon, CopyIcon } from "../shared/icons";
 
 const MASK = "••••••••";
 const DAY_MS = 24 * 3600_000;
@@ -11,6 +12,8 @@ const DAY_MS = 24 * 3600_000;
 const SOON_DAYS = 30;
 /** "Not used" in the summary: no copy or paste for this many days. */
 const STALE_DAYS = 90;
+/** How long a Copy button reads "Copied" after a click. */
+const COPIED_MS = 2_000;
 
 interface Props {
   path: string;
@@ -33,13 +36,22 @@ export function BranchDetails(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // The row whose Copy button shows "Copied", so the feedback is where the
+  // click was; the status line below still says when the clipboard clears.
+  const [copied, setCopied] = useState<string | null>(null);
   const dirty = name.trim() !== path;
 
   useEffect(() => {
     setName(path);
     setError("");
     setNotice("");
+    setCopied(null);
   }, [path]);
+  useEffect(() => {
+    if (copied === null) return;
+    const timer = setTimeout(() => setCopied(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
@@ -82,6 +94,7 @@ export function BranchDetails(props: Props) {
       await copy(key, false);
       setError("");
       setNotice(`Copied ${key} · clears in 30 s`);
+      setCopied(key);
     } catch (e) {
       if (errorCode(e) === "locked") onLocked();
       else setError(errorText(e));
@@ -111,7 +124,14 @@ export function BranchDetails(props: Props) {
         {items && items.length > 0 && (
           <ul className="branch-items" aria-label={`Items under ${path}`}>
             {items.map((item) => (
-              <BranchRow key={item.key} item={item} path={path} onOpen={onOpen} onCopy={onCopy} />
+              <BranchRow
+                key={item.key}
+                item={item}
+                path={path}
+                copied={copied === item.key}
+                onOpen={onOpen}
+                onCopy={onCopy}
+              />
             ))}
           </ul>
         )}
@@ -164,11 +184,13 @@ function Summary({ items }: { items: BranchItem[] }) {
 function BranchRow({
   item,
   path,
+  copied,
   onOpen,
   onCopy,
 }: {
   item: BranchItem;
   path: string;
+  copied: boolean;
   onOpen: (key: string) => void;
   onCopy: (key: string) => void;
 }) {
@@ -182,21 +204,31 @@ function BranchRow({
       : item.lastUsedAt !== null
         ? `used ${fromNow(item.lastUsedAt)}`
         : "never used";
+  // Two lines: key, type and Copy on top; value and dates below. The open
+  // button covers the whole row (a button cannot hold the Copy button), and
+  // the text sits over it without taking clicks.
   return (
     <li className={item.expired ? "branch-item expired" : "branch-item"}>
-      <button type="button" className="branch-open" onClick={() => onOpen(item.key)} title={`Open ${item.key}`}>
-        <span className="branch-key">{rest}</span>
-        <span className={item.preview === null ? "branch-preview masked" : "branch-preview"}>
-          {item.preview ?? MASK}
+      <button type="button" className="branch-open" onClick={() => onOpen(item.key)} aria-label={`Open ${item.key}`} />
+      <span className="branch-line">
+        <span className="branch-key" title={item.key}>
+          {rest}
         </span>
-      </button>
-      <span className="branch-meta">
         {item.kind !== "text" && <span className="badge">{typeLabel(item.kind)}</span>}
-        <span className={item.expired ? "branch-when warn" : "branch-when"}>{when}</span>
-        <button type="button" className="button button-small" onClick={() => onCopy(item.key)}>
-          Copy
-        </button>
       </span>
+      <button
+        type="button"
+        className={copied ? "button button-small branch-copy copied" : "button button-small branch-copy"}
+        onClick={() => onCopy(item.key)}
+        aria-label={copied ? `Copied ${item.key}` : `Copy ${item.key}`}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <span className={item.preview === null ? "branch-preview masked" : "branch-preview"}>
+        {item.preview ?? MASK}
+      </span>
+      <span className={item.expired ? "branch-when warn" : "branch-when"}>{when}</span>
     </li>
   );
 }

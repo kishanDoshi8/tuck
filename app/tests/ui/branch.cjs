@@ -79,6 +79,12 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   check("Copy copies that item in Rust, window kept open",
     copies.length === 1 && copies[0].key === "acme.staging.password" && copies[0].close === false);
   check("Copy says the clipboard clears", (await page.getByRole("status").innerText()).includes("clears in 30 s"));
+  const copyButton = list.locator("li").nth(2).locator(".branch-copy");
+  check("the clicked Copy button turns into Copied", (await copyButton.innerText()).trim() === "Copied"
+    && (await copyButton.getAttribute("class")).includes("copied"));
+  check("other rows still say Copy", (await list.locator(".branch-copy.copied").count()) === 1);
+  await page.waitForTimeout(2200);
+  check("Copied goes back to Copy", (await copyButton.innerText()).trim() === "Copy");
 
   await page.getByRole("button", { name: "+ Add item here" }).click();
   await page.waitForTimeout(100);
@@ -87,7 +93,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
 
   await page.getByRole("treeitem").filter({ has: page.locator(".tree-name", { hasText: /^acme$/ }) }).click();
   await list.waitFor();
-  await list.getByRole("button", { name: /api_url/ }).click();
+  await list.getByRole("button", { name: "Open acme.staging.api_url" }).click();
   await page.waitForTimeout(100);
   const got = await page.evaluate(() => window.__args.filter(([c]) => c === "get_item").map(([, a]) => a.key));
   check("clicking a row opens the item", got.includes("acme.staging.api_url"));
