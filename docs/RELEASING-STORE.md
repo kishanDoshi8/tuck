@@ -39,7 +39,8 @@ that block unsigned programs. Why: [ADR 0004](decisions/0004-msix-store-package.
      Tauri (Win32 + WebView2). It needs global hotkeys, synthetic key presses to
      paste into the previously focused window, session lock notifications and
      Windows Hello."
-   - **Screenshots:** `docs/screenshots/*.png` (2732×1536, fake data), in order.
+   - **Screenshots:** `docs/screenshots/*.png` (2732×1536, fake data), in order;
+     [docs/screenshots/SHOTS.md](screenshots/SHOTS.md) lists them and how to retake them.
    - **Category:** Developer tools. **Privacy policy:** tuck collects nothing and has
      no network code; link to PRIVACY.md.
 4. Submit. Certification usually takes one to three days; Microsoft signs the
