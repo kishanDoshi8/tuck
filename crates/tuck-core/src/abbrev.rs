@@ -2,8 +2,8 @@
 //!
 //! Users can edit the table, so it is a value passed to the code that needs it
 //! (search, the secret-by-name rule) rather than a global. [`Default`] gives
-//! the built-in rows from [`tables::ABBREVIATIONS`]; the app will load user
-//! changes and build the table with [`Abbreviations::new`].
+//! the built-in rows from [`tables::ABBREVIATIONS`]; a table saved in the
+//! vault is built with [`Abbreviations::new`] (see `store`).
 //!
 //! Names match whole words inside a key segment, where words are separated by
 //! `_` or `-`: `secret` is a word in `secret_key`, `key` is not a word in
@@ -53,12 +53,6 @@ impl Abbreviations {
     /// The rows, for display and editing.
     pub fn rows(&self) -> &[Abbreviation] {
         &self.rows
-    }
-
-    /// `true` if `short` is an abbreviation with an expansion that is a word
-    /// in `key_segment`: `sec` matches `secret_key`, `link` matches `url`.
-    pub fn expands_to(&self, short: &str, key_segment: &str) -> bool {
-        self.expansion_in(short, key_segment).is_some()
     }
 
     /// Where an expansion of `short` appears as a word in `key_segment`, as
@@ -291,20 +285,20 @@ mod tests {
     #[test]
     fn expands_shorts_to_words_in_a_segment() {
         let table = Abbreviations::default();
-        assert!(table.expands_to("sec", "secret_key"));
-        assert!(table.expands_to("pw", "password"));
-        assert!(table.expands_to("cid", "client_id"));
-        assert!(table.expands_to("key", "api_key"));
-        assert!(table.expands_to("link", "url"));
-        assert!(table.expands_to("DB", "Database"));
+        assert!(table.expansion_in("sec", "secret_key").is_some());
+        assert!(table.expansion_in("pw", "password").is_some());
+        assert!(table.expansion_in("cid", "client_id").is_some());
+        assert!(table.expansion_in("key", "api_key").is_some());
+        assert!(table.expansion_in("link", "url").is_some());
+        assert!(table.expansion_in("DB", "Database").is_some());
     }
 
     #[test]
     fn expansion_must_be_a_whole_word() {
         let table = Abbreviations::default();
-        assert!(!table.expands_to("key", "keyboard"));
-        assert!(!table.expands_to("pw", "pwned"));
-        assert!(!table.expands_to("unknown", "password"));
+        assert!(!table.expansion_in("key", "keyboard").is_some());
+        assert!(!table.expansion_in("pw", "pwned").is_some());
+        assert!(!table.expansion_in("unknown", "password").is_some());
     }
 
     #[test]
@@ -337,8 +331,8 @@ mod tests {
             expansions: vec!["secret_key".to_string()],
             secret: true,
         }]);
-        assert!(table.expands_to("sk", "secret_key"));
-        assert!(!table.expands_to("pw", "password"));
+        assert!(table.expansion_in("sk", "secret_key").is_some());
+        assert!(!table.expansion_in("pw", "password").is_some());
         assert!(!table.is_secret_name(&key("github.work.token")));
     }
 

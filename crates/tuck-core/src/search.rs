@@ -49,6 +49,7 @@ pub enum Tier {
 /// One search result.
 #[derive(Debug, Clone)]
 pub struct Hit<'a> {
+    /// The matched item.
     pub entry: &'a Entry,
     /// The weakest tier among the query's terms.
     pub tier: Tier,
@@ -91,7 +92,7 @@ fn passes_filters(query: &Query, entry: &Entry) -> bool {
 }
 
 fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
-    let expired = |hit: &Hit<'_>| hit.entry.expires_at.is_some_and(|at| at <= now);
+    let expired = |hit: &Hit<'_>| hit.entry.is_expired(now);
     // With `@`, upcoming expiry beats a better text match on an expired item.
     let expired_last = if query.expiring {
         expired(a).cmp(&expired(b))

@@ -23,6 +23,7 @@ use crate::key::{Key, KeyError};
 /// The result of parsing the save box input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveRequest {
+    /// The key, without the modifiers.
     pub key: Key,
     /// `Some(true)` for `*`, `Some(false)` for `!`, `None` if neither was
     /// typed (type detection and the key name then decide).
@@ -45,8 +46,11 @@ pub enum Expiry {
 /// Kept minimal so the core needs no date crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Date {
+    /// The year, e.g. 2027.
     pub year: u16,
+    /// 1 to 12.
     pub month: u8,
+    /// 1 to 31.
     pub day: u8,
 }
 
@@ -102,8 +106,10 @@ pub enum ParseError {
     /// The key part was invalid.
     #[error(transparent)]
     Key(#[from] KeyError),
+    /// Both `*` and `!` were typed.
     #[error("use either * (secret) or ! (not secret), not both")]
     ConflictingSecretModifiers,
+    /// An `@` that is neither a duration nor a date.
     #[error("invalid expiry {0:?}, expected something like @30m, @2h, @7d, @1w or @2027-03-31")]
     InvalidExpiry(String),
 }
@@ -251,7 +257,8 @@ fn days_from_civil(date: Date) -> i64 {
 
 /// The date `days` after 1970-01-01, the inverse of `days_from_civil`
 /// (Howard Hinnant's `civil_from_days`). `None` outside years 0 to 65535.
-pub(crate) fn civil_from_days(days: i64) -> Option<Date> {
+/// Also used by the app's log and the CLI, so the date sum lives in one place.
+pub fn civil_from_days(days: i64) -> Option<Date> {
     let days = days + 719_468;
     let era = days.div_euclid(146_097);
     let day_of_era = days - era * 146_097;

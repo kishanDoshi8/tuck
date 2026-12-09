@@ -75,6 +75,7 @@ fn start(dir: &std::path::Path, note: Option<&str>) -> CommandResult<NotesStart>
     })
 }
 
+/// Opens the note `name` from the notes list.
 #[tauri::command]
 pub fn read_note(state: State<'_, AppState>, name: &str) -> CommandResult<NoteContent> {
     let _io = notes_io(&state)?;

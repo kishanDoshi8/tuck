@@ -68,7 +68,7 @@ pub fn list_items(state: State<'_, AppState>, query: &str) -> CommandResult<Tree
             highlights: hit.highlights,
             kind: hit.entry.kind.filter_name(),
             secret: hit.entry.secret,
-            expired: is_expired(hit.entry, now),
+            expired: hit.entry.is_expired(now),
         })
         .collect();
     Ok(TreeItems {
@@ -102,13 +102,15 @@ pub fn get_item(state: State<'_, AppState>, key: &str) -> CommandResult<ItemDeta
     let key = Key::parse(key)?;
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
-    let entry = vault.get(&key).ok_or_else(|| not_found(&key))?;
+    let entry = vault
+        .get(&key)
+        .ok_or_else(|| CommandError::not_found(&key))?;
     Ok(ItemDetails {
         key: entry.key.to_string(),
         kind: entry.kind.filter_name(),
         secret: entry.secret,
         expires_at: entry.expires_at.map(millis),
-        expired: is_expired(&entry, SystemTime::now()),
+        expired: entry.is_expired(SystemTime::now()),
         aliases: entry.aliases.clone(),
         comment: entry.comment.clone(),
         created_at: millis(entry.created_at),
@@ -165,7 +167,9 @@ pub async fn update_item(
     let new_key = {
         let mut guard = state.vault()?;
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-        let entry = vault.get(&old_key).ok_or_else(|| not_found(&old_key))?;
+        let entry = vault
+            .get(&old_key)
+            .ok_or_else(|| CommandError::not_found(&old_key))?;
         // Everything is checked before the vault changes, so a bad field
         // leaves nothing half-applied.
         let updated = apply_update(
@@ -282,17 +286,9 @@ fn clean_aliases(aliases: &[String]) -> CommandResult<Vec<String>> {
     Ok(clean)
 }
 
-fn is_expired(entry: &Entry, now: SystemTime) -> bool {
-    entry.expires_at.is_some_and(|at| at <= now)
-}
-
 fn millis(time: SystemTime) -> u64 {
     let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-}
-
-fn not_found(key: &Key) -> CommandError {
-    CommandError::new(ErrorCode::NotFound, format!("no item has the key {key}"))
 }
 
 fn invalid(message: impl Into<String>) -> CommandError {

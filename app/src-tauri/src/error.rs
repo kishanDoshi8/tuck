@@ -33,7 +33,9 @@ pub enum ErrorCode {
 /// The error type of every command.
 #[derive(Debug, Serialize)]
 pub struct CommandError {
+    /// What the frontend branches on.
     pub code: ErrorCode,
+    /// For people; never holds a value.
     pub message: String,
 }
 
@@ -52,6 +54,9 @@ pub fn sentence(message: &str) -> String {
 pub type CommandResult<T> = Result<T, CommandError>;
 
 impl CommandError {
+    /// An error with `code`. Internal, unavailable and changed-on-disk
+    /// errors are also logged; the others are everyday events or carry key
+    /// names, which the log never holds.
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         let message = message.into();
         // Only failures worth a bug report. The other codes are everyday
@@ -69,12 +74,19 @@ impl CommandError {
         }
     }
 
+    /// The vault is locked: the frontend shows the unlock form.
     pub fn locked() -> Self {
         Self::new(ErrorCode::Locked, "the vault is locked")
     }
 
+    /// A failure that is not the user's doing (I/O, a bug).
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Internal, message)
+    }
+
+    /// No item has `key`, perhaps deleted in another window.
+    pub fn not_found(key: &tuck_core::key::Key) -> Self {
+        Self::new(ErrorCode::NotFound, format!("no item has the key {key}"))
     }
 }
 

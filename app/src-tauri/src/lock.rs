@@ -54,6 +54,7 @@ pub struct Policy {
 }
 
 impl Preset {
+    /// The rules of this preset (ADR 0002).
     pub fn policy(self) -> Policy {
         match self {
             Self::Convenient => Policy {
@@ -87,10 +88,12 @@ pub struct Activity {
     /// A Windows Hello unlock keeps the time of the password unlock it
     /// stands in for, so the password age keeps counting.
     pub password_entered_at: SystemTime,
+    /// The last command that used the vault, for the idle lock.
     pub last_used: SystemTime,
 }
 
 impl Activity {
+    /// A vault opened at `now` with a password typed at `password_entered_at`.
     pub fn new(password_entered_at: SystemTime, now: SystemTime) -> Self {
         Self {
             password_entered_at,

@@ -27,6 +27,14 @@ npm run typecheck
 npm run tauri dev        # fake data only
 ```
 
+The browser tests drive the frontend in Chromium with the Rust side stubbed
+(`app/tests/ui`, fake data only). Install the browser once, then run them:
+
+```sh
+npx playwright install chromium
+npm run test:ui          # or: npm run test:ui -- notes pin --shots shots
+```
+
 Tests that touch the real system (clipboard, Windows Hello, session events) are
 ignored by default; run them by hand on Windows with
 `cargo test -p tuck-app -- --ignored`.

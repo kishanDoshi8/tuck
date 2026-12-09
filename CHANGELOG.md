@@ -55,6 +55,12 @@ things).
 - The legends at the bottom of the popup show at most three shortcuts, only
   those that apply right then (Reveal when a hidden secret is selected, Replace
   when the key exists); the shortcut list has the rest.
+- Settings names the hotkeys after the views they open: Search, Save and Notes.
+
+### Fixed
+
+- Changing a hotkey in Settings when config.json could not be written kept the
+  new hotkey until restart; the old one is now restored and the error shown.
 
 ## [0.2.1] - 2026-12-08
 

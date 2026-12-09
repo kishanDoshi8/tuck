@@ -73,6 +73,10 @@ impl Config {
     /// (vault in `vault_dir`) so the user has a file to edit. Settings missing
     /// from an existing file, such as ones added in a newer version, are
     /// written into it with their defaults so the user can see them.
+    ///
+    /// # Errors
+    /// When the file cannot be read, written or parsed (a mistake made by
+    /// hand); the app then starts with the defaults and says so.
     pub fn load_or_create(config_dir: &Path, vault_dir: &Path) -> Result<Self> {
         let path = file_path(config_dir);
         if path.exists() {
@@ -131,6 +135,9 @@ pub fn file_path(config_dir: &Path) -> PathBuf {
 
 /// Changes one setting in the file at `path`, keeping everything else in it
 /// as it is.
+///
+/// # Errors
+/// When the file cannot be read, parsed or written.
 pub fn set_setting(path: &Path, name: &str, value: serde_json::Value) -> Result<()> {
     let text =
         fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;

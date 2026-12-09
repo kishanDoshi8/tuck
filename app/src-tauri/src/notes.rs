@@ -168,10 +168,7 @@ pub fn delete(dir: &Path, name: &str) -> CommandResult<String> {
     }
     let deleted = dir.join(DELETED_FOLDER);
     fs::create_dir_all(&deleted).map_err(|e| io_error("cannot create", &deleted, &e))?;
-    let target = (1..)
-        .map(|n| rules::numbered(name, n))
-        .find(|candidate| !deleted.join(candidate).exists())
-        .unwrap_or_else(|| name.to_string());
+    let target = first_free(&deleted, |n| rules::numbered(name, n));
     fs::rename(&from, deleted.join(&target)).map_err(|e| io_error("cannot delete", &from, &e))?;
     Ok(target)
 }
@@ -338,19 +335,25 @@ fn new_name(dir: &Path, now: SystemTime, utc_offset_seconds: i32) -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
     let base = rules::file_name(seconds, utc_offset_seconds);
-    (1..)
-        .map(|n| rules::numbered(&base, n))
-        .find(|name| !dir.join(name).exists())
-        .unwrap_or(base)
+    first_free(dir, |n| rules::numbered(&base, n))
+}
+
+/// The first of `name(1)`, `name(2)`, ... that no file in `dir` has.
+fn first_free(dir: &Path, name: impl Fn(u32) -> String) -> String {
+    let mut n = 1;
+    loop {
+        let candidate = name(n);
+        if !dir.join(&candidate).exists() {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// Moves the file another program changed to a "(changed elsewhere)" name,
 /// so neither version is lost. Returns that name.
 fn keep_other_version(dir: &Path, name: &str) -> CommandResult<String> {
-    let other = (1..)
-        .map(|n| rules::changed_elsewhere_name(name, n))
-        .find(|other| !dir.join(other).exists())
-        .unwrap_or_else(|| rules::changed_elsewhere_name(name, 1));
+    let other = first_free(dir, |n| rules::changed_elsewhere_name(name, n));
     let from = dir.join(name);
     fs::rename(&from, dir.join(&other)).map_err(|e| io_error("cannot keep", &from, &e))?;
     Ok(other)
