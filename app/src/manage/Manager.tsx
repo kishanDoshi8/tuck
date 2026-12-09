@@ -265,10 +265,12 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
         ) : pane.kind === "branch" && node ? (
           <BranchDetails
             path={node.path}
-            count={node.count}
             isItem={node.item !== null}
+            version={version}
             onRenamed={(path) => showItem(path, "branch")}
             onShowItem={() => showItem(node.path)}
+            onOpen={(key) => guard(() => showItem(key))}
+            onAdd={startAdding}
             onDirty={onDirty}
             onLocked={onLocked}
           />

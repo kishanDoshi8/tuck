@@ -666,6 +666,14 @@ body,
   grid-column: 2;
 }
 
+/* The whole old value after Ctrl+R: it can be several lines. */
+.existing .preview.revealed {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 7.5em;
+  overflow-y: auto;
+}
+
 /* Key tips, pinned to the bottom of the save box. Plain colors: they help,
    but should not compete with the value. */
 .tips {

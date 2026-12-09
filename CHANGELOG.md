@@ -7,6 +7,15 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Save: when the key already exists, Ctrl+R shows the value it would replace
+  for 10 seconds (the whole value, also for a secret), so you can check it
+  before overwriting.
+- Manage: selecting a branch shows its items at a glance (type, preview or
+  masked secret, last used, expiry) with a Copy button on each row, a summary
+  (secrets, expired, expiring soon, unused for 90 days) and **Add item here**.
+
 ### Changed
 
 - The app's description in Windows (installer and Store package) says what it is

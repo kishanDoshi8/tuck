@@ -254,6 +254,130 @@
   color: var(--muted);
 }
 
+.details-header .button {
+  margin-left: auto;
+}
+
+.details h2.section-title {
+  margin: 24px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Branch overview: one row per item under the branch. */
+.branch-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.branch-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 7px 10px;
+}
+
+.branch-item + .branch-item {
+  border-top: 1px solid var(--border);
+}
+
+/* Covers the row so a click anywhere opens the item; the text above it
+   lets clicks through, and the Copy button sits on top. */
+.branch-open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.branch-open:hover {
+  background: var(--selected);
+}
+
+.branch-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.branch-line,
+.branch-preview,
+.branch-when {
+  position: relative;
+  pointer-events: none;
+}
+
+.branch-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-key {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-line .badge {
+  flex: none;
+}
+
+.branch-copy {
+  position: relative;
+  justify-self: end;
+}
+
+.branch-copy .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.button.branch-copy.copied {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.branch-copy.copied .icon {
+  stroke: var(--accent);
+}
+
+.branch-preview {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-when {
+  justify-self: end;
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.branch-when.warn {
+  color: var(--warn);
+}
+
+.button.button-small {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 /* Inputs: Windows 11 text boxes, with an accent underline when focused. */
 .details input:not([type]),
 .details input[type="text"],

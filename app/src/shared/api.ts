@@ -188,6 +188,21 @@ interface ItemUpdate {
 
 export const listItems = (query: string) => invoke<TreeItems>("list_items", { query });
 export const getItem = (key: string) => invoke<ItemDetails>("get_item", { key });
+
+/** One row of a branch's overview. Times are milliseconds since 1970. */
+export interface BranchItem {
+  key: string;
+  kind: string;
+  secret: boolean;
+  expiresAt: number | null;
+  expired: boolean;
+  lastUsedAt: number | null;
+  /** First line of a non-secret value; null for secrets. */
+  preview: string | null;
+}
+
+/** Every item at or below `path`, sorted by key, whatever the filter box shows. */
+export const branchItems = (path: string) => invoke<BranchItem[]>("branch_items", { path });
 /** Returns the key the item is saved under (it may have been renamed). */
 export const updateItem = (key: string, update: ItemUpdate) =>
   invoke<string>("update_item", { key, update });

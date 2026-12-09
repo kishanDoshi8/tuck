@@ -120,6 +120,50 @@ pub fn get_item(state: State<'_, AppState>, key: &str) -> CommandResult<ItemDeta
     })
 }
 
+/// One item in a branch's overview: what a row shows, never a secret value.
+/// Times are milliseconds since 1970.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchItem {
+    key: String,
+    kind: &'static str,
+    secret: bool,
+    expires_at: Option<u64>,
+    expired: bool,
+    last_used_at: Option<u64>,
+    /// First line of the value, shortened; `None` for secrets.
+    preview: Option<String>,
+}
+
+/// Every item at or below `path`, sorted by key: the branch pane's overview.
+/// The whole vault, not only what the filter box shows, so the overview
+/// answers "what do I have for acme.staging?" whatever is typed there.
+#[tauri::command]
+pub fn branch_items(state: State<'_, AppState>, path: &str) -> CommandResult<Vec<BranchItem>> {
+    let branch = Key::parse(path)?;
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    let now = SystemTime::now();
+    let mut entries: Vec<Entry> = vault
+        .entries()
+        .into_iter()
+        .filter(|entry| entry.key.is_within(&branch))
+        .collect();
+    entries.sort_by_key(|entry| entry.key.to_string().to_lowercase());
+    Ok(entries
+        .iter()
+        .map(|entry| BranchItem {
+            key: entry.key.to_string(),
+            kind: entry.kind.filter_name(),
+            secret: entry.secret,
+            expires_at: entry.expires_at.map(millis),
+            expired: entry.is_expired(now),
+            last_used_at: entry.last_used_at.map(millis),
+            preview: (!entry.secret).then(|| preview(&entry.value)),
+        })
+        .collect())
+}
+
 /// How the details form changes the expiry.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(tag = "change", rename_all = "camelCase")]

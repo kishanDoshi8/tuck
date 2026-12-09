@@ -124,6 +124,7 @@ fn main() -> anyhow::Result<()> {
             commands::manage::open_manager,
             commands::manage::list_items,
             commands::manage::get_item,
+            commands::manage::branch_items,
             commands::manage::update_item,
             commands::manage::rename_branch,
             commands::manage::delete_item,
