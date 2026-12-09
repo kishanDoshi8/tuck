@@ -174,11 +174,9 @@ pub async fn update_item(
             value.as_deref().map(String::as_str),
             SystemTime::now(),
         )?;
+        // One step, so a rename and an edit file one version in the history.
         vault.change_and_save(|vault| -> CommandResult<()> {
-            if updated.key.to_string() != old_key.to_string() {
-                vault.rename(&old_key, &updated.key)?;
-            }
-            vault.update(&updated)?;
+            vault.update_renamed(&old_key, &updated)?;
             Ok(())
         })?;
         updated.key.to_string()

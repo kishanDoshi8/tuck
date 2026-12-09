@@ -155,8 +155,11 @@ fn rank_term(term: &str, entry: &Entry, abbreviations: &Abbreviations) -> Option
     if let Some(found) = match_key(term, &entry.key, abbreviations) {
         return Some(found);
     }
-    let in_alias = entry.aliases.iter().any(|alias| {
-        Key::parse(alias).is_ok_and(|alias| match_key(term, &alias, abbreviations).is_some())
+    // A key-shaped alias matches like a key; any other alias (`billing db`)
+    // by its text, so every saved alias can be found.
+    let in_alias = entry.aliases.iter().any(|alias| match Key::parse(alias) {
+        Ok(alias) => match_key(term, &alias, abbreviations).is_some(),
+        Err(_) => contains_ignore_case(alias, term),
     });
     let in_note = entry
         .comment
@@ -639,6 +642,13 @@ mod tests {
 
         assert_eq!(tier("billing", &noted), Some(Tier::AliasOrNote));
         assert_eq!(tier("acme.vat", &aliased), Some(Tier::AliasOrNote));
+        let mut free = text("acme.prod.db_url");
+        free.aliases = vec![String::from("billing db")];
+        assert_eq!(
+            tier("billing", &free),
+            Some(Tier::AliasOrNote),
+            "alias text"
+        );
         assert_eq!(tier("ip", &ip), Some(Tier::AliasOrNote));
         assert_eq!(tier("5432", &ip), Some(Tier::Value));
     }

@@ -48,10 +48,10 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         .map_err(|_| CommandError::internal("settings lock poisoned"))?
         .clone();
     Ok(Settings {
+        hotkey_error: hotkeys.error(),
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,
         notes_hotkey: hotkeys.notes,
-        hotkey_error: hotkeys.error,
         warnings: state.warnings(),
         unlock_preset: *state
             .preset

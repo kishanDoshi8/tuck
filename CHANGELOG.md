@@ -60,6 +60,26 @@ things).
 
 ### Fixed
 
+- Pinned note windows no longer delay the idle lock each time they get the
+  focus.
+- Two quick pastes into a note (a secret, then plain text) could save the
+  secret to the note file while the move-to-vault bar was still showing.
+- Pinning the same note twice in quick succession could open two windows on
+  one file.
+- An edit that also renames an item stored two versions in its history.
+  Renaming a branch now keeps each item's old key in its history, like a
+  single rename.
+- A copy or paste that worked could show an error when tuck could not record
+  the use (the vault file locked by sync).
+- Changing one hotkey in Settings hid the warning about another hotkey that
+  could not be registered at startup.
+- Settings could not record a function key on its own (F9) as a hotkey.
+- Clicking a suggested key in the save popup dropped a leading `*` or `!`.
+- An alias that is not shaped like a key (`billing db`) could never be found.
+- Locking from the popup or the management window showed nothing when it
+  failed. The "in OneDrive" note warning missed a notes path typed in other
+  letter case. The "Replaces" line in the save popup is masked as other
+  secrets are.
 - Creating a vault: pressing Enter after typing the master password twice did
   nothing, so a new vault could not be created from the keyboard. Enter in the
   first field now moves to the second, and Enter there creates the vault.

@@ -305,13 +305,19 @@ pub fn write(
 
 /// Whether `dir` is inside a OneDrive folder, which uploads notes as they
 /// are (they are not encrypted). OneDrive sets these variables for the
-/// signed-in user.
+/// signed-in user. Windows paths ignore case, so a typed `c:\users\...`
+/// counts too.
 pub fn is_in_onedrive(dir: &Path) -> bool {
+    let dir = lowercase(dir);
     ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
         .iter()
         .filter_map(std::env::var_os)
-        .map(PathBuf::from)
+        .map(|root| lowercase(Path::new(&root)))
         .any(|root| !root.as_os_str().is_empty() && dir.starts_with(root))
+}
+
+fn lowercase(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
 }
 
 /// The path of note `name`, refusing names that could leave the folder.
