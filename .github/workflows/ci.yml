@@ -56,6 +56,16 @@ jobs:
           npm ci
           npm run build
 
+      # Drives the popup, notes and management views in Chromium with the
+      # Tauri bridge stubbed. The frontend is the same on every OS, so Linux
+      # alone runs it.
+      - name: Browser tests
+        if: runner.os == 'Linux'
+        working-directory: app
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:ui
+
       - name: Format
         run: cargo fmt --all --check
 

@@ -45,14 +45,17 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app; React + TypeScript frontend
   msix/               Microsoft Store package: manifest + build-msix.ps1
-  src/                frontend: receives keys and metadata only, never values
-    popup/            the popup: Popup.tsx switches between Search, Save and Unlock views
+  src/                frontend: keys, metadata and previews of non-secret values;
+                      secret values only through reveal (see Security rules)
+    popup/            the popup: Popup.tsx switches between the Search, Save and Notes
+                      views, and shows the unlock form when needed
     notewindow/       a pinned note in its own window (reuses the popup's NotesView)
     manage/           the management window: tree, details, quick add, settings
     shared/           code for every window: api.ts (typed commands), key hints, icons
+  tests/ui/           browser tests: each file stubs the Tauri bridge with fake data
   src-tauri/src/      Rust side; main.rs only wires the modules together
     commands/         commands the frontend calls, by area (app, vault, items, save,
-                      manage, settings)
+                      manage, notes, settings)
     state.rs          shared state: open vault, lock timing, quick unlock
     error.rs          CommandError { code, message } returned by every command
     popup.rs, manager.rs, note_window.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
@@ -76,6 +79,7 @@ cargo clippy --workspace --all-targets -- -D warnings    # lint, same as CI
 cargo run -p tuck-cli -- parse "*acme.staging.access_token @2h"   # try the core by hand
 cargo run -p tuck-cli -- vault --help                    # try a fake vault (password read from stdin)
 cd app && npm install && npm run tauri dev               # run the desktop app (dev mode)
+cd app && npm run test:ui                                # browser tests (Chromium, bridge stubbed)
 ```
 
 ## Coding conventions
@@ -124,8 +128,8 @@ cd app && npm install && npm run tauri dev               # run the desktop app (
 - **Ask before adding any dependency**, Rust or npm. Approved so far: clap, serde,
   serde_json, anyhow, thiserror, keepass, zeroize; for the app tauri, tauri-build,
   tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
-  @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react and the
-  React type packages, windows and windows-future (Win32/WinRT bindings, app only). Say what a new one is for and what the alternative without
+  @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react, the
+  React type packages and playwright (dev only, for the browser tests), windows and windows-future (Win32/WinRT bindings, app only). Say what a new one is for and what the alternative without
   it is.
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user
