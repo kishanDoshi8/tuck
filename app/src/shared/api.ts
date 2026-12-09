@@ -5,7 +5,7 @@
 // files outside the vault, so their text comes here (ADR 0005).
 import { invoke } from "@tauri-apps/api/core";
 
-export type VaultState = "noVault" | "locked" | "unlocked";
+type VaultState = "noVault" | "locked" | "unlocked";
 export type Mode = "find" | "save" | "notes";
 
 export interface Status {
@@ -33,7 +33,7 @@ export interface ItemSummary {
   preview: string | null;
 }
 
-export interface SearchResults {
+interface SearchResults {
   items: ItemSummary[];
   /** Filters the query turned on: type names, then "secret" and "expiring". */
   filters: string[];
@@ -55,7 +55,7 @@ export const reveal = (key: string) => invoke<string>("reveal", { key });
 export const hide = () => invoke<void>("hide");
 
 /** Mirrors `ErrorCode` in app/src-tauri/src/error.rs. */
-export type ErrorCode =
+type ErrorCode =
   | "locked"
   | "wrongPassword"
   | "notFound"
@@ -66,7 +66,7 @@ export type ErrorCode =
   | "internal";
 
 /** What a failed command rejects with. */
-export interface CommandError {
+interface CommandError {
   code: ErrorCode;
   message: string;
 }
@@ -86,7 +86,7 @@ export function errorText(error: unknown): string {
   return typeof error === "string" ? error : String(error);
 }
 
-export interface ExistingItem {
+interface ExistingItem {
   key: string;
   /** null for secrets, which are shown masked. */
   preview: string | null;
@@ -104,7 +104,7 @@ export interface SaveCheck {
   suggestions: string[];
 }
 
-export interface SaveOutcome {
+interface SaveOutcome {
   key: string;
   clipboardNote: string | null;
 }
@@ -145,7 +145,7 @@ export interface TreeItem {
   expired: boolean;
 }
 
-export interface TreeItems {
+interface TreeItems {
   /** Best match first. */
   items: TreeItem[];
   filters: string[];
@@ -173,7 +173,7 @@ export type ExpiryChange =
   /** The save box grammar without `@`: 2h, 7d, 2027-03-31. */
   | { change: "set"; text: string };
 
-export interface ItemUpdate {
+interface ItemUpdate {
   key: string;
   /** A type picked by hand; null keeps it, or detects it again for a new value. */
   kind: string | null;
@@ -268,7 +268,6 @@ const TYPE_LABELS: Record<string, string> = {
   dotenv: "Env lines",
 };
 
-/** The label for a type filter name; unknown names are shown as they are. */
 /**
  * `acme.staging.token` -> `acme.staging.`; a key without a parent -> "". The
  * next key after "save and add another" starts with it, so siblings are quick.
@@ -278,6 +277,7 @@ export function parentOf(key: string): string {
   return dot < 0 ? "" : key.slice(0, dot + 1);
 }
 
+/** The label for a type filter name; unknown names are shown as they are. */
 export function typeLabel(kind: string): string {
   return TYPE_LABELS[kind] ?? kind;
 }
@@ -308,7 +308,7 @@ export interface NoteContent {
   problem: string | null;
 }
 
-export interface NotesStart {
+interface NotesStart {
   folder: string;
   /** In OneDrive: notes are uploaded as plain text. */
   synced: boolean;
@@ -316,7 +316,7 @@ export interface NotesStart {
   note: NoteContent | null;
 }
 
-export interface NoteSaved {
+interface NoteSaved {
   /** null for a new note that was still empty, so nothing was written. */
   name: string | null;
   stamp: NoteStamp | null;

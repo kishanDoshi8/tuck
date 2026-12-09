@@ -77,8 +77,8 @@ export function SettingsPage() {
         <p className="field-help">Click a hotkey, then press the new combination. Esc cancels.</p>
         {settings.hotkeyError && <p className="status-error">{settings.hotkeyError}</p>}
         <div className="fields">
-          <HotkeyField label="Find" mode="find" value={settings.hotkey} onSaved={reload} />
-          <HotkeyField label="Save clipboard" mode="save" value={settings.saveHotkey} onSaved={reload} />
+          <HotkeyField label="Search" mode="find" value={settings.hotkey} onSaved={reload} />
+          <HotkeyField label="Save" mode="save" value={settings.saveHotkey} onSaved={reload} />
           <HotkeyField label="Notes" mode="notes" value={settings.notesHotkey} onSaved={reload} />
         </div>
 

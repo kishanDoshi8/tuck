@@ -22,10 +22,6 @@ const PLAIN_KIND = "text";
 /** Key used in the tips until the user has typed one. */
 const SAMPLE_KEY = "github.work.token";
 
-/**
- * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
- * user types a key with optional modifiers and presses Enter.
- */
 interface Props {
   showTips: boolean;
   /** On screen and in charge of the keyboard (see Popup). */
@@ -35,6 +31,10 @@ interface Props {
   onShowShortcuts: () => void;
 }
 
+/**
+ * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
+ * user types a key with optional modifiers and presses Enter.
+ */
 export function SaveView({ showTips: initialShowTips, active, focusKey, onShowShortcuts }: Props) {
   const [showTips, setShowTips] = useState(initialShowTips);
   const [input, setInput] = useState("");
