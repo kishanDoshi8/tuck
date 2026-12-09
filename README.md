@@ -1,60 +1,68 @@
 # tuck
 
-A keyboard-first, encrypted vault for the credentials, IDs, commands and links
-developers need rarely but urgently. Save in two seconds, find in three, months later.
+**Stop messaging yourself passwords.**
 
-> Beta: the v1 features are done and being tested on Windows 10 and 11. Not
-> independently audited; see [SECURITY.md](SECURITY.md). Keep a backup of your vault file.
+Save keys, IPs, commands and quick notes with one hotkey, and find any of them in
+seconds from whatever app you're in. Secrets are encrypted,
+and nothing leaves your PC.
+
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)** ·
+[Download the installer](https://github.com/kishanDoshi8/tuck/releases) · Windows 10
+and 11, free and open source
 
 ![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/1-search.png)
 
-## Why
+## The problem
 
-API keys, OAuth client IDs, database passwords, server IPs, SSH commands, test
-accounts: developers collect dozens of them, spread across files, notes and apps.
-Most are needed every few weeks or months, and then urgently. tuck keeps them in one
-encrypted place you reach with a hotkey, without opening a password manager.
+The API key is in a chat with yourself, in one of three messaging apps. The server
+IP is in a text file. The SSH command is somewhere in your note-taking app, and the test
+password is on a sticky note. When you need one, you search four apps. When you get
+a new one, you think: *where do I save this?*
+
+tuck is the one place for all of it, a hotkey away. Copy something, press
+**Ctrl+Alt+J** and give it a name. Weeks later, press **Ctrl+Alt+K**, type a few
+letters, and it's on your clipboard. Secrets are encrypted on your PC instead of
+sitting in a chat history, and they stay out of Windows clipboard history too.
 
 ## How it works
 
-**Save.** Copy a value, press **Ctrl+Alt+J**, type a dotted key, Enter.
+**Save.** Copy a value, press **Ctrl+Alt+J**, type a name, Enter. Names are dotted
+keys that read as `topic.context.field`:
 
 ```
-stripe.test.secret_key               plain key (detection decides type and secret flag)
-*acme.prod.tax_id                    * = mark as secret (before or after the key)
-!shop.test.order_ref                 ! = mark as not secret
-acme.staging.access_token @2h        @ = expires in 2 hours (m, h, d, w)
-acme.prod.cert @2027-03-31           @ = expires on a date
+stripe.test.secret_key           tuck works out the type and whether it is secret
+*acme.prod.tax_id                * marks it secret
+acme.staging.access_token @2h    @ makes it expire, in 2 hours or on a date
 ```
 
-Keys read as `topic.context.field`: `github.work.token`, `postgres.local.password`,
-`aws.dev.access_key_id`.
-
-**Find.** Press **Ctrl+Alt+K**, type a few letters per segment, Enter to copy or
-Shift+Enter to paste straight into the app you were in.
+**Find.** Press **Ctrl+Alt+K** and type a few letters of each part. Enter copies,
+Shift+Enter pastes straight into the app you were in.
 
 ```
 stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
 postgres.pw      -> postgres.local.password
 ip:postgres      -> only IP addresses under postgres
-*stripe          -> only secrets under stripe
-@                -> items that expire, soonest first, expired ones last
 ```
 
 You don't need to remember your own names: search also matches abbreviations
-(`pw`, `tok`, `cid`), types, aliases and comments.
+(`pw`, `tok`, `cid`), types and comments.
 
 **Notes.** Press **Ctrl+Alt+N** for a scratchpad: rough steps, a half-finished
-command, a list of hosts. It saves as you type, as plain Markdown files.
+command, a list of hosts. It saves as you type, as plain Markdown files. Paste a
+password into a note and tuck offers to move it into the vault:
 
 ```
 Deploy staging
 1. ssh deploy@203.0.113.7
-2. → vault: acme.staging.db_password      a pasted secret, moved to the vault
+2. → vault: acme.staging.db_password
 ```
 
-The hotkeys are views of one popup: Ctrl+Tab switches between Search, Save and
-Notes, and **Ctrl+/** lists every shortcut.
+Ctrl+Tab switches between Search, Save and Notes, and **Ctrl+/** lists every
+shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
+
+> **Beta.** The v1 features are done and being tested. tuck has had internal
+> security reviews but no independent audit; see [SECURITY.md](SECURITY.md). Keep a
+> backup of your vault file.
 
 ## Features
 
@@ -73,13 +81,13 @@ Notes, and **Ctrl+/** lists every shortcut.
 - Secrets are masked in results; Ctrl+R reveals one for 10 seconds.
 - Expired items are dimmed, never deleted automatically.
 
-### Security and clipboard
+### Secrets and clipboard
 
 - One encrypted KeePass (KDBX 4) file with a master password and five rolling
-  backups. KeePassXC opens it too.
+  backups. Other KeePass apps open it too.
 - Unlock presets lock on Windows lock, sleep or idle time; Windows Hello can unlock
   again quickly.
-- Copied values stay out of Win+V history and cloud clipboard, and are cleared
+- Copied values stay out of Windows clipboard history and cloud clipboard, and are cleared
   after 30 seconds. Auto-paste leaves your clipboard as it was.
 
 ### Notes
@@ -104,21 +112,30 @@ Notes, and **Ctrl+/** lists every shortcut.
 - A small error log that never holds values or key names.
 - No network code at all: no cloud, sync or telemetry.
 
-## How it differs
+## How it compares
 
-| | Clipboard managers (Win+V, PowerToys, Raycast) | Password managers (KeePassXC, 1Password) | Text expanders (Espanso) | tuck |
+| | Messages to yourself, notepads, note apps | Clipboard managers | Password managers | tuck |
 |---|---|---|---|---|
-| What goes in | everything you copy | what you file in a form | snippets you define | only what you save |
-| Save effort | none | high (form, fields, folders) | medium | one hotkey + a key |
-| Optimized for | what you copied recently | website logins | repeated text | rare, urgent dev values |
-| Encrypted at rest | partly | yes | usually not | yes, whole vault (KDBX 4) |
-| Keeps values out of Win+V / cloud clipboard | no | some | no | yes |
+| Saving | easy, but in a different place each time | automatic, everything you copy | a form with fields and folders | one hotkey and a name |
+| Finding it later | search and scroll each app | only what you copied recently | open the app, unlock, search | one hotkey, a few letters |
+| Secrets | readable in the chat or file, often on every device | usually kept in plain history | encrypted | encrypted, out of clipboard history |
+| Built for | conversations and documents | what you just copied | website logins | the values and notes you reach for at work |
 
-It is not a replacement for your password manager. It is where the stuff that never
-makes it into one goes.
+tuck doesn't replace your password manager or your notes app. It is the place for
+the small things that never made it into either.
 
 **Non-goals:** no cloud, no sync, no mobile app, no browser extension, no team
 sharing, no custom crypto, no AI in v1.
+
+## Screenshots
+
+All values shown are fake.
+
+![The save popup: a kubectl command from the clipboard saved as k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/2-save.png)
+
+![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
+
+![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and history on the right](docs/screenshots/4-manage.png)
 
 ## Install
 
@@ -175,16 +192,6 @@ data" also removes the settings and the log.
 
 </details>
 
-## Screenshots
-
-All values shown are fake.
-
-![The save popup: a kubectl command from the clipboard saved as k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/2-save.png)
-
-![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/3-filter.png)
-
-![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and history on the right](docs/screenshots/4-manage.png)
-
 ## Roadmap
 
 Next, in 0.4.0:
@@ -193,13 +200,26 @@ Next, in 0.4.0:
 - Vault keys in notes shown as chips, so `acme.staging.db_password` in a note
   stands out and can be copied from there.
 - `#tags` on items, several per key (`stripe.test.secret_key #billing #payments`),
-  searchable and shown in KeePassXC. Tags would replace aliases, which move over on
-  their own.
+  searchable and shown in other KeePass apps. Tags would replace aliases, which move
+  over on their own.
 
 Later, if people want it: splitting JSON and `.env` values into items, an editable
-abbreviation table, templates, import/export (`.env`, CSV, Postman), a `tuck find`
-CLI, macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or
-comment on the [issues](https://github.com/kishanDoshi8/tuck/issues).
+abbreviation table, templates, import and export (`.env`, CSV), a `tuck find` CLI,
+macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or comment
+on the [issues](https://github.com/kishanDoshi8/tuck/issues).
+
+## How it's built
+
+- A pure Rust core ([`crates/tuck-core`](crates/tuck-core)): keys, the save grammar,
+  type detection, fuzzy search and the vault. A Tauri 2 app with a React and
+  TypeScript frontend, which never receives a secret value unless you reveal it.
+- The vault is a standard KeePass (KDBX 4) file, read and written with the
+  `keepass` crate: no custom cryptography, and no network code anywhere.
+- Clipboard history exclusion, auto-paste, Windows Hello and the session lock use
+  the Windows APIs directly.
+- Design: [docs/SPEC.md](docs/SPEC.md) and the decision records in
+  [docs/decisions](docs/decisions). Security model: [SECURITY.md](SECURITY.md).
+  Privacy: [PRIVACY.md](PRIVACY.md).
 
 ## Building
 
@@ -219,8 +239,7 @@ npm run tauri dev
 npm run tauri build -- --bundles nsis
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and tests, and
-[docs/SPEC.md](docs/SPEC.md) for the design.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and tests.
 
 ## License
 

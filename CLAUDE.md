@@ -5,8 +5,11 @@ Guidance for Claude Code (and humans) working in this repository.
 ## Project
 
 **tuck** is a keyboard-first, encrypted, local-only vault for the
-credentials, IDs, commands and links developers need rarely but urgently: save in
-two seconds, find in three, months later.
+credentials, IDs, commands and links developers need rarely but urgently, plus
+plain notes: save in two seconds, find in three, months later. User-facing
+pitch (README, Store): "Stop messaging yourself passwords." User-facing text
+names no other companies' products; describe them by kind (messaging apps, note
+apps, password managers). See docs/STORE-LISTING.md.
 
 - **Save:** copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
   (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
