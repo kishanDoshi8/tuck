@@ -7,6 +7,12 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Save: when the key already exists, Ctrl+R shows the value it would replace
+  for 10 seconds (the whole value, also for a secret), so you can check it
+  before overwriting.
+
 ### Changed
 
 - The app's description in Windows (installer and Store package) says what it is

@@ -29,6 +29,9 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Shift+Enter pastes into the window that was in front (Notepad) and leaves
       the clipboard as it was.
 - [ ] Ctrl+R reveals a secret for about 10 seconds.
+- [ ] Copy `fake-password-456`, Ctrl+Alt+J, type `demo.local.password`: the
+      Replaces line is masked; Ctrl+R shows `fake-password-123`, then
+      Ctrl+Enter replaces it.
 
 ## Views and notes
 

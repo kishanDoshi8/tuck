@@ -104,7 +104,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
 4. Press Enter to save and close the popup, or Ctrl+Shift+Enter to save and add another: the popup stays open, the value is cleared and the key keeps its parent (`acme.staging.client_id` leaves `acme.staging.`), so the next sibling is quick to type, as in Quick add. Shift+Enter stays a line break in the value. An empty value is refused, and so is a key that exists (Ctrl+Enter replaces it). Only the first value can come from the clipboard; later ones are typed. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type, comment, aliases and expiry beyond `@` are edited later in the management window.
 5. (v2) If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
-6. If the key already exists, the popup shows the old value (masked if secret); Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and comment.
+6. If the key already exists, the popup shows the old value (its first line, masked if secret); Ctrl+R shows the whole old value for 10 seconds, as Ctrl+R does in Search, so it can be checked before it is overwritten. Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and comment.
 
 To enter a value by hand, press Tab and type over the selected text. Typed values never touch the clipboard.
 
@@ -242,7 +242,7 @@ The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt
 | View | Legend |
 | --- | --- |
 | Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected) · Ctrl+/ Shortcuts |
-| Save | ↵ Save and Ctrl+⇧↵ Save and add another, or only Ctrl+↵ Replace when the key exists · → Complete while suggestions show, otherwise Tab Edit value / Back to key · Ctrl+/ Shortcuts |
+| Save | ↵ Save and Ctrl+⇧↵ Save and add another, or only Ctrl+↵ Replace when the key exists · Ctrl+R Show old value (replacing a secret not shown yet), → Complete while suggestions show, otherwise Tab Edit value / Back to key · Ctrl+/ Shortcuts |
 | Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+P Pin · Ctrl+/ Shortcuts; in the list: ↵ Open (↵ Go to its window on a pinned note) · Del Delete (a note selected, not pinned) · Esc Back to the note, or while asking: ↵ Delete · Esc Keep; with a pasted secret: Ctrl+↵ Move to the vault · Esc Keep in the note; in a note window: Ctrl+P Unpin and close |
 
 ## Management window

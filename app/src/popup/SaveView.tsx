@@ -5,6 +5,7 @@ import {
   errorText,
   hide,
   parentOf,
+  reveal,
   saveItem,
   setShowKeyTips,
   typeLabel,
@@ -16,6 +17,8 @@ import { SaveIcon } from "../shared/icons";
 
 /** How long the "Saved" line stays before the popup closes. */
 const DONE_MS = 900;
+/** How long Ctrl+R shows the value being replaced, as in Search. */
+const REVEAL_MS = 10_000;
 const MASK = "••••••••••••";
 const PLAIN_KIND = "text";
 
@@ -52,6 +55,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
   // Items saved with "save and add another" since the view opened.
   const [savedCount, setSavedCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  // The value of the item a save would replace, after Ctrl+R; dropped after
+  // 10 seconds or when the key changes.
+  const [oldValue, setOldValue] = useState<{ key: string; value: string } | null>(null);
   const keyRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef<HTMLTextAreaElement>(null);
   // The timer that closes the popup after a save. Cleared when the view goes
@@ -90,6 +96,17 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
       current = false;
     };
   }, [input, value, done]);
+
+  useEffect(() => {
+    if (!oldValue) return;
+    const timer = window.setTimeout(() => setOldValue(null), REVEAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [oldValue]);
+
+  const existingKey = check?.existing?.key ?? null;
+  useEffect(() => {
+    setOldValue((shown) => (shown && shown.key === existingKey ? shown : null));
+  }, [existingKey]);
 
   useEffect(() => {
     if (editingValue) {
@@ -173,6 +190,23 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
     }
   }
 
+  /**
+   * Ctrl+R: shows the value a save would replace, so it can be checked first
+   * (docs/SPEC.md, "Saving"). Uses the same reveal command as Search.
+   */
+  function showOldValue() {
+    const key = check?.existing?.key;
+    if (!key || done) return;
+    reveal(key).then(
+      (value) => setOldValue({ key, value }),
+      (e) => setError(errorText(e)),
+    );
+  }
+
+  function isReveal(event: KeyboardEvent) {
+    return event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "r";
+  }
+
   function acceptSuggestion() {
     const choice = check?.suggestions[suggestion];
     if (!choice) return false;
@@ -185,7 +219,10 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
     const suggestions = check?.suggestions ?? [];
     const caretAtEnd = event.currentTarget.selectionStart === input.length;
     // Ctrl+Tab switches views (Popup), so it is not Tab here.
-    if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey) {
+    if (isReveal(event)) {
+      event.preventDefault();
+      showOldValue();
+    } else if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey) {
       event.preventDefault();
       setEditingValue(true);
     } else if (event.key === "ArrowDown" && suggestions.length > 0) {
@@ -204,7 +241,10 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
   }
 
   function onValueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Tab" && !event.ctrlKey) {
+    if (isReveal(event)) {
+      event.preventDefault();
+      showOldValue();
+    } else if (event.key === "Tab" && !event.ctrlKey) {
       event.preventDefault();
       setEditingValue(false);
     } else if (event.key === "Enter" && event.ctrlKey && event.shiftKey) {
@@ -223,6 +263,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
   const suggestions = check?.suggestions ?? [];
   // Saving and adding another refuses an existing key, so its hint goes.
   const replacing = Boolean(check?.existing) && !done;
+  const oldShown = oldValue !== null && oldValue.key === check?.existing?.key ? oldValue.value : null;
+  // A hidden secret: the legend offers Ctrl+R in place of Tab while replacing.
+  const oldHidden = replacing && check?.existing?.preview === null && oldShown === null;
   const message = done || error || saved || (input.trim() ? check?.error : "") || "";
 
   return (
@@ -316,8 +359,16 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
           <div className="existing">
             <span className="field-label">Replaces</span>
             <span className="key">{check.existing.key}</span>
-            <span className={check.existing.preview === null ? "preview masked" : "preview"}>
-              {check.existing.preview ?? MASK}
+            <span
+              className={
+                oldShown !== null
+                  ? "preview revealed"
+                  : check.existing.preview === null
+                    ? "preview masked"
+                    : "preview"
+              }
+            >
+              {oldShown ?? check.existing.preview ?? MASK}
             </span>
           </div>
         )}
@@ -353,7 +404,9 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
             <Hint keys={["Ctrl", "⇧", "↵"]} label="Save and add another" />
           </>
         )}
-        {suggestions.length > 0 && !editingValue ? (
+        {oldHidden ? (
+          <Hint keys={["Ctrl", "R"]} label="Show old value" />
+        ) : suggestions.length > 0 && !editingValue ? (
           <Hint keys={["→"]} label="Complete" />
         ) : (
           <Hint keys={["Tab"]} label={editingValue ? "Back to key" : "Edit value"} />
