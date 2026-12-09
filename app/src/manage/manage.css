@@ -254,6 +254,98 @@
   color: var(--muted);
 }
 
+.details-header .button {
+  margin-left: auto;
+}
+
+.details h2.section-title {
+  margin: 24px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Branch overview: one row per item under the branch. */
+.branch-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.branch-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 0;
+}
+
+.branch-item + .branch-item {
+  border-top: 1px solid var(--border);
+}
+
+.branch-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 10px;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.branch-open:hover {
+  background: var(--selected);
+}
+
+.branch-key {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-when {
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.branch-when.warn {
+  color: var(--warn);
+}
+
+.button.button-small {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 /* Inputs: Windows 11 text boxes, with an accent underline when focused. */
 .details input:not([type]),
 .details input[type="text"],

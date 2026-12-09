@@ -59,6 +59,8 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 
 - [ ] Ctrl+O opens the management window: edit a value, rename a key, delete an
       item, and save two items with quick add.
+- [ ] Select a branch: its items are listed with secrets masked; Copy on a row
+      copies it; **Add item here** opens Quick add with the branch typed in.
 - [ ] Settings: change a hotkey; Shift plus a letter is refused.
 - [ ] Start with Windows is on; after signing out and in, tuck runs.
 - [ ] Windows Hello (if the machine has it) unlocks after Windows lock.
