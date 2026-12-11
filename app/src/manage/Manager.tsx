@@ -14,6 +14,7 @@ import { ItemDetails } from "./ItemDetails";
 import { ItemTree } from "./ItemTree";
 import { SettingsPage } from "./SettingsPage";
 import { ancestors, buildTree, findNode, pathId } from "./tree";
+import "./manage.css";
 
 export function Manager() {
   const [status, setStatus] = useState<Status | null>(null);
