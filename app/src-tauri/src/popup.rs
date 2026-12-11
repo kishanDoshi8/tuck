@@ -91,6 +91,9 @@ pub fn hide_unless_still_in_front(window: &tauri::Window) {
         let keep_open = window.state::<AppState>().keep_open.load(Ordering::Relaxed);
         let in_front = platform::raw_handle(&window).is_some_and(autotype::is_foreground);
         if !keep_open && !in_front {
+            // Logged: a popup that closes by itself is reported as a bug
+            // more often than one closed by a key.
+            crate::log::info("popup hidden: it lost focus");
             hide_window(&window);
         }
     });

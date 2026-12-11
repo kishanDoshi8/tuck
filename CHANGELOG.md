@@ -15,6 +15,9 @@ things).
 
 ### Fixed
 
+- Popup: an Esc that goes back (from the shortcut list, or keeping a pasted
+  secret in a note) no longer also closes the popup right after. One press
+  does one thing, even held down; press Esc again to close.
 - Popup and note windows: clicking a message, a legend or empty space no longer
   takes focus from the field, so Esc does what that field says (for example,
   keeping a pasted secret in the note) instead of closing the popup.

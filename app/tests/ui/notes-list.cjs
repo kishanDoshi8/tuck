@@ -130,6 +130,8 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   check("no match says so", (await page.locator(".note-list li.empty").innerText()) === "No notes match.");
   await page.keyboard.press("Control+n");
   check("Ctrl+N from the list starts a new note", (await active()) === "Note");
+  // A second press, not the one that just went back (see SAME_PRESS_MS in Popup).
+  await page.waitForTimeout(350);
   await page.keyboard.press("Escape");
   check("Esc in the editor closes the popup", (await page.evaluate(() => window.__calls)).includes("hide"));
   await browser.close();

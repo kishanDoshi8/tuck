@@ -17,6 +17,9 @@ import { ShortcutList } from "./ShortcutList";
 import { ViewStrip } from "./ViewStrip";
 import { nextView } from "./views";
 
+/** An Esc within this time of one that went back counts as the same press. */
+const SAME_PRESS_MS = 300;
+
 export function Popup() {
   const [status, setStatus] = useState<Status | null>(null);
   // Bumped each time the popup opens, so the views start fresh and refocus.
@@ -129,6 +132,9 @@ export function Popup() {
     }
   }, [unlocked, switchTo]);
 
+  // When an Esc press last went back instead of closing (see onKey below).
+  const lastEscUsed = useRef(-Infinity);
+
   const toggleList = useCallback(() => {
     setListOpen((open) => !open);
     setFocusKey((n) => n + 1);
@@ -138,11 +144,20 @@ export function Popup() {
     const onKey = (event: KeyboardEvent) => {
       const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey;
       if (event.key === "Escape") {
-        // A view that used Esc itself (the notes list goes back to the note).
-        if (event.defaultPrevented) return;
+        // One Esc press does one thing: going back (a view used it, or the
+        // shortcut list closes) never also closes the popup. Esc held down
+        // repeats, and a press can arrive twice; both are ignored.
+        if (event.defaultPrevented) {
+          lastEscUsed.current = event.timeStamp;
+          return;
+        }
         event.preventDefault();
-        if (listOpen) toggleList();
-        else void hide();
+        if (listOpen) {
+          toggleList();
+          lastEscUsed.current = event.timeStamp;
+        } else if (!event.repeat && event.timeStamp - lastEscUsed.current > SAME_PRESS_MS) {
+          void hide();
+        }
       } else if (status && ctrlOnly && event.key === "/") {
         event.preventDefault();
         toggleList();
