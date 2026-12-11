@@ -43,7 +43,8 @@ that block unsigned programs. Why: [ADR 0004](decisions/0004-msix-store-package.
    - **Screenshots:** `docs/screenshots/*.png` (2732×1536, fake data), in order;
      [docs/screenshots/SHOTS.md](screenshots/SHOTS.md) lists them and how to retake them.
    - **Category:** Developer tools. **Privacy policy:** tuck collects nothing and has
-     no network code; link to PRIVACY.md.
+     no network code; link to <https://tuck.kishandoshi.me/privacy.html> (the same
+     text as PRIVACY.md). **Website:** <https://tuck.kishandoshi.me>.
 4. Submit. Certification usually takes one to three days; Microsoft signs the
    package and publishes it.
 
