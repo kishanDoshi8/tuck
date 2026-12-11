@@ -50,6 +50,9 @@ windows = { version = "0.62", features = [
 ] }
 # Async result types of the windows crate, which it does not re-export.
 windows-future = "0.3"
+# The WebView2 interfaces, for the hidden popup's memory level. The same
+# version Tauri uses, so no new code is built.
+webview2-com = "0.39"
 zeroize = { version = "1", features = ["derive"] }
 
 # Lints shared by every crate (each crate has `[lints] workspace = true`).

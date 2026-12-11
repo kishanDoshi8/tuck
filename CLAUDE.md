@@ -132,7 +132,7 @@ cd app && npm run test:ui                                # browser tests (Chromi
   serde_json, anyhow, thiserror, keepass, zeroize; for the app tauri, tauri-build,
   tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
   @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react, the
-  React type packages and playwright (dev only, for the browser tests), windows and windows-future (Win32/WinRT bindings, app only). Say what a new one is for and what the alternative without
+  React type packages and playwright (dev only, for the browser tests), windows and windows-future (Win32/WinRT bindings, app only), webview2-com (WebView2 interfaces, app only; the version Tauri uses). Say what a new one is for and what the alternative without
   it is.
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user

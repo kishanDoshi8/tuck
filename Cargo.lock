@@ -4027,6 +4027,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-global-shortcut",
  "tuck-core",
+ "webview2-com",
  "windows",
  "windows-future",
  "zeroize",

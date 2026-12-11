@@ -1,6 +1,7 @@
 //! Operating system integration: auto-paste key presses, session lock
 //! notifications, Windows Hello, start with Windows, how tuck was started,
-//! the single-instance check and MSIX package detection. All `unsafe` code
+//! the single-instance check, MSIX package detection and the web view's
+//! memory level. All `unsafe` code
 //! in the app lives in this module; each file that needs it opts in with
 //! `#![allow(unsafe_code)]` and explains every block with a SAFETY note.
 //!
@@ -14,6 +15,7 @@ pub mod instance;
 pub mod launch;
 pub mod package;
 pub mod session;
+pub mod webview;
 
 /// The native window handle as a plain number, for Win32 calls. `None` on
 /// other platforms.

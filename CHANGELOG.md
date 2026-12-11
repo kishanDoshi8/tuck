@@ -28,6 +28,8 @@ things).
   the key derivation again (about half a second and 64 MiB); last-used times
   are now saved after 30 seconds without use, when the vault locks, or when
   tuck quits.
+- The hidden popup asks WebView2 to trim its memory until the next hotkey
+  opens it.
 - Search does less work per keystroke in large vaults, the popup no longer
   loads the management window's code, and the app binary is about a third
   smaller.
