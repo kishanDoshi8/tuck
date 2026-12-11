@@ -149,11 +149,12 @@ fn main() -> anyhow::Result<()> {
             commands::notes::check_paste
         ])
         .build(tauri::generate_context!())?
-        .run(|_app, event| {
+        .run(|app, event| {
             // Quit from the tray, a restart, or Windows ending the session:
             // the clear timers die with the process, so clear now.
             if let RunEvent::Exit = event {
                 clipboard::clear_on_exit();
+                app.state::<AppState>().save_usage();
             }
         });
     Ok(())

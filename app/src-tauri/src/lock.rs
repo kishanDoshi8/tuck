@@ -20,6 +20,10 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How often the watcher thread checks the rules.
 const TICK: Duration = Duration::from_secs(5);
+
+/// How long tuck waits after the last use before saving the uses recorded
+/// since the last save: several copies in a row cost one save.
+const SAVE_USAGE_AFTER: Duration = Duration::from_secs(30);
 /// A tick that arrives this much later than expected means the machine was
 /// asleep or hibernating: the thread's timer does not run then, but the wall
 /// clock moves on. Moving the clock forward by hand also triggers it, which
@@ -179,6 +183,13 @@ fn start_watcher(app: AppHandle) {
             };
             if let Some(reason) = check(policy, activity, now, slept) {
                 lock_now(&app, reason);
+            } else {
+                // Once per quiet spell, so a file held by sync is not retried
+                // (and logged) every tick; locking and quitting try again.
+                let idle = now.duration_since(activity.last_used).unwrap_or_default();
+                if idle >= SAVE_USAGE_AFTER && idle < SAVE_USAGE_AFTER + TICK {
+                    state.save_usage();
+                }
             }
         }
     });

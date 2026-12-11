@@ -161,11 +161,12 @@ fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
 /// the clipboard or pasted, so a failure here (the file locked by sync, or
 /// changed elsewhere) must not show the user an error for a copy that worked.
 /// Logged by its code only, since the message can hold the key.
+/// Only in memory: the lock watcher writes uses once tuck is idle, and
+/// locking and quitting write them too (`AppState::save_usage`).
 fn record_use(state: &AppState, key: &Key) {
     let recorded = state.vault().and_then(|mut guard| {
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
         vault.mark_used(key)?;
-        vault.save_usage()?;
         Ok(())
     });
     if let Err(error) = recorded {
