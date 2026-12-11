@@ -48,7 +48,9 @@ tuck collects no personal data from anyone, including children.
 ## Changes
 
 Changes to this policy are made in this file; its history is public in this
-repository.
+repository. The same text is published at
+<https://tuck.kishandoshi.me/privacy.html>, which the Microsoft Store listing links
+to; change both together.
 
 ## Contact
 

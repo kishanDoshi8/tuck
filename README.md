@@ -7,8 +7,9 @@ seconds from whatever app you're in. Secrets are encrypted,
 and nothing leaves your PC.
 
 **[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)** ·
-[Download the installer](https://github.com/kishanDoshi8/tuck/releases) · Windows 10
-and 11, free and open source
+[Download the installer](https://github.com/kishanDoshi8/tuck/releases) ·
+[tuck.kishandoshi.me](https://tuck.kishandoshi.me) · Windows 10 and 11, free and open
+source
 
 ![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/01-search.png)
 
