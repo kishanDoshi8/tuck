@@ -8,6 +8,7 @@ import {
   type Mode,
   type Status,
 } from "../shared/api";
+import { keepFocusOnClick } from "../shared/browserKeys";
 import { UnlockView } from "../shared/UnlockView";
 import { NotesView } from "./NotesView";
 import { SaveView } from "./SaveView";
@@ -163,7 +164,7 @@ export function Popup() {
   }
 
   return (
-    <main className="popup">
+    <main className="popup" onMouseDown={keepFocusOnClick}>
       {status.warnings.map((warning) => (
         <p key={warning} className="banner">
           {warning}

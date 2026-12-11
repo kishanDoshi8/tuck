@@ -78,6 +78,9 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   check("the note is not saved while the nudge shows", !(await writes()).some((t) => t.includes("fake-password")));
   if (shots) await page.screenshot({ path: `${shots}/nudge-dark.png` });
 
+  // A click on the message must not take focus from the note, or Esc closes the popup.
+  await page.locator(".nudge").click();
+  check("clicking the nudge keeps focus in the note", (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Note");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(100);
   check("Esc keeps it in the note, saves, popup stays open", (await page.locator(".nudge").count()) === 0 &&

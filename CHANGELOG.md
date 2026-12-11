@@ -13,6 +13,12 @@ things).
   a short "Get started" guide with your own hotkeys, and the create-vault form
   says a forgotten master password cannot be recovered.
 
+### Fixed
+
+- Popup and note windows: clicking a message, a legend or empty space no longer
+  takes focus from the field, so Esc does what that field says (for example,
+  keeping a pasted secret in the note) instead of closing the popup.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added
