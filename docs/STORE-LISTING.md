@@ -88,7 +88,7 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.3.2:
+Draft for 0.3.3:
 
 ```
 Getting started: a new, empty vault shows a short guide with your own hotkeys, so your first save and search take seconds.
