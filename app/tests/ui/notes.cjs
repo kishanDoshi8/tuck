@@ -114,6 +114,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
     check("a change made elsewhere is reported", (await page.locator(".notes-view .status").innerText()).includes("(changed elsewhere)"));
 
     await page.keyboard.type(" last words");
+    await page.waitForTimeout(350);
     await page.keyboard.press("Escape");
     check("Esc closes the popup", (await page.evaluate(() => window.__calls)).includes("hide"));
     await page.evaluate(() => window.__emit("popup-hidden", null));

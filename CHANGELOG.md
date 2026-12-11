@@ -13,6 +13,27 @@ things).
   a short "Get started" guide with your own hotkeys, and the create-vault form
   says a forgotten master password cannot be recovered.
 
+### Fixed
+
+- Popup: an Esc that goes back (from the shortcut list, or keeping a pasted
+  secret in a note) no longer also closes the popup right after. One press
+  does one thing, even held down; press Esc again to close.
+- Popup and note windows: clicking a message, a legend or empty space no longer
+  takes focus from the field, so Esc does what that field says (for example,
+  keeping a pasted secret in the note) instead of closing the popup.
+
+### Changed
+
+- Copying an item no longer rewrites the vault file each time. Each write runs
+  the key derivation again (about half a second and 64 MiB); last-used times
+  are now saved after 30 seconds without use, when the vault locks, or when
+  tuck quits.
+- The hidden popup asks WebView2 to trim its memory until the next hotkey
+  opens it.
+- Search does less work per keystroke in large vaults, the popup no longer
+  loads the management window's code, and the app binary is about a third
+  smaller.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added

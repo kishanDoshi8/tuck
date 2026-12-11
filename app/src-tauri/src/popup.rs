@@ -23,6 +23,7 @@ pub fn show(app: &AppHandle, mode: Mode, previous: Option<autotype::TargetWindow
         *slot = mode;
     }
     if let Some(window) = app.get_webview_window(POPUP) {
+        platform::webview::set_low_memory(&window, false);
         let _ = window.center();
         let _ = window.show();
         focus(&window);
@@ -75,6 +76,10 @@ pub fn toggle(app: &AppHandle, mode: Mode) {
 pub fn hide_window(window: &tauri::Window) {
     let _ = window.hide();
     let _ = window.emit(HIDDEN_EVENT, ());
+    // Hidden until the next hotkey, often for hours: let WebView2 trim it.
+    if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+        platform::webview::set_low_memory(&webview, true);
+    }
 }
 
 /// Event sent to the frontend when the popup is hidden.
@@ -91,6 +96,9 @@ pub fn hide_unless_still_in_front(window: &tauri::Window) {
         let keep_open = window.state::<AppState>().keep_open.load(Ordering::Relaxed);
         let in_front = platform::raw_handle(&window).is_some_and(autotype::is_foreground);
         if !keep_open && !in_front {
+            // Logged: a popup that closes by itself is reported as a bug
+            // more often than one closed by a key.
+            crate::log::info("popup hidden: it lost focus");
             hide_window(&window);
         }
     });

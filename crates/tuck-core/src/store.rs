@@ -18,6 +18,7 @@
 //!
 //! This is the only module in `tuck-core` that touches the filesystem.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -209,6 +210,8 @@ pub struct Vault {
     /// Hash of the file bytes as last read or written (`None`: no file yet),
     /// used to notice edits by other programs. Not a security check.
     file_fingerprint: Option<u64>,
+    /// Uses recorded by [`Vault::mark_used`] that are not in the file yet.
+    unsaved_usage: bool,
 }
 
 impl fmt::Debug for Vault {
@@ -244,6 +247,7 @@ impl Vault {
             db,
             key: DatabaseKey::new().with_password(master_password),
             file_fingerprint: None,
+            unsaved_usage: false,
         };
         vault.save()?;
         Ok(vault)
@@ -273,6 +277,7 @@ impl Vault {
             db,
             key,
             file_fingerprint: Some(fingerprint(&bytes)),
+            unsaved_usage: false,
         })
     }
 
@@ -303,9 +308,12 @@ impl Vault {
             return Vec::new();
         };
         let mut entries: Vec<Entry> = Vec::new();
+        // Runs on every keystroke in search: a set, not a scan of the list so
+        // far. Keys are ASCII and compared ignoring case (see Key::same_as).
+        let mut seen = HashSet::new();
         for found in group.entries() {
             if let Some(entry) = read_entry(&found)
-                && !entries.iter().any(|seen| seen.key.same_as(&entry.key))
+                && seen.insert(entry.key.to_string().to_ascii_lowercase())
             {
                 entries.push(entry);
             }
@@ -435,6 +443,9 @@ impl Vault {
     }
 
     /// Records that the item's value was just copied or typed (for ranking).
+    /// Only in memory: every save writes it, and [`Vault::has_unsaved_usage`]
+    /// says when one is due. Each save runs the key derivation again (about
+    /// half a second and 64 MiB), too much for every copy.
     ///
     /// # Errors
     ///
@@ -443,7 +454,13 @@ impl Vault {
         let mut target = self.entry_mut(key)?;
         target.times.last_access = Some(Times::now());
         target.times.usage_count = Some(target.times.usage_count.unwrap_or(0).saturating_add(1));
+        self.unsaved_usage = true;
         Ok(())
+    }
+
+    /// Whether uses recorded by [`Vault::mark_used`] are not saved yet.
+    pub fn has_unsaved_usage(&self) -> bool {
+        self.unsaved_usage
     }
 
     /// The abbreviation table stored in the vault, or the built-in defaults
@@ -556,6 +573,7 @@ impl Vault {
             return Err(error.into());
         }
         self.file_fingerprint = Some(fingerprint(&bytes));
+        self.unsaved_usage = false;
         Ok(())
     }
 
@@ -1180,6 +1198,22 @@ mod tests {
         vault.insert(&sample()).unwrap();
         vault.mark_used(&key("stripe.test.secret_key")).unwrap();
         let loaded = vault.get(&key("stripe.test.secret_key")).unwrap();
+        assert!(loaded.last_used_at.is_some());
+    }
+
+    #[test]
+    fn usage_waits_for_a_save() {
+        let dir = TestDir::new("usage-pending");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+        assert!(!vault.has_unsaved_usage());
+        vault.mark_used(&key("stripe.test.secret_key")).unwrap();
+        assert!(vault.has_unsaved_usage());
+        vault.save_usage().unwrap();
+        assert!(!vault.has_unsaved_usage());
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        let loaded = reopened.get(&key("stripe.test.secret_key")).unwrap();
         assert!(loaded.last_used_at.is_some());
     }
 

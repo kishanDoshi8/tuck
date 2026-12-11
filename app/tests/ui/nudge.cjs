@@ -78,6 +78,9 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   check("the note is not saved while the nudge shows", !(await writes()).some((t) => t.includes("fake-password")));
   if (shots) await page.screenshot({ path: `${shots}/nudge-dark.png` });
 
+  // A click on the message must not take focus from the note, or Esc closes the popup.
+  await page.locator(".nudge").click();
+  check("clicking the nudge keeps focus in the note", (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Note");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(100);
   check("Esc keeps it in the note, saves, popup stays open", (await page.locator(".nudge").count()) === 0 &&
@@ -119,6 +122,15 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   check("Esc in the key field goes back to the note, nudge stays", (await page.locator(".nudge").count()) === 1 &&
     (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Note");
   await page.keyboard.press("Escape");
+  check("Esc keeps the secret in the note", (await page.locator(".nudge").count()) === 0);
+  // The same press arriving twice, and Esc held down, must not also close.
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
+  await page.keyboard.down("Escape");
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  check("going back with Esc does not also close the popup", !(await page.evaluate(() => window.__calls)).includes("hide"));
+  // A second press, not the one that just went back (see SAME_PRESS_MS in Popup).
+  await page.waitForTimeout(350);
   await page.keyboard.press("Escape");
   check("then Esc closes the popup", (await page.evaluate(() => window.__calls)).includes("hide"));
   await browser.close();

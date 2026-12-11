@@ -70,3 +70,19 @@ export function disableBrowserShortcuts() {
     if (!isEditable(event.target)) event.preventDefault();
   });
 }
+
+/** What can hold keyboard focus, or should keep a click (text, links, lists). */
+const KEEPS_CLICK = "input, textarea, select, button, a[href], [tabindex], [contenteditable]";
+
+/**
+ * For a popup's `onMouseDown`: a click on a part that cannot take focus (a
+ * message, a legend, empty space) leaves focus where it was. Without this the
+ * browser moves focus to the page body, and the next Esc no longer reaches the
+ * field that would use it (the secrets nudge keeps its secret in the note): it
+ * closes the popup instead. The click itself still happens.
+ */
+export function keepFocusOnClick(event: { target: EventTarget | null; preventDefault(): void }) {
+  if (event.target instanceof Element && !event.target.closest(KEEPS_CLICK)) {
+    event.preventDefault();
+  }
+}

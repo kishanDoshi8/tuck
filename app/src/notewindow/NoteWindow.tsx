@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getStatus, type Status } from "../shared/api";
+import { keepFocusOnClick } from "../shared/browserKeys";
 import { UnlockView } from "../shared/UnlockView";
 import { NotesView } from "../popup/NotesView";
 
@@ -64,7 +65,7 @@ export function NoteWindow() {
   const showUnlock = unlocking && status !== null && !unlocked;
 
   return (
-    <main className="popup note-window">
+    <main className="popup note-window" onMouseDown={keepFocusOnClick}>
       {showUnlock && (
         <div className="view">
           <UnlockView

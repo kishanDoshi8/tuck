@@ -313,10 +313,12 @@ impl AppState {
         Ok(Some((password, quick.entered_at)))
     }
 
-    /// Closes the vault; the key and decrypted entries are dropped.
+    /// Closes the vault; the key and decrypted entries are dropped. Uses
+    /// not saved yet are saved first.
     pub fn lock_vault(&self) {
         self.lock_epoch.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut vault) = self.vault.lock() {
+            save_usage_of(vault.as_mut());
             *vault = None;
         }
         if let Ok(mut activity) = self.activity.lock() {
@@ -324,9 +326,28 @@ impl AppState {
         }
     }
 
+    /// Saves the uses recorded since the last save (last used, use count),
+    /// if any, without counting as use for the idle lock.
+    pub fn save_usage(&self) {
+        if let Ok(mut vault) = self.vault.lock() {
+            save_usage_of(vault.as_mut());
+        }
+    }
+
     /// When the open vault was unlocked and last used, without counting
     /// this call as use.
     pub fn activity(&self) -> Option<Activity> {
         self.activity.lock().ok().and_then(|activity| *activity)
+    }
+}
+
+/// Uses only rank search results, so a failed save is logged, not shown; the
+/// next save tries again.
+fn save_usage_of(vault: Option<&mut Vault>) {
+    if let Some(vault) = vault
+        && vault.has_unsaved_usage()
+        && let Err(error) = vault.save_usage()
+    {
+        log::error(&format!("cannot save item use: {error}"));
     }
 }

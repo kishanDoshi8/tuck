@@ -40,7 +40,10 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 
 - [ ] Ctrl+Tab and Ctrl+Shift+Tab switch between Search, Save and Notes, and
       each keeps what was typed; the hotkey of the view showing closes the popup.
-- [ ] Ctrl+/ lists the shortcuts; Esc goes back to the view.
+- [ ] Ctrl+/ lists the shortcuts; Esc goes back to the view and the popup
+      stays open; a second Esc closes it.
+- [ ] Task Manager, tuck's WebView2 processes: their memory drops a few
+      seconds after the popup hides, and the hotkey still opens it at once.
 - [ ] In Save, Ctrl+Shift+Enter saves and stays open with the key at its
       parent (`demo.local.`); a second value saves the same way.
 - [ ] Ctrl+Alt+N opens Notes while the vault is locked, and it says Not

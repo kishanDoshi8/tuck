@@ -161,7 +161,11 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
     await page.keyboard.press("Control+/");
     check("shortcut list has Save and add another", (await page.locator(".shortcut-list").innerText()).includes("Save and add another"));
     await page.keyboard.press("Escape");
-
+    // The same press arriving twice must not also close the popup.
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
+    check("closing the list with Esc does not also close the popup", !(await calls()).includes("hide"));
+    // A second press, not the one that just went back (see SAME_PRESS_MS in Popup).
+    await page.waitForTimeout(350);
     await page.keyboard.press("Escape");
     check("Esc closes the popup", (await calls()).includes("hide"));
     await page.close();
