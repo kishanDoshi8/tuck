@@ -7,6 +7,12 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- First run: while the vault is empty, the popup and the management window show
+  a short "Get started" guide with your own hotkeys, and the create-vault form
+  says a forgotten master password cannot be recovered.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added

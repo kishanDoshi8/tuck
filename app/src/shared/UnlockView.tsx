@@ -162,6 +162,11 @@ export function UnlockView({
         </div>
         <h1 role="status">{title}</h1>
         <p className="path">{vaultPath}</p>
+        {mode === "create" && (
+          <p className="create-note">
+            Write it down somewhere safe: a forgotten master password cannot be recovered.
+          </p>
+        )}
         {error && <p className="status status-error">{error}</p>}
       </div>
       <footer className="legend">

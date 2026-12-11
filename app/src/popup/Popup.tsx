@@ -209,6 +209,7 @@ export function Popup() {
                 focusKey={focusKey}
                 onLocked={lockedWhileOpen}
                 onShowShortcuts={toggleList}
+                hotkeys={{ find: status.hotkey, save: status.saveHotkey, notes: status.notesHotkey }}
               />
             </div>
           )}

@@ -792,3 +792,13 @@
   padding: 0;
   list-style: none;
 }
+
+.empty-pane .getting-started {
+  flex: none;
+  max-width: 560px;
+  font-size: 14px;
+}
+
+.empty-pane .getting-started p {
+  margin: 0 0 4px;
+}

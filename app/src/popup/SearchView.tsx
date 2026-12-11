@@ -12,6 +12,7 @@ import {
   typeLabel,
 } from "../shared/api";
 import { HighlightedKey } from "../shared/HighlightedKey";
+import { GettingStarted, type Hotkeys } from "../shared/GettingStarted";
 import { Hint, Kbd, ShortcutsHint } from "../shared/Kbd";
 import { LockIcon, SearchIcon } from "../shared/icons";
 
@@ -28,6 +29,8 @@ interface Props {
   focusKey: number;
   onLocked: () => void;
   onShowShortcuts: () => void;
+  /** For the first-time guide while the vault is empty. */
+  hotkeys: Hotkeys;
 }
 
 interface Revealed {
@@ -39,7 +42,7 @@ interface Revealed {
 const SKELETON_DELAY_MS = 150;
 const SKELETON_WIDTHS = [46, 62, 38];
 
-export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Props) {
+export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkeys }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
   // Filters the backend found in the query, shown as chips.
@@ -164,6 +167,9 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Prop
   }
 
   const selectedItem = items[selected] as ItemSummary | undefined;
+  // An empty query lists every item, so no results for it means an empty
+  // vault: the first-time guide shows in place of the list.
+  const vaultEmpty = loaded && !error && items.length === 0 && query.trim() === "";
 
   async function onLock() {
     setRevealed(null);
@@ -203,9 +209,9 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Prop
         </button>
       </div>
 
-      {query.trim() === "" && <FilterHint />}
+      {query.trim() === "" && !vaultEmpty && <FilterHint />}
 
-      <ul className="results" ref={listRef}>
+      <ul className="results" ref={listRef} hidden={vaultEmpty}>
         {items.map((item, index) => {
           const isSelected = index === selected;
           const isRevealed = revealed?.key === item.key;
@@ -249,10 +255,15 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts }: Prop
           );
         })}
         {!loaded && slow && <SkeletonRows />}
-        {loaded && items.length === 0 && !error && (
-          <li className="empty">{query ? "No matches" : "The vault is empty"}</li>
-        )}
+        {loaded && items.length === 0 && !error && !vaultEmpty && <li className="empty">No matches</li>}
       </ul>
+      {vaultEmpty && (
+        <GettingStarted hotkeys={hotkeys}>
+          <p>
+            Or try it now: <Kbd>Ctrl</Kbd> <Kbd>Tab</Kbd> switches to Save.
+          </p>
+        </GettingStarted>
+      )}
 
       {(error || notice) && (
         <p className={error ? "status status-error" : "status"} role="status">

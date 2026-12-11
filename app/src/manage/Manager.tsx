@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { errorCode, errorText, getStatus, listItems, lock, type Status, type TreeItem } from "../shared/api";
+import { GettingStarted, type Hotkeys } from "../shared/GettingStarted";
 import { UnlockView } from "../shared/UnlockView";
 import { AddItems } from "./AddItems";
 import { BranchDetails } from "./BranchDetails";
@@ -52,7 +53,12 @@ export function Manager() {
       </main>
     );
   }
-  return <Workspace onLocked={onLocked} />;
+  return (
+    <Workspace
+      onLocked={onLocked}
+      hotkeys={{ find: status.hotkey, save: status.saveHotkey, notes: status.notesHotkey }}
+    />
+  );
 }
 
 /** What the right pane shows. */
@@ -68,7 +74,7 @@ function initialPane(): Pane {
   return select ? { kind: "item", path: select } : { kind: "none" };
 }
 
-function Workspace({ onLocked }: { onLocked: () => void }) {
+function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotkeys }) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<TreeItem[]>([]);
   const [filters, setFilters] = useState<string[]>([]);
@@ -289,21 +295,42 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
             onRenameBranch={() => showItem(pane.path, "branch")}
           />
         ) : (
-          <EmptyPane count={items.length} filtering={query.trim() !== ""} />
+          <EmptyPane count={items.length} filtering={query.trim() !== ""} hotkeys={hotkeys} onAdd={startAdding} />
         )}
       </div>
     </main>
   );
 }
 
-function EmptyPane({ count, filtering }: { count: number; filtering: boolean }) {
+function EmptyPane({
+  count,
+  filtering,
+  hotkeys,
+  onAdd,
+}: {
+  count: number;
+  filtering: boolean;
+  hotkeys: Hotkeys;
+  onAdd: () => void;
+}) {
+  if (count === 0 && !filtering) {
+    return (
+      <section className="details empty-pane">
+        <GettingStarted hotkeys={hotkeys}>
+          <p>
+            Or add several here:{" "}
+            <button type="button" className="link" onClick={onAdd}>
+              Quick add
+            </button>
+            .
+          </p>
+        </GettingStarted>
+      </section>
+    );
+  }
   return (
     <section className="details empty-pane">
-      <p>
-        {count === 0 && !filtering
-          ? "Nothing saved yet. Use + to add items, or copy a value and press the save hotkey."
-          : "Select an item to see and edit it, or use + to add items."}
-      </p>
+      <p>Select an item to see and edit it, or use + to add items.</p>
       <p className="field-help">
         <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> move,{" "}
         <kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> close and open branches,{" "}
