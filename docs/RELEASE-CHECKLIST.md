@@ -15,6 +15,9 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] `THIRD-PARTY-NOTICES.txt` is in the install folder, next to `tuck.exe`.
 - [ ] The first unlock creates a vault in `Documents\tuck` with a fake master
       password.
+- [ ] The create form says a forgotten password cannot be recovered; after
+      creating, Search shows "Get started" with the real hotkeys, and it is gone
+      after the first save.
 
 ## Save and find
 
