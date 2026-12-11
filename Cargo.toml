@@ -86,3 +86,9 @@ expect_used = "warn"
 # default 64 MiB cost), so optimize it even in debug builds.
 [profile.dev.package.rust-argon2]
 opt-level = 3
+
+# The shipped app: whole-program optimization makes the binary smaller (less
+# to load and keep in memory) at the cost of slower release builds.
+[profile.release]
+lto = true
+codegen-units = 1

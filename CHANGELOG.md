@@ -19,6 +19,16 @@ things).
   takes focus from the field, so Esc does what that field says (for example,
   keeping a pasted secret in the note) instead of closing the popup.
 
+### Changed
+
+- Copying an item no longer rewrites the vault file each time. Each write runs
+  the key derivation again (about half a second and 64 MiB); last-used times
+  are now saved after 30 seconds without use, when the vault locks, or when
+  tuck quits.
+- Search does less work per keystroke in large vaults, the popup no longer
+  loads the management window's code, and the app binary is about a third
+  smaller.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added
