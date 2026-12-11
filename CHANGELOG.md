@@ -7,6 +7,8 @@ things).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-11
+
 ### Added
 
 - First run: while the vault is empty, the popup and the management window show
@@ -253,7 +255,8 @@ First pre-release, for Windows 10 and 11. Not audited; do not store real secrets
 - Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
   delete, and settings.
 
-[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/kishanDoshi8/tuck/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/kishanDoshi8/tuck/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kishanDoshi8/tuck/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/kishanDoshi8/tuck/compare/v0.2.0...v0.2.1
