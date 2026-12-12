@@ -213,6 +213,10 @@ export const updateItem = (key: string, update: ItemUpdate) =>
 export const renameBranch = (from: string, to: string) =>
   invoke<number>("rename_branch", { from, to });
 export const deleteItem = (key: string) => invoke<void>("delete_item", { key });
+/** The key the last delete removed, while it can still be undone. */
+export const undoableDelete = () => invoke<string | null>("undoable_delete");
+/** Brings back the last deleted item; returns its key. */
+export const undoDelete = () => invoke<string>("undo_delete");
 
 export type UnlockPreset = "convenient" | "balanced" | "strict";
 

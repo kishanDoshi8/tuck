@@ -82,7 +82,9 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   OneDrive when it notices it).
 - Old values after an edit: the previous versions of an item (up to 10) stay in
   the vault's KeePass history, encrypted like the rest of the file, so a value can
-  be recovered after an accidental overwrite. To remove a leaked value for good,
+  be recovered after an accidental overwrite. A delete can be undone until anything
+  else is saved or the vault locks: until then the vault as it was before the delete
+  stays in memory, like the open vault. To remove a leaked value for good,
   delete the item and save it again, or clear its history in KeePassXC. The rolling
   backups next to the vault also keep earlier versions.
 - **Changing the master password** (Settings) needs the current one, and deletes the

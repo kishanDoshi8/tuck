@@ -5,7 +5,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { errorCode, errorText, getStatus, listItems, lock, type Status, type TreeItem } from "../shared/api";
+import {
+  errorCode,
+  errorText,
+  getStatus,
+  listItems,
+  lock,
+  undoDelete,
+  undoableDelete,
+  type Status,
+  type TreeItem,
+} from "../shared/api";
+import { Kbd } from "../shared/Kbd";
 import { GettingStarted, type Hotkeys } from "../shared/GettingStarted";
 import { UnlockView } from "../shared/UnlockView";
 import { AddItems } from "./AddItems";
@@ -93,6 +104,9 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
   const dirty = useRef(false);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
+  // The item the last delete removed, while the vault can still put it back
+  // (until anything else is saved, here or from the popup).
+  const [undoKey, setUndoKey] = useState<string | null>(null);
 
   const onDirty = useCallback((value: boolean) => {
     dirty.current = value;
@@ -138,6 +152,26 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
     };
   }, [query, version, onLocked]);
 
+  useEffect(() => {
+    let current = true;
+    undoableDelete().then(
+      (key) => current && setUndoKey(key),
+      () => current && setUndoKey(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [version]);
+
+  const undo = useCallback(() => {
+    guard(() => {
+      undoDelete().then(
+        (key) => showItem(key),
+        (e) => setError(errorText(e)),
+      );
+    });
+  }, [guard, showItem]);
+
   // Typing a filter selects the best match, unless that would drop edits.
   // Quick add stays open: the filter is then for checking what exists.
   const best = items[0]?.key;
@@ -171,11 +205,15 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
         event.preventDefault();
         filterRef.current?.focus();
         filterRef.current?.select();
+      } else if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "z" && undoKey && !inTextField(event)) {
+        // In a text field Ctrl+Z undoes typing, as everywhere.
+        event.preventDefault();
+        undo();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [undoKey, undo]);
 
   const nodes = useMemo(() => buildTree(items), [items]);
   const selectedPath = pane.kind === "item" || pane.kind === "branch" ? pane.path : null;
@@ -259,6 +297,21 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
           </div>
         )}
 
+        {undoKey && (
+          <div className="action-bar undo-bar" role="status">
+            <span className="action-text">
+              Deleted <code>{undoKey}</code>.
+            </span>
+            <span className="hint-item">
+              <Kbd>Ctrl</Kbd>
+              <Kbd>Z</Kbd>
+            </span>
+            <button type="button" className="button" onClick={undo}>
+              Undo
+            </button>
+          </div>
+        )}
+
         {pane.kind === "settings" ? (
           <SettingsPage />
         ) : pane.kind === "add" ? (
@@ -338,5 +391,15 @@ function EmptyPane({
         <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">F</kbd> filter.
       </p>
     </section>
+  );
+}
+
+/** Whether a key press is typing in a text field, where Ctrl+Z is the field's. */
+function inTextField(event: KeyboardEvent): boolean {
+  const target = event.target;
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(target.type)) ||
+    (target instanceof HTMLElement && target.isContentEditable)
   );
 }

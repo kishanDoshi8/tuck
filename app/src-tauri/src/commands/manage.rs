@@ -253,8 +253,9 @@ pub async fn rename_branch(
     Ok(count)
 }
 
-/// Deletes the item for good (there is no trash yet); the window asks first.
-/// The vault's rolling backups still hold it until they rotate out.
+/// Deletes the item; the window asks first. It can be undone until the next
+/// save (`undo_delete`), and the vault's rolling backups still hold it until
+/// they rotate out.
 #[tauri::command]
 pub async fn delete_item(
     app: AppHandle,
@@ -265,10 +266,31 @@ pub async fn delete_item(
     {
         let mut guard = state.vault()?;
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-        vault.change_and_save(|vault| vault.remove(&key))?;
+        vault.delete_and_save(&key)?;
     }
     super::notify_changed(&app);
     Ok(())
+}
+
+/// The key of the item the last delete removed, while it can be undone
+/// (nothing saved since). Asked again after every change.
+#[tauri::command]
+pub fn undoable_delete(state: State<'_, AppState>) -> CommandResult<Option<String>> {
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    Ok(vault.undoable_delete().map(ToString::to_string))
+}
+
+/// Brings back the item the last delete removed; returns its key.
+#[tauri::command]
+pub async fn undo_delete(app: AppHandle, state: State<'_, AppState>) -> CommandResult<String> {
+    let key = {
+        let mut guard = state.vault()?;
+        let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+        vault.undo_delete()?
+    };
+    super::notify_changed(&app);
+    Ok(key.to_string())
 }
 
 /// The item as it will be saved: `entry` with the form's fields applied.
