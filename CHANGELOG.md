@@ -14,6 +14,8 @@ things).
   under the new password.
 - Manage: undo a delete. After deleting an item, a bar offers Undo (Ctrl+Z)
   until anything else is saved; it brings the item back exactly as it was.
+- Settings: a tip under the hotkeys suggests one-handed hotkeys such as
+  Ctrl+` (the key under Esc), and says what they take away from other apps.
 
 ## [0.3.3] - 2026-12-11
 

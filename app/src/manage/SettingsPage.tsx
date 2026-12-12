@@ -83,6 +83,11 @@ export function SettingsPage() {
           <HotkeyField label="Save" mode="save" value={settings.saveHotkey} onSaved={reload} />
           <HotkeyField label="Notes" mode="notes" value={settings.notesHotkey} onSaved={reload} />
         </div>
+        <p className="field-help hotkey-tip">
+          Tip: a hotkey you can press with one hand is quicker, such as <code>Ctrl+`</code> (the
+          key under Esc) or a function key. A hotkey works in every app, so it takes the
+          combination away from apps that use it, like the terminal shortcut in code editors.
+        </p>
 
         <h2>Unlock</h2>
         <div className="presets" role="radiogroup" aria-label="Unlock preset">

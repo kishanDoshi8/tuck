@@ -833,3 +833,9 @@
   border-top: none;
   border-bottom: 1px solid var(--border);
 }
+
+/* As wide as the hotkey fields, so the tip reads as part of them. */
+.hotkey-tip {
+  max-width: 404px;
+  margin-top: 10px;
+}
