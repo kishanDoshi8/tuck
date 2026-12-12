@@ -42,6 +42,36 @@ pub async fn create_vault(state: State<'_, AppState>, password: String) -> Comma
     Ok(())
 }
 
+/// Changes the master password of the open vault (Settings). Returns the old
+/// backups that could not be deleted, which the user should delete by hand:
+/// they still open with the old password.
+#[tauri::command]
+pub async fn change_password(
+    state: State<'_, AppState>,
+    current_password: String,
+    new_password: String,
+) -> CommandResult<Vec<String>> {
+    let current_password = Zeroizing::new(current_password);
+    let new_password = Zeroizing::new(new_password);
+    if new_password.is_empty() {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            "the new master password must not be empty",
+        ));
+    }
+    let left = {
+        let mut guard = state.vault()?;
+        let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+        vault.change_password(&current_password, &new_password)?
+    };
+    // The password kept for Windows Hello is the old one now: keep the new
+    // one instead, if the unlock preset allows it.
+    state.forget_quick_unlock();
+    state.remember_for_quick_unlock(&new_password, SystemTime::now());
+    crate::log::info("master password changed");
+    Ok(left.iter().map(|path| path.display().to_string()).collect())
+}
+
 #[tauri::command]
 pub async fn unlock(state: State<'_, AppState>, password: String) -> CommandResult<()> {
     let password = Zeroizing::new(password);

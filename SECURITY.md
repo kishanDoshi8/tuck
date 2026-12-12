@@ -85,6 +85,10 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   be recovered after an accidental overwrite. To remove a leaked value for good,
   delete the item and save it again, or clear its history in KeePassXC. The rolling
   backups next to the vault also keep earlier versions.
+- **Changing the master password** (Settings) needs the current one, and deletes the
+  rolling backups, which still open with the old password; one backup of the new file
+  is kept. Copies made elsewhere (a cloud folder's version history, other backups)
+  still open with the old password.
 
 ### Known limitations and open questions
 

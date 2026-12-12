@@ -110,6 +110,7 @@ fn main() -> anyhow::Result<()> {
             commands::app::status,
             commands::vault::create_vault,
             commands::vault::unlock,
+            commands::vault::change_password,
             commands::vault::lock,
             commands::items::search,
             commands::items::copy,

@@ -42,6 +42,9 @@ interface SearchResults {
 export const getStatus = () => invoke<Status>("status");
 export const createVault = (password: string) => invoke<void>("create_vault", { password });
 export const unlock = (password: string) => invoke<void>("unlock", { password });
+/** Returns the old backups that could not be deleted (normally none). */
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  invoke<string[]>("change_password", { currentPassword, newPassword });
 export const lock = () => invoke<void>("lock");
 export const search = (query: string) => invoke<SearchResults>("search", { query });
 /** Enter (close = true) or Ctrl+Enter (close = false). */
