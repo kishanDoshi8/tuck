@@ -542,6 +542,49 @@ impl Vault {
         result
     }
 
+    /// Changes the master password. `current` must open the vault file as
+    /// it is on disk, so a vault left unlocked cannot be taken over. The
+    /// vault is saved under `new`, with the file's key derivation settings.
+    ///
+    /// The rolling backups are encrypted with the old password, often the
+    /// reason for changing it, so they are deleted and replaced by one backup
+    /// of the new file. Returns the old backups that could not be deleted
+    /// (normally none), so the user can delete them by hand.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::WrongPassword`] if `current` does not open the file;
+    /// [`StoreError::ChangedOnDisk`] if another program changed the file;
+    /// I/O and save errors. On any error the password is unchanged.
+    pub fn change_password(
+        &mut self,
+        current: &str,
+        new: &str,
+    ) -> Result<Vec<PathBuf>, StoreError> {
+        self.check_unchanged_on_disk()?;
+        let bytes = fs::read(&self.path)?;
+        Database::parse(&bytes, DatabaseKey::new().with_password(current))?;
+
+        let old_key = std::mem::replace(&mut self.key, DatabaseKey::new().with_password(new));
+        if let Err(error) = self.write(false) {
+            self.key = old_key;
+            return Err(error);
+        }
+
+        let mut left = Vec::new();
+        for number in 1..=BACKUP_COUNT {
+            let backup = backup_path(&self.path, number);
+            if backup.exists() && fs::remove_file(&backup).is_err() {
+                left.push(backup);
+            }
+        }
+        // Best effort: without it the next save makes the first backup.
+        if left.is_empty() {
+            let _ = fs::copy(&self.path, backup_path(&self.path, 1));
+        }
+        Ok(left)
+    }
+
     /// Like [`Vault::save`], but keeps the backups as they are. For changes
     /// that only record use (last used, usage count): copying an item many
     /// times must not push real edits out of the rolling backups.
@@ -1232,6 +1275,69 @@ mod tests {
         }
         assert!(!backup_path(&path, BACKUP_COUNT + 1).exists());
         assert!(!temp_path(&path).exists());
+    }
+
+    #[test]
+    fn change_password_reopens_only_with_the_new_one() {
+        let dir = TestDir::new("change-password");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+        let left = vault
+            .change_password(PASSWORD, "fake-password-456")
+            .unwrap();
+        assert!(left.is_empty());
+
+        let path = dir.vault_path();
+        assert!(matches!(
+            Vault::open(&path, PASSWORD),
+            Err(StoreError::WrongPassword)
+        ));
+        let reopened = Vault::open(&path, "fake-password-456").unwrap();
+        assert!(reopened.get(&key("stripe.test.secret_key")).is_some());
+        // Later saves use the new password too.
+        vault.mark_used(&key("stripe.test.secret_key")).unwrap();
+        vault.save_usage().unwrap();
+        Vault::open(&path, "fake-password-456").unwrap();
+    }
+
+    #[test]
+    fn change_password_needs_the_current_one() {
+        let dir = TestDir::new("change-password-wrong");
+        let mut vault = create(&dir);
+        let before = fs::read(dir.vault_path()).unwrap();
+        assert!(matches!(
+            vault.change_password("fake-wrong-password", "fake-password-456"),
+            Err(StoreError::WrongPassword)
+        ));
+        assert_eq!(fs::read(dir.vault_path()).unwrap(), before);
+        // Still saves under the old password.
+        vault.save().unwrap();
+        Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+    }
+
+    #[test]
+    fn change_password_replaces_the_old_backups() {
+        let dir = TestDir::new("change-password-backups");
+        let mut vault = create(&dir);
+        for _ in 0..3 {
+            vault.save().unwrap();
+        }
+        let path = dir.vault_path();
+        assert!(backup_path(&path, 3).exists());
+
+        vault
+            .change_password(PASSWORD, "fake-password-456")
+            .unwrap();
+        for number in 2..=BACKUP_COUNT {
+            assert!(!backup_path(&path, number).exists(), "backup {number}");
+        }
+        let backup = backup_path(&path, 1);
+        assert!(matches!(
+            Vault::open(&backup, PASSWORD),
+            Err(StoreError::WrongPassword)
+        ));
+        Vault::open(&backup, "fake-password-456").unwrap();
     }
 
     #[test]

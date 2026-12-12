@@ -1,8 +1,10 @@
 // Settings: the fields of config.json. Hotkeys, the unlock preset and the
 // key tips and the notes folder apply at once; the vault path applies after a
 // restart.
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
+  changePassword,
+  errorCode,
   errorText,
   getSettings,
   restartApp,
@@ -105,6 +107,9 @@ export function SettingsPage() {
             Windows Hello is not set up on this PC, so tuck asks for the master password instead.
           </p>
         )}
+
+        <h2>Master password</h2>
+        <PasswordForm />
 
         <h2>Startup</h2>
         <label className="field field-check">
@@ -298,6 +303,89 @@ function PathField({ value, button, onSave }: PathFieldProps) {
       <button type="submit" className="button" disabled={!changed}>
         {button}
       </button>
+    </form>
+  );
+}
+
+/** Changing the master password: the current one, then the new one twice. */
+function PasswordForm() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<string[] | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setDone(null);
+    if (!current || !next) {
+      setError("Type the current password and a new one.");
+      return;
+    }
+    if (next !== repeat) {
+      setError("The new passwords do not match.");
+      return;
+    }
+    if (next === current) {
+      setError("The new password is the same as the current one.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const left = await changePassword(current, next);
+      setCurrent("");
+      setNext("");
+      setRepeat("");
+      setDone(left);
+    } catch (e) {
+      setError(errorCode(e) === "wrongPassword" ? "The current password is wrong." : errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="password-form" onSubmit={(e) => void submit(e)}>
+      <p className="field-help">
+        Write the new password down somewhere safe: like the current one, it cannot be recovered.
+        Backups made with the current password are deleted.
+      </p>
+      <label className="field">
+        <span className="field-name">Current</span>
+        <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="off" />
+      </label>
+      <label className="field">
+        <span className="field-name">New</span>
+        <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="off" />
+      </label>
+      <label className="field">
+        <span className="field-name">Repeat new</span>
+        <input type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} autoComplete="off" />
+      </label>
+      <div className="field">
+        <button type="submit" className="button" disabled={busy}>
+          {busy ? "Changing…" : "Change password"}
+        </button>
+      </div>
+      {error && <p className="status-error">{error}</p>}
+      {done && done.length === 0 && <p className="password-done">Master password changed.</p>}
+      {done && done.length > 0 && (
+        <div className="status-error">
+          <p>
+            Master password changed, but these backups could not be deleted. They still open with the
+            old password, so delete them yourself:
+          </p>
+          <ul>
+            {done.map((path) => (
+              <li key={path}>
+                <code>{path}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </form>
   );
 }

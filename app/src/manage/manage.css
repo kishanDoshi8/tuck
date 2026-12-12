@@ -381,6 +381,7 @@
 /* Inputs: Windows 11 text boxes, with an accent underline when focused. */
 .details input:not([type]),
 .details input[type="text"],
+.details input[type="password"],
 .details select,
 .details textarea {
   min-width: 0;
@@ -800,5 +801,29 @@
 }
 
 .empty-pane .getting-started p {
+  margin: 0 0 4px;
+}
+
+/* Settings, Master password: three password fields and a button. */
+.password-form {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 280px);
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.password-form > .field-help,
+.password-form > .password-done,
+.password-form > .status-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.password-form .field > input {
+  justify-self: stretch;
+}
+
+.password-form .status-error p,
+.password-form .status-error ul {
   margin: 0 0 4px;
 }

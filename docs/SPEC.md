@@ -256,9 +256,10 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 - **Rename a branch:** the branch pane also renames all its items at once (`acme` to `acme-corp` renames `acme`, `acme.staging.token`, …). If any new key is taken, nothing changes. Each item keeps its old key in its history, as a single rename does.
 - **Delete:** Delete… (or the Delete key outside text fields) asks first, then removes the item for good. There is no trash yet; the vault's rolling backups still hold it until they rotate out.
 - **Settings:** the fields of config.json. Hotkeys are set by pressing the combination (the current hotkeys are off while recording); it needs Ctrl, Alt or Win, unless the key is a function key, since a Shift-only hotkey would swallow typed capitals; the new one is registered before the old one is released, so a hotkey that Windows or another app owns is reported at once and the old one keeps working. Hotkeys, the unlock preset and the save popup's key tips apply at once; a preset without quick unlock also forgets the kept password. The vault path applies after a restart, which the page offers.
+- **Master password:** current password, new password twice, **Change password**. The current password must open the vault file as it is on disk, so someone at a PC left unlocked cannot take the vault over. The vault is saved under the new password with its key derivation settings unchanged. The rolling backups are encrypted with the old password, which may be why it is being changed, so they are deleted and replaced by one backup of the new file; a backup that cannot be deleted (a file held by sync) is listed for the user to delete. The password kept for Windows Hello is replaced by the new one. Like the old one, the new password cannot be recovered.
 - **Startup:** "Start with Windows" (on by default) runs tuck in the tray at sign-in, once a vault exists.
 - **Troubleshooting:** "Open log folder" shows the error log (see "Running in the background"). Problems found at startup are shown at the top of the page.
-- **Later:** clipboard clear time, the abbreviation table and changing the master password, which live in the vault; drag-and-drop reorganizing.
+- **Later:** clipboard clear time and the abbreviation table, which live in the vault; drag-and-drop reorganizing.
 
 ## Notes
 

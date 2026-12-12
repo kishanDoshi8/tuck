@@ -7,6 +7,12 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Settings: change the master password. It needs the current one; the rolling
+  backups, which still open with the old password, are replaced by one backup
+  under the new password.
+
 ## [0.3.3] - 2026-12-11
 
 0.3.2 was tagged but never built or released (the tag was on a commit that
