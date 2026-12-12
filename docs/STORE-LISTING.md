@@ -88,12 +88,12 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.3.3:
+Draft for 0.3.4:
 
 ```
-Getting started: a new, empty vault shows a short guide with your own hotkeys, so your first save and search take seconds.
-Esc goes one step back: leaving the shortcut list or keeping a pasted secret in a note no longer closes the popup too.
-Lighter and faster: copying no longer rewrites the vault each time, the hidden popup uses less memory, and the app is about a third smaller.
+Change your master password in Settings.
+Deleted something by mistake? Undo it right away with Ctrl+Z or the Undo button.
+Settings suggests hotkeys you can press with one hand.
 ```
 
 ## GitHub repository "About"
