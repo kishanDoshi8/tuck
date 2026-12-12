@@ -94,7 +94,7 @@ impl From<StoreError> for CommandError {
     fn from(error: StoreError) -> Self {
         let code = match error {
             StoreError::WrongPassword => ErrorCode::WrongPassword,
-            StoreError::NotFound(_) => ErrorCode::NotFound,
+            StoreError::NotFound(_) | StoreError::NothingToUndo => ErrorCode::NotFound,
             StoreError::AlreadyExists(_) | StoreError::Duplicate(_) => ErrorCode::AlreadyExists,
             StoreError::ChangedOnDisk => ErrorCode::ChangedOnDisk,
             StoreError::UnsupportedFormat => ErrorCode::InvalidInput,

@@ -827,3 +827,9 @@
 .password-form .status-error ul {
   margin: 0 0 4px;
 }
+
+/* After a delete, until anything else is saved. */
+.undo-bar {
+  border-top: none;
+  border-bottom: 1px solid var(--border);
+}

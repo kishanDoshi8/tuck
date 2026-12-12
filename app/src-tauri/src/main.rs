@@ -129,6 +129,8 @@ fn main() -> anyhow::Result<()> {
             commands::manage::update_item,
             commands::manage::rename_branch,
             commands::manage::delete_item,
+            commands::manage::undoable_delete,
+            commands::manage::undo_delete,
             commands::settings::get_settings,
             commands::settings::set_hotkey,
             commands::settings::suspend_hotkeys,

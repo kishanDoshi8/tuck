@@ -95,6 +95,10 @@ pub enum StoreError {
     /// No item with this key.
     #[error("no item has the key {0}")]
     NotFound(String),
+    /// [`Vault::undo_delete`] with no delete to undo: none since the vault
+    /// was opened, or something was saved after it.
+    #[error("there is no delete to undo")]
+    NothingToUndo,
     /// The in-memory database lost a group or entry it just had. A bug.
     #[error("vault structure is inconsistent")]
     Inconsistent,
@@ -212,6 +216,18 @@ pub struct Vault {
     file_fingerprint: Option<u64>,
     /// Uses recorded by [`Vault::mark_used`] that are not in the file yet.
     unsaved_usage: bool,
+    /// The vault as it was before the last delete, kept by
+    /// [`Vault::delete_and_save`] until the next save.
+    undo: Option<UndoDelete>,
+}
+
+/// What [`Vault::undo_delete`] puts back. The whole database, not the one
+/// entry: a delete also drops the entry's attachments and icon references and
+/// records it as deleted, and putting back a copy of the entry would miss
+/// those. Lives only in memory, like the open vault, and goes with it.
+struct UndoDelete {
+    key: Key,
+    db: Database,
 }
 
 impl fmt::Debug for Vault {
@@ -248,6 +264,7 @@ impl Vault {
             key: DatabaseKey::new().with_password(master_password),
             file_fingerprint: None,
             unsaved_usage: false,
+            undo: None,
         };
         vault.save()?;
         Ok(vault)
@@ -278,6 +295,7 @@ impl Vault {
             key,
             file_fingerprint: Some(fingerprint(&bytes)),
             unsaved_usage: false,
+            undo: None,
         })
     }
 
@@ -395,6 +413,47 @@ impl Vault {
         let mut target = self.entry_mut(key)?;
         target.track_changes().remove();
         Ok(())
+    }
+
+    /// Deletes the item and saves, keeping the vault as it was so
+    /// [`Vault::undo_delete`] can bring it back until the next save.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Vault::remove`] and [`Vault::save`]; nothing changes then.
+    pub fn delete_and_save(&mut self, key: &Key) -> Result<(), StoreError> {
+        let before = self.db.clone();
+        self.change_and_save(|vault| vault.remove(key))?;
+        self.undo = Some(UndoDelete {
+            key: key.clone(),
+            db: before,
+        });
+        Ok(())
+    }
+
+    /// The key of the item [`Vault::undo_delete`] would bring back, if any.
+    pub fn undoable_delete(&self) -> Option<&Key> {
+        self.undo.as_ref().map(|undo| &undo.key)
+    }
+
+    /// Undoes the last [`Vault::delete_and_save`] and saves: the vault is put
+    /// back exactly as it was before the delete. Only possible while nothing
+    /// was saved since, so nothing else is undone with it; uses recorded since
+    /// (last used, use count) are dropped. Returns the key brought back.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NothingToUndo`]; save errors, after which the vault and
+    /// the undo stay as they were.
+    pub fn undo_delete(&mut self) -> Result<Key, StoreError> {
+        let undo = self.undo.take().ok_or(StoreError::NothingToUndo)?;
+        let current = std::mem::replace(&mut self.db, undo.db);
+        if let Err(error) = self.save() {
+            let db = std::mem::replace(&mut self.db, current);
+            self.undo = Some(UndoDelete { key: undo.key, db });
+            return Err(error);
+        }
+        Ok(undo.key)
     }
 
     /// Renames every item whose key is `from` or starts with it, replacing
@@ -617,6 +676,12 @@ impl Vault {
         }
         self.file_fingerprint = Some(fingerprint(&bytes));
         self.unsaved_usage = false;
+        // A saved change would be lost by putting back the vault from before
+        // the delete. Saving only uses (no backup) changes nothing worth
+        // keeping, so the undo stays.
+        if backup {
+            self.undo = None;
+        }
         Ok(())
     }
 
@@ -1275,6 +1340,78 @@ mod tests {
         }
         assert!(!backup_path(&path, BACKUP_COUNT + 1).exists());
         assert!(!temp_path(&path).exists());
+    }
+
+    #[test]
+    fn undo_delete_brings_the_item_back() {
+        let dir = TestDir::new("undo-delete");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+        let stripe = key("stripe.test.secret_key");
+        assert!(vault.undoable_delete().is_none());
+
+        vault.delete_and_save(&stripe).unwrap();
+        assert!(vault.get(&stripe).is_none());
+        assert_eq!(vault.undoable_delete(), Some(&stripe));
+        // Copying an item meanwhile does not end the undo.
+        vault.save_usage().unwrap();
+
+        assert_eq!(vault.undo_delete().unwrap(), stripe);
+        assert!(vault.undoable_delete().is_none());
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        let entry = reopened.get(&stripe).unwrap();
+        assert_eq!(entry.value.as_str(), "fake-secret-value-123");
+        assert_eq!(entry.aliases, vec!["pay", "billing"]);
+        assert!(matches!(
+            vault.undo_delete(),
+            Err(StoreError::NothingToUndo)
+        ));
+    }
+
+    #[test]
+    fn a_later_save_ends_the_undo() {
+        let dir = TestDir::new("undo-delete-later");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+        vault
+            .delete_and_save(&key("stripe.test.secret_key"))
+            .unwrap();
+        vault
+            .change_and_save(|vault| {
+                vault.insert(&Entry::new(
+                    key("home.router.ip"),
+                    "192.0.2.1",
+                    ValueKind::Ip,
+                    false,
+                ))
+            })
+            .unwrap();
+        assert!(vault.undoable_delete().is_none());
+        assert!(matches!(
+            vault.undo_delete(),
+            Err(StoreError::NothingToUndo)
+        ));
+        assert!(vault.get(&key("home.router.ip")).is_some());
+    }
+
+    #[test]
+    fn a_failed_undo_keeps_everything() {
+        let dir = TestDir::new("undo-delete-failed");
+        let mut vault = create(&dir);
+        vault.insert(&sample()).unwrap();
+        vault.save().unwrap();
+        let stripe = key("stripe.test.secret_key");
+        vault.delete_and_save(&stripe).unwrap();
+        // Another program changes the file: the undo must not overwrite it.
+        fs::write(dir.vault_path(), b"changed by another program").unwrap();
+        assert!(matches!(
+            vault.undo_delete(),
+            Err(StoreError::ChangedOnDisk)
+        ));
+        assert!(vault.get(&stripe).is_none());
+        assert_eq!(vault.undoable_delete(), Some(&stripe));
     }
 
     #[test]

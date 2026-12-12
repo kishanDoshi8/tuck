@@ -12,6 +12,8 @@ things).
 - Settings: change the master password. It needs the current one; the rolling
   backups, which still open with the old password, are replaced by one backup
   under the new password.
+- Manage: undo a delete. After deleting an item, a bar offers Undo (Ctrl+Z)
+  until anything else is saved; it brings the item back exactly as it was.
 
 ## [0.3.3] - 2026-12-11
 

@@ -412,8 +412,7 @@ export function ItemDetails(props: Props) {
       {confirmDelete ? (
         <footer className="action-bar danger">
           <span className="action-text">
-            Delete <code>{details.key}</code>? tuck has no trash yet; the vault's 5 rolling
-            backups keep it until they rotate out.
+            Delete <code>{details.key}</code>? You can undo it until you save anything else.
           </span>
           <button type="button" className="button" onClick={() => setConfirmDelete(false)}>
             Cancel
