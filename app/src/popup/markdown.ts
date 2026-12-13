@@ -1,8 +1,19 @@
-// Markdown in notes (docs/SPEC.md, "Notes", Formatting): list and checkbox
-// helpers that work on the plain text, and optional formatting drawn over
-// it. The text stays the file's text; nothing is converted. Only the line
-// kinds below are handled, so no Markdown parser is needed.
-import { ChangeSet, EditorSelection, Prec, type ChangeSpec, type EditorState, type Extension, type Line } from "@codemirror/state";
+// Markdown in notes (docs/SPEC.md, "Notes", Formatting): editing helpers that
+// work on the plain text, and optional formatting drawn over it. The text
+// stays the file's text; nothing is converted. Only the line kinds below are
+// handled, so no Markdown parser is needed.
+import { isolateHistory, moveLineDown, moveLineUp } from "@codemirror/commands";
+import {
+  ChangeSet,
+  EditorSelection,
+  EditorState,
+  Prec,
+  type ChangeSpec,
+  type Extension,
+  type Line,
+  type Text,
+  type Transaction,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -13,14 +24,21 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 
-/** One indent step for lists: a tab, like the Tab key types elsewhere. */
+/** One indent step outside code blocks: a tab, like the Tab key types. */
 const INDENT = "\t";
 const TAB_COLUMNS = 4;
+/** The indent step in a code block that has no indented line yet. */
+const CODE_INDENT = "  ";
 
 /** `- `, `* `, `+ `, `1. `, `1) `, each optionally followed by `[ ] ` or `[x] `. */
 const ITEM = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))( +|$)(?:(\[[ xX]\])( +|$))?/;
 const HEADING = /^(#{1,6}) /;
-const FENCE = /^[ \t]*(```|~~~)/;
+const QUOTE = /^> ?/;
+/** `---`, `***` or `___` alone on a line (spaces between allowed). */
+const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** A code fence: its indent, the fence (three or more ` or ~), and the rest
+ * (the language, on an opening fence). */
+const FENCE = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
 
 /** A list item: its parts as offsets into the line. */
 interface Item {
@@ -42,6 +60,8 @@ function parseItem(text: string): Item | null {
   const match = ITEM.exec(text);
   // A bullet needs its space (`-` alone may be the start of `--` or `-5`).
   if (!match || match[5] === "") return null;
+  // `---` and `* * *` are rules, not bullets.
+  if (RULE.test(text)) return null;
   const [whole, indent, bullet, digits, delimiter, , box] = match;
   return {
     indent,
@@ -53,6 +73,11 @@ function parseItem(text: string): Item | null {
     checked: box ? box[1] !== " " : false,
     textFrom: whole.length,
   };
+}
+
+/** The leading spaces and tabs of a line. */
+function leading(text: string): string {
+  return /^[ \t]*/.exec(text)?.[0] ?? "";
 }
 
 /** The width of leading whitespace in columns, a tab counting as four. */
@@ -68,13 +93,170 @@ function nextMarker(item: Item): string {
   return `${item.indent}${marker} ${item.boxFrom >= 0 ? "[ ] " : ""}`;
 }
 
+// ---------------------------------------------------------------------------
+// Code blocks
+
+/** A fenced code block, by line numbers. */
+interface Block {
+  open: number;
+  /** The closing fence's line; null while the block runs to the end. */
+  close: number | null;
+  lang: string;
+}
+
+/**
+ * The code blocks in the text. A fence opens a block; a fence of the same
+ * kind, at least as long and with nothing after it, closes it. Notes are
+ * short, so the whole text is scanned each time.
+ */
+function codeBlocks(doc: Text): Block[] {
+  const blocks: Block[] = [];
+  let current: (Block & { fence: string }) | null = null;
+  for (let n = 1; n <= doc.lines; n += 1) {
+    const text = doc.line(n).text;
+    // Cheap test first: most lines have no fence.
+    if (!text.includes("```") && !text.includes("~~~")) continue;
+    const fence = FENCE.exec(text);
+    if (!fence) continue;
+    const [, , marks, rest] = fence;
+    if (!current) {
+      current = { open: n, close: null, lang: rest.trim().split(/\s/)[0] ?? "", fence: marks };
+      blocks.push(current);
+    } else if (marks[0] === current.fence[0] && marks.length >= current.fence.length && rest.trim() === "") {
+      current.close = n;
+      current = null;
+    }
+  }
+  return blocks;
+}
+
+/** The block whose code (between its fences) includes line `n`. */
+function codeAt(blocks: Block[], n: number): Block | null {
+  return blocks.find((block) => n > block.open && (block.close === null || n < block.close)) ?? null;
+}
+
+/** Whether line `n` is a fence or code, where list and Markdown rules stop. */
+function inCode(state: EditorState, n: number): boolean {
+  return codeBlocks(state.doc).some((block) => n >= block.open && (block.close === null || n <= block.close));
+}
+
+/** The code lines of a block, first and last (last < first: none). */
+function codeLines(doc: Text, block: Block): { first: number; last: number } {
+  return { first: block.open + 1, last: block.close === null ? doc.lines : block.close - 1 };
+}
+
+/** The indent step a code block uses: a tab if a line starts with one, else
+ * the smallest indent in spaces, else two spaces. */
+function codeIndent(doc: Text, block: Block): string {
+  const { first, last } = codeLines(doc, block);
+  let smallest = 0;
+  for (let n = first; n <= last; n += 1) {
+    const lead = leading(doc.line(n).text);
+    if (lead.startsWith("\t")) return "\t";
+    if (lead.length > 0 && (smallest === 0 || lead.length < smallest)) smallest = lead.length;
+  }
+  return smallest > 0 ? " ".repeat(Math.min(smallest, 8)) : CODE_INDENT;
+}
+
+/** The longest common prefix of two strings. */
+function commonPrefix(a: string, b: string): string {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n += 1;
+  return a.slice(0, n);
+}
+
+/**
+ * Pasted lines fitted to where they go in a code block: the indent the lines
+ * share is taken off (the first line counts only if it starts with a space
+ * or tab, as it does when a whole line was copied), and the indent of the
+ * line pasted into is put on lines 2 and after. Blank lines stay empty.
+ */
+export function reindent(pasted: string, indent: string): string {
+  const lines = pasted.split("\n");
+  const counted = lines.slice(1).filter((line) => line.trim() !== "");
+  if (/^[ \t]/.test(lines[0])) counted.push(lines[0]);
+  let shared = counted.length > 0 ? leading(counted[0]) : "";
+  for (const line of counted) shared = commonPrefix(shared, leading(line));
+  return lines
+    .map((line, index) => {
+      if (index === 0) return line.startsWith(shared) ? line.slice(shared.length) : line;
+      if (line.trim() === "") return "";
+      return indent + line.slice(shared.length);
+    })
+    .join("\n");
+}
+
+/**
+ * JSON laid out with two-space indents, each line starting with `base`.
+ * The source must be valid JSON. Strings and numbers are copied as they are
+ * (JSON.stringify would round `0.1000000000000000055` or big IDs), and empty
+ * `{}` and `[]` stay on one line.
+ */
+export function prettyJson(source: string, base: string): string {
+  const step = "  ";
+  let out = base;
+  let depth = 0;
+  let i = 0;
+  const space = (char: string) => char === " " || char === "\t" || char === "\n" || char === "\r";
+  const newline = () => {
+    out += `\n${base}${step.repeat(depth)}`;
+  };
+  while (i < source.length) {
+    const char = source[i];
+    if (space(char)) {
+      i += 1;
+    } else if (char === '"') {
+      let end = i + 1;
+      while (end < source.length && source[end] !== '"') end += source[end] === "\\" ? 2 : 1;
+      out += source.slice(i, end + 1);
+      i = end + 1;
+    } else if (char === "{" || char === "[") {
+      const close = char === "{" ? "}" : "]";
+      let next = i + 1;
+      while (next < source.length && space(source[next])) next += 1;
+      if (source[next] === close) {
+        out += char + close;
+        i = next + 1;
+      } else {
+        out += char;
+        depth += 1;
+        newline();
+        i += 1;
+      }
+    } else if (char === "}" || char === "]") {
+      depth -= 1;
+      newline();
+      out += char;
+      i += 1;
+    } else if (char === ",") {
+      out += ",";
+      newline();
+      i += 1;
+    } else if (char === ":") {
+      out += ": ";
+      i += 1;
+    } else {
+      let end = i;
+      while (end < source.length && !space(source[end]) && !',:{}[]"'.includes(source[end])) end += 1;
+      out += source.slice(i, end);
+      i = end;
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Numbered lists
+
 /**
  * Numbers for the numbered list that `lineNumber` is in, counting on from its
  * first item, so inserting or moving an item never leaves two 3s. A run of
  * items at one indent goes on across blank lines and deeper lines (sub
- * points) and ends at anything else.
+ * points) and ends at anything else. `start` sets where the count starts:
+ * the first item's number (default), 1 when `lineNumber` is the first item,
+ * or the smallest number in the run (after lines were moved around).
  */
-function renumber(state: EditorState, lineNumber: number, firstIsOne = false): ChangeSpec[] {
+function renumber(state: EditorState, lineNumber: number, start: "first" | "one" | "lowest" = "first"): ChangeSpec[] {
   const doc = state.doc;
   const item = parseItem(doc.line(lineNumber).text);
   if (!item || item.bullet) return [];
@@ -82,63 +264,85 @@ function renumber(state: EditorState, lineNumber: number, firstIsOne = false): C
   const sameRun = (line: Line): "item" | "skip" | "end" => {
     if (line.text.trim() === "") return "skip";
     const other = parseItem(line.text);
-    const otherLevel = columns(other ? other.indent : (/^[ \t]*/.exec(line.text)?.[0] ?? ""));
+    const otherLevel = columns(other ? other.indent : leading(line.text));
     if (otherLevel > level) return "skip";
     return other && !other.bullet && otherLevel === level ? "item" : "end";
   };
-  let start = lineNumber;
+  let first = lineNumber;
   for (let n = lineNumber - 1; n >= 1; n -= 1) {
     const kind = sameRun(doc.line(n));
     if (kind === "end") break;
-    if (kind === "item") start = n;
+    if (kind === "item") first = n;
   }
-  const changes: ChangeSpec[] = [];
-  let expected: number | null = null;
-  for (let n = start; n <= doc.lines; n += 1) {
+  const run: { line: Line; item: Item }[] = [];
+  for (let n = first; n <= doc.lines; n += 1) {
     const line = doc.line(n);
     const kind = sameRun(line);
     if (kind === "end") break;
-    if (kind === "skip") continue;
-    const current = parseItem(line.text) as Item;
-    const wanted: number = expected ?? (firstIsOne && n === lineNumber ? 1 : current.number);
-    if (current.number !== wanted) {
+    if (kind === "item") run.push({ line, item: parseItem(line.text) as Item });
+  }
+  let expected =
+    start === "lowest"
+      ? Math.min(...run.map((entry) => entry.item.number))
+      : start === "one" && first === lineNumber
+        ? 1
+        : run[0].item.number;
+  const changes: ChangeSpec[] = [];
+  for (const { line, item: current } of run) {
+    if (current.number !== expected) {
       const from = line.from + current.markerFrom;
-      changes.push({ from, to: from + String(current.number).length, insert: String(wanted) });
+      changes.push({ from, to: from + String(current.number).length, insert: String(expected) });
     }
-    expected = wanted + 1;
+    expected += 1;
   }
   return changes;
 }
 
-/** Applies `changes`, then renumbers the lists at `lines` (positions in the
- * changed text), as one undoable step. */
+type Renumbering = { line: number; start?: "first" | "one" | "lowest" }[];
+
+/** The renumbering of the lists at `lines`, as changes to `state`'s text. */
+function numbering(state: EditorState, lines: Renumbering): ChangeSet {
+  const seen = new Set<string>();
+  const changes: ChangeSpec[] = [];
+  for (const { line, start } of lines) {
+    if (line < 1 || line > state.doc.lines) continue;
+    for (const change of renumber(state, line, start)) {
+      const key = JSON.stringify(change);
+      if (!seen.has(key)) {
+        seen.add(key);
+        changes.push(change);
+      }
+    }
+  }
+  return ChangeSet.of(changes, state.doc.length);
+}
+
+/** Dispatches `first`, then renumbers the lists at `lines` (line numbers in
+ * the changed text), as one undoable step. */
+function dispatchRenumbered(view: EditorView, first: Transaction, lines: (state: EditorState) => Renumbering, userEvent: string) {
+  const after = first.state;
+  const second = numbering(after, lines(after));
+  view.dispatch({
+    changes: first.changes.compose(second),
+    selection: after.selection.map(second),
+    userEvent,
+    scrollIntoView: true,
+  });
+}
+
+/** Applies `changes`, then renumbers the lists at `lines`, as one step. */
 function dispatchWithNumbers(
   view: EditorView,
   changes: ChangeSpec,
   selection: EditorSelection | { anchor: number } | undefined,
-  lines: (state: EditorState) => { line: number; firstIsOne?: boolean }[],
+  lines: (state: EditorState) => Renumbering,
+  userEvent = "input",
 ) {
-  const first = view.state.update({ changes, selection });
-  const after = first.state;
-  const seen = new Set<string>();
-  const extra: ChangeSpec[] = [];
-  for (const { line, firstIsOne } of lines(after)) {
-    for (const change of renumber(after, line, firstIsOne)) {
-      const key = JSON.stringify(change);
-      if (!seen.has(key)) {
-        seen.add(key);
-        extra.push(change);
-      }
-    }
-  }
-  const second = ChangeSet.of(extra, after.doc.length);
-  view.dispatch({
-    changes: first.changes.compose(second),
-    selection: after.selection.map(second),
-    userEvent: "input",
-    scrollIntoView: true,
-  });
+  dispatchRenumbered(view, view.state.update({ changes, selection }), lines, userEvent);
 }
+
+// ---------------------------------------------------------------------------
+// Commands
 
 /**
  * Enter in a list item: the next line starts the same way (`- `, the next
@@ -150,7 +354,7 @@ function continueList(view: EditorView): boolean {
   if (!range.empty || state.readOnly) return false;
   const line = state.doc.lineAt(range.head);
   const item = parseItem(line.text);
-  if (!item || range.head - line.from < item.textFrom) return false;
+  if (!item || range.head - line.from < item.textFrom || inCode(state, line.number)) return false;
   if (line.text.slice(item.textFrom).trim() === "") {
     view.dispatch({
       changes: { from: line.from, to: line.to, insert: "" },
@@ -166,54 +370,122 @@ function continueList(view: EditorView): boolean {
   return true;
 }
 
-/** The list items the selection touches; null if it touches any other line. */
-function selectedItems(state: EditorState): Line[] | null {
+/**
+ * Enter in code keeps the line's indent. Enter at the end of a fence that
+ * opens a block with no closing fence adds the closing fence, and a line
+ * after it when the block is at the end of the note, so the cursor can
+ * always leave the block with the down arrow.
+ */
+function codeEnter(view: EditorView): boolean {
+  const { state } = view;
   const range = state.selection.main;
-  const lines: Line[] = [];
-  for (let n = state.doc.lineAt(range.from).number; n <= state.doc.lineAt(range.to).number; n += 1) {
-    const line = state.doc.line(n);
-    if (!parseItem(line.text)) return null;
-    lines.push(line);
+  if (state.readOnly || state.selection.ranges.length > 1) return false;
+  const line = state.doc.lineAt(range.from);
+  const blocks = codeBlocks(state.doc);
+  const opening = blocks.find((block) => block.open === line.number);
+  if (opening && range.empty && range.head === line.to) {
+    const indent = leading(line.text);
+    if (opening.close !== null) {
+      view.dispatch(state.replaceSelection(`\n${indent}`), { userEvent: "input", scrollIntoView: true });
+      return true;
+    }
+    const fence = (FENCE.exec(line.text) as RegExpExecArray)[2];
+    const last = line.number === state.doc.lines;
+    const insert = `\n${indent}\n${indent}${fence}${last ? "\n" : ""}`;
+    view.dispatch({
+      changes: { from: line.to, insert },
+      selection: { anchor: line.to + 1 + indent.length },
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+    return true;
   }
-  return lines;
+  if (!codeAt(blocks, line.number)) return false;
+  const indent = leading(line.text).slice(0, range.from - line.from);
+  view.dispatch(state.replaceSelection(`\n${indent}`), { userEvent: "input", scrollIntoView: true });
+  return true;
 }
 
-/** Tab in a list item: it becomes a sub point (a numbered one starts at 1).
- * Shift+Tab moves it back out. Elsewhere Tab types a tab, as before. */
-function indentItems(view: EditorView, outward: boolean): boolean {
+/** Down arrow on the closing fence at the very end: adds a line to move to,
+ * so text can be written after the block. */
+function leaveCodeAtEnd(view: EditorView): boolean {
+  const { state } = view;
+  const range = state.selection.main;
+  if (!range.empty || state.readOnly) return false;
+  const line = state.doc.lineAt(range.head);
+  if (line.number !== state.doc.lines || !codeBlocks(state.doc).some((block) => block.close === line.number)) return false;
+  view.dispatch({ changes: { from: line.to, insert: "\n" }, selection: { anchor: line.to + 1 }, userEvent: "input", scrollIntoView: true });
+  return true;
+}
+
+/**
+ * Tab and Shift+Tab. With a selection, or on a list item, Tab indents the
+ * lines one step and Shift+Tab takes one step off; a list item becomes a sub
+ * point (a numbered one starts at 1) or moves back out. Without a selection
+ * Tab types an indent step at the cursor, and Shift+Tab outdents the line.
+ * In a code block the step is the block's own (see codeIndent).
+ */
+function indentLines(view: EditorView, outward: boolean): boolean {
   const { state } = view;
   if (state.readOnly) return false;
-  const lines = selectedItems(state);
-  if (!lines) return false;
+  const { doc } = state;
+  const range = state.selection.main;
+  const blocks = codeBlocks(doc);
+  const firstLine = doc.lineAt(range.from);
+  let lastLine = doc.lineAt(range.to);
+  // A selection ending at the start of a line does not take that line.
+  if (!range.empty && range.to === lastLine.from && lastLine.number > firstLine.number) lastLine = doc.line(lastLine.number - 1);
+  const block = codeAt(blocks, firstLine.number);
+  const code = block && codeAt(blocks, lastLine.number) === block ? block : null;
+  const step = code ? codeIndent(doc, code) : INDENT;
+  const listLine = (line: Line) => !code && parseItem(line.text) !== null && !inCode(state, line.number);
+
+  if (range.empty && !outward && !listLine(firstLine)) {
+    view.dispatch(state.replaceSelection(step), { userEvent: "input.type", scrollIntoView: true });
+    return true;
+  }
+
+  const lines: Line[] = [];
+  for (let n = firstLine.number; n <= lastLine.number; n += 1) lines.push(doc.line(n));
   const changes: ChangeSpec[] = [];
   for (const line of lines) {
     if (!outward) {
-      changes.push({ from: line.from, insert: INDENT });
+      if (line.text.trim() !== "" || lines.length === 1) changes.push({ from: line.from, insert: listLine(line) ? INDENT : step });
     } else {
-      const lead = /^(\t| {1,4})/.exec(line.text);
-      if (lead) changes.push({ from: line.from, to: line.from + lead[1].length });
+      const lead = leading(line.text);
+      if (lead.startsWith("\t")) {
+        changes.push({ from: line.from, to: line.from + 1 });
+      } else if (lead.length > 0) {
+        const width = Math.min(lead.length, step === "\t" ? TAB_COLUMNS : step.length);
+        changes.push({ from: line.from, to: line.from + width });
+      }
     }
   }
-  // Shift+Tab at the outer level does nothing, but keeps the cursor here.
+  // Shift+Tab with nothing to take off does nothing, but keeps the key here.
   if (changes.length === 0) return true;
-  const numbers = lines.map((line) => line.number);
-  dispatchWithNumbers(view, changes, undefined, (after) => {
-    const wanted: { line: number; firstIsOne?: boolean }[] = [];
-    for (const n of numbers) {
-      // The item at its new level, and the list it left (the next line at
-      // the old level, numbered from where it was).
-      wanted.push({ line: n, firstIsOne: !outward });
-      for (let next = n + 1; next <= after.doc.lines; next += 1) {
-        const item = parseItem(after.doc.line(next).text);
-        if (item) {
-          wanted.push({ line: next });
-          break;
+  const items = lines.filter(listLine).map((line) => line.number);
+  dispatchWithNumbers(
+    view,
+    changes,
+    undefined,
+    (after) => {
+      const wanted: Renumbering = [];
+      for (const n of items) {
+        // The item at its new level, and the list it left (the next item,
+        // numbered from where it was, and the one before).
+        wanted.push({ line: n, start: outward ? "first" : "one" });
+        for (let next = n + 1; next <= after.doc.lines; next += 1) {
+          if (parseItem(after.doc.line(next).text)) {
+            wanted.push({ line: next });
+            break;
+          }
         }
+        wanted.push({ line: n - 1 });
       }
-      if (n > 1) wanted.push({ line: n - 1 });
-    }
-    return wanted;
-  });
+      return wanted;
+    },
+    outward ? "delete.dedent" : "input.indent",
+  );
   return true;
 }
 
@@ -226,7 +498,7 @@ function toggleCheckbox(view: EditorView): boolean {
   const done = new Set<number>();
   for (const range of state.selection.ranges) {
     const line = state.doc.lineAt(range.head);
-    if (done.has(line.number)) continue;
+    if (done.has(line.number) || inCode(state, line.number)) continue;
     done.add(line.number);
     const item = parseItem(line.text);
     if (item && item.boxFrom >= 0) {
@@ -234,11 +506,115 @@ function toggleCheckbox(view: EditorView): boolean {
     } else if (item) {
       changes.push({ from: line.from + item.textFrom, insert: "[ ] " });
     } else {
-      const indent = /^[ \t]*/.exec(line.text)?.[0] ?? "";
-      changes.push({ from: line.from + indent.length, insert: "- [ ] " });
+      changes.push({ from: line.from + leading(line.text).length, insert: "- [ ] " });
     }
   }
+  if (changes.length === 0) return false;
   view.dispatch({ changes, userEvent: "input" });
+  return true;
+}
+
+/** How many `*` run back from `pos` (or forward, with `step` 1), up to 3. */
+function stars(state: EditorState, pos: number, step: 1 | -1): number {
+  let count = 0;
+  while (count < 3) {
+    const at = step === 1 ? pos + count : pos - count - 1;
+    if (at < 0 || at >= state.doc.length || state.sliceDoc(at, at + 1) !== "*") break;
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Ctrl+B and Ctrl+I: puts `**` or `*` around the selection, or takes them
+ * away when they are already there. Without a selection the marks go in
+ * with the cursor between them.
+ */
+function toggleEmphasis(mark: "**" | "*") {
+  return (view: EditorView): boolean => {
+    const { state } = view;
+    if (state.readOnly) return false;
+    const size = mark.length;
+    view.dispatch(
+      state.changeByRange((range) => {
+        const before = stars(state, range.from, -1);
+        const after = stars(state, range.to, 1);
+        // `***x***` is bold and italic; one star either side is italic.
+        const has = size === 2 ? before >= 2 && after >= 2 : before % 2 === 1 && after % 2 === 1;
+        if (has) {
+          return {
+            changes: [
+              { from: range.from - size, to: range.from },
+              { from: range.to, to: range.to + size },
+            ],
+            range: EditorSelection.range(range.anchor - size, range.head - size),
+          };
+        }
+        return {
+          changes: [
+            { from: range.from, insert: mark },
+            { from: range.to, insert: mark },
+          ],
+          range: EditorSelection.range(range.anchor + size, range.head + size),
+        };
+      }),
+      { userEvent: "input", scrollIntoView: true },
+    );
+    return true;
+  };
+}
+
+/** Alt+Up and Alt+Down move the line (or the selected lines); numbered
+ * lists the lines leave or join are numbered again, in the same step. */
+function moveLines(up: boolean) {
+  return (view: EditorView): boolean => {
+    if (view.state.readOnly) return false;
+    const moved: { tr?: Transaction } = {};
+    const command = up ? moveLineUp : moveLineDown;
+    if (!command({ state: view.state, dispatch: (tr) => (moved.tr = tr) })) return false;
+    if (!moved.tr) return true;
+    dispatchRenumbered(
+      view,
+      moved.tr,
+      (after) => {
+        const range = after.selection.main;
+        const from = after.doc.lineAt(range.from).number;
+        const to = after.doc.lineAt(range.to).number;
+        const wanted: Renumbering = [];
+        for (let n = from - 1; n <= to + 1; n += 1) wanted.push({ line: n, start: "lowest" });
+        return wanted;
+      },
+      "move.line",
+    );
+    return true;
+  };
+}
+
+/** Ctrl+Shift+F in a code block: lays out the block's JSON. Text that is
+ * not valid JSON is left as it is. */
+function formatJson(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const block = codeAt(codeBlocks(state.doc), state.doc.lineAt(state.selection.main.head).number);
+  if (!block) return false;
+  const { first, last } = codeLines(state.doc, block);
+  if (last < first) return true;
+  const from = state.doc.line(first).from;
+  const to = state.doc.line(last).to;
+  const source = state.sliceDoc(from, to);
+  try {
+    JSON.parse(source);
+  } catch {
+    return true;
+  }
+  let base: string | null = null;
+  for (const line of source.split("\n")) {
+    if (line.trim() !== "") base = base === null ? leading(line) : commonPrefix(base, leading(line));
+  }
+  const pretty = prettyJson(source, base ?? "");
+  if (pretty !== source) {
+    view.dispatch({ changes: { from, to, insert: pretty }, selection: { anchor: from }, userEvent: "input.format", scrollIntoView: true });
+  }
   return true;
 }
 
@@ -247,7 +623,7 @@ const checkboxShorthand = EditorView.inputHandler.of((view, from, to, text) => {
   if (text !== " " || from !== to || view.state.readOnly) return false;
   const line = view.state.doc.lineAt(from);
   const match = /^([ \t]*)\[ ?\]$/.exec(line.text.slice(0, from - line.from));
-  if (!match) return false;
+  if (!match || inCode(view.state, line.number)) return false;
   const start = line.from + match[1].length;
   view.dispatch({
     changes: { from: start, to: from, insert: "- [ ] " },
@@ -257,29 +633,179 @@ const checkboxShorthand = EditorView.inputHandler.of((view, from, to, text) => {
   return true;
 });
 
-/** The list helpers, which work with formatting on or off. */
-export function listEditing(): Extension {
+/**
+ * Text pasted into a code block is fitted to the block (see reindent). The
+ * paste goes in first as it was and the fitting is its own step, so Ctrl+Z
+ * brings back the text exactly as it was copied.
+ */
+const codePaste = EditorView.domEventHandlers({
+  paste: (event, view) => {
+    const pasted = event.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n") ?? "";
+    const { state } = view;
+    const range = state.selection.main;
+    if (!pasted.includes("\n") || state.readOnly || state.selection.ranges.length > 1) return false;
+    const line = state.doc.lineAt(range.from);
+    if (!codeAt(codeBlocks(state.doc), line.number)) return false;
+    const fitted = reindent(pasted, leading(line.text).slice(0, range.from - line.from));
+    event.preventDefault();
+    view.dispatch({
+      changes: { from: range.from, to: range.to, insert: pasted },
+      selection: { anchor: range.from + pasted.length },
+      userEvent: "input.paste",
+      scrollIntoView: true,
+    });
+    if (fitted !== pasted) {
+      view.dispatch({
+        changes: { from: range.from, to: range.from + pasted.length, insert: fitted },
+        selection: { anchor: range.from + fitted.length },
+        annotations: isolateHistory.of("full"),
+        userEvent: "input.paste.indent",
+        scrollIntoView: true,
+      });
+    }
+    return true;
+  },
+});
+
+/** The editing helpers, which work with formatting on or off. */
+export function markdownEditing(): Extension {
   return [
     checkboxShorthand,
+    Prec.high(codePaste),
     Prec.high(
       keymap.of([
-        { key: "Enter", run: continueList },
-        { key: "Tab", run: (view) => indentItems(view, false), shift: (view) => indentItems(view, true) },
+        { key: "Enter", run: (view) => codeEnter(view) || continueList(view) },
+        { key: "Tab", run: (view) => indentLines(view, false), shift: (view) => indentLines(view, true) },
         { key: "Mod-Enter", run: toggleCheckbox },
+        { key: "Mod-b", run: toggleEmphasis("**") },
+        { key: "Mod-i", run: toggleEmphasis("*") },
+        { key: "Alt-ArrowUp", run: moveLines(true) },
+        { key: "Alt-ArrowDown", run: moveLines(false) },
+        { key: "Mod-Shift-f", run: formatJson },
+        { key: "ArrowDown", run: leaveCodeAtEnd },
       ]),
     ),
   ];
 }
 
+// ---------------------------------------------------------------------------
+// Formatting
+
+/** The Markdown mark at the start of a line that formatting hides, and
+ * where the line's own text starts. */
+function lineMark(text: string): { textFrom: number; item: Item | null } | null {
+  const heading = HEADING.exec(text);
+  if (heading) return { textFrom: heading[0].length, item: null };
+  const quote = QUOTE.exec(text);
+  if (quote) return { textFrom: quote[0].length, item: null };
+  const item = parseItem(text);
+  return item ? { textFrom: item.textFrom, item } : null;
+}
+
+/**
+ * Backspace at the start of a heading, quote or list item's text takes the
+ * hidden mark away, so the line becomes plain text (keeping its indent).
+ */
+function removeLineMark(view: EditorView): boolean {
+  const { state } = view;
+  const range = state.selection.main;
+  if (!range.empty || state.readOnly || state.selection.ranges.length > 1) return false;
+  const line = state.doc.lineAt(range.head);
+  const mark = lineMark(line.text);
+  if (!mark || range.head - line.from !== mark.textFrom || inCode(state, line.number)) return false;
+  const from = line.from + (mark.item ? mark.item.markerFrom : 0);
+  dispatchWithNumbers(
+    view,
+    { from, to: line.from + mark.textFrom },
+    { anchor: from },
+    () => [{ line: line.number + 1 }],
+    "delete.backward",
+  );
+  return true;
+}
+
+/**
+ * With the marks hidden, a cursor before a line's text (from a click, Home
+ * or the arrows) would type into the hidden mark, so it is moved to the
+ * start of the text. Selections are left alone.
+ */
+const keepCursorOutOfMarks = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection && !tr.docChanged) return tr;
+  const state = tr.state;
+  const selection = state.selection;
+  let moved = false;
+  const ranges = selection.ranges.map((range) => {
+    if (!range.empty) return range;
+    const line = state.doc.lineAt(range.head);
+    const mark = lineMark(line.text);
+    if (!mark || range.head - line.from >= mark.textFrom || inCode(state, line.number)) return range;
+    moved = true;
+    return EditorSelection.cursor(line.from + mark.textFrom);
+  });
+  if (!moved) return tr;
+  return [tr, { selection: EditorSelection.create(ranges, selection.mainIndex), sequential: true }];
+});
+
+/** a, b, … z, aa, ab: the second level of a numbered list. */
+function letters(n: number): string {
+  let label = "";
+  for (let rest = n; rest > 0; rest = Math.floor((rest - 1) / 26)) label = String.fromCharCode(97 + ((rest - 1) % 26)) + label;
+  return label || String(n);
+}
+
+/** i, ii, iii, iv: the third level of a numbered list. */
+function roman(n: number): string {
+  if (n <= 0 || n >= 4000) return String(n);
+  const values: [number, string][] = [
+    [1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"],
+    [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"],
+  ];
+  let label = "";
+  let rest = n;
+  for (const [value, symbol] of values) {
+    while (rest >= value) {
+      label += symbol;
+      rest -= value;
+    }
+  }
+  return label;
+}
+
+/** The number shown for a numbered item `depth` levels deep: 1, a, i, then
+ * 1 again. The file keeps its digits. */
+export function numberLabel(number: number, depth: number): string {
+  const level = depth % 3;
+  return level === 1 ? letters(number) : level === 2 ? roman(number) : String(number);
+}
+
 class BulletWidget extends WidgetType {
-  eq() {
-    return true;
+  constructor(readonly depth: number) {
+    super();
+  }
+  eq(other: BulletWidget) {
+    return other.depth === this.depth;
   }
   toDOM() {
     const bullet = document.createElement("span");
-    bullet.className = "md-bullet";
-    bullet.textContent = "•";
+    // Drawn in CSS: a dot, a ring, then a square, the same in every font.
+    bullet.className = `md-bullet md-bullet-${this.depth % 3}`;
+    bullet.setAttribute("aria-hidden", "true");
     return bullet;
+  }
+}
+
+class NumberWidget extends WidgetType {
+  constructor(readonly label: string) {
+    super();
+  }
+  eq(other: NumberWidget) {
+    return other.label === this.label;
+  }
+  toDOM() {
+    const number = document.createElement("span");
+    number.className = "md-number";
+    number.textContent = this.label;
+    return number;
   }
 }
 
@@ -312,93 +838,240 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
-const bullet = Decoration.replace({ widget: new BulletWidget() });
+/** The bar an opening fence is drawn as: the language and a copy button. */
+class FenceWidget extends WidgetType {
+  constructor(
+    readonly lang: string,
+    readonly onCopy: (text: string) => Promise<void>,
+  ) {
+    super();
+  }
+  eq(other: FenceWidget) {
+    return other.lang === this.lang;
+  }
+  toDOM(view: EditorView) {
+    const bar = document.createElement("span");
+    bar.className = "md-fence-bar";
+    const lang = document.createElement("span");
+    lang.className = "md-fence-lang";
+    lang.textContent = this.lang;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "md-fence-copy";
+    copy.textContent = "Copy";
+    copy.title = "Copy the code (kept out of clipboard history)";
+    copy.addEventListener("mousedown", (event) => event.preventDefault());
+    copy.addEventListener("click", () => {
+      const { doc } = view.state;
+      const open = doc.lineAt(view.posAtDOM(bar)).number;
+      const block = codeBlocks(doc).find((each) => each.open === open);
+      if (!block) return;
+      const { first, last } = codeLines(doc, block);
+      const text = last < first ? "" : doc.sliceString(doc.line(first).from, doc.line(last).to);
+      this.onCopy(text).then(
+        () => {
+          copy.textContent = "Copied";
+          copy.classList.add("done");
+          window.setTimeout(() => {
+            copy.textContent = "Copy";
+            copy.classList.remove("done");
+          }, 1500);
+        },
+        () => {},
+      );
+    });
+    bar.append(lang, copy);
+    return bar;
+  }
+  /** Clicks on the button stay with it; a click elsewhere on the bar puts
+   * the cursor on the fence, which shows it as text. */
+  ignoreEvent(event: Event) {
+    return event.target instanceof Element && event.target.closest(".md-fence-copy") !== null;
+  }
+}
+
+const hidden = Decoration.replace({});
 const mark = Decoration.mark({ class: "md-mark" });
-const number = Decoration.mark({ class: "md-number" });
 const done = Decoration.mark({ class: "md-done" });
 const bold = Decoration.mark({ class: "md-bold" });
+const italic = Decoration.mark({ class: "md-italic" });
 const inlineCode = Decoration.mark({ class: "md-code-inline" });
-const codeLine = Decoration.line({ class: "md-code" });
+const quoteLine = Decoration.line({ class: "md-quote" });
+const ruleLine = Decoration.line({ class: "md-rule" });
 const headingLines = [1, 2, 3, 4, 5, 6].map((level) => Decoration.line({ class: `md-h md-h${Math.min(level, 3)}` }));
 
-/** `**bold**` and `` `code` `` inside a line. */
-const INLINE = /(`+)([^`]+?)\1|\*\*([^*\s](?:[^*]*[^*\s])?)\*\*/g;
+/** `` `code` ``, `**bold**` and `*italic*` inside a line. */
+const INLINE = /(`+)([^`]+?)\1|\*\*([^*\s](?:[^*]*[^*\s])?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*/g;
 
-function formattedLine(line: Line, inCode: boolean, ranges: ReturnType<Decoration["range"]>[]) {
-  const text = line.text;
-  if (FENCE.test(text) || inCode) {
-    ranges.push(codeLine.range(line.from));
+type Range = ReturnType<Decoration["range"]>;
+
+/** What one pass over the text collects. */
+interface Pass {
+  ranges: Range[];
+  /** The hidden line marks, which the cursor steps over as one. */
+  atomic: Range[];
+  /** Whether the selection touches `from`..`to` (ends included). */
+  touched: (from: number, to: number) => boolean;
+}
+
+function inlineMarks(text: string, offset: number, pass: Pass) {
+  for (const match of text.matchAll(INLINE)) {
+    const from = offset + (match.index ?? 0);
+    const to = from + match[0].length;
+    const size = match[1] ? match[1].length : match[3] ? 2 : 1;
+    const style = match[1] ? inlineCode : match[3] ? bold : italic;
+    // The marks show (dimmed) while the cursor is in or next to the span.
+    const marks = pass.touched(from, to) ? mark : hidden;
+    pass.ranges.push(marks.range(from, from + size));
+    pass.ranges.push(style.range(from + size, to - size));
+    pass.ranges.push(marks.range(to - size, to));
+  }
+}
+
+function formattedLine(line: Line, depth: number, pass: Pass) {
+  const { text, from } = line;
+  const { ranges, atomic } = pass;
+  const replace = (start: number, end: number, deco: Decoration) => {
+    const range = deco.range(from + start, from + end);
+    ranges.push(range);
+    atomic.push(range);
+  };
+  if (RULE.test(text)) {
+    ranges.push(ruleLine.range(from));
+    if (!pass.touched(from, line.to)) ranges.push(hidden.range(from, line.to));
     return;
   }
   const heading = HEADING.exec(text);
+  const quote = heading ? null : QUOTE.exec(text);
+  const item = heading || quote ? null : parseItem(text);
+  let textFrom = 0;
   if (heading) {
-    ranges.push(headingLines[heading[1].length - 1].range(line.from));
-    ranges.push(mark.range(line.from, line.from + heading[0].length));
-  }
-  const item = heading ? null : parseItem(text);
-  if (item) {
-    const markerFrom = line.from + item.markerFrom;
-    if (item.boxFrom >= 0) {
-      // `- [ ]` is drawn as one box; a numbered checkbox keeps its number.
-      const boxFrom = line.from + item.boxFrom;
-      const widget = Decoration.replace({ widget: new CheckboxWidget(item.checked, boxFrom) });
-      if (item.bullet) {
-        ranges.push(widget.range(markerFrom, boxFrom + 3));
+    ranges.push(headingLines[heading[1].length - 1].range(from));
+    replace(0, heading[0].length, hidden);
+    textFrom = heading[0].length;
+  } else if (quote) {
+    ranges.push(quoteLine.range(from));
+    replace(0, quote[0].length, hidden);
+    textFrom = quote[0].length;
+  } else if (item) {
+    const checkbox = (start: number) =>
+      Decoration.replace({ widget: new CheckboxWidget(item.checked, from + item.boxFrom) }).range(from + start, from + item.textFrom);
+    if (item.bullet) {
+      if (item.boxFrom >= 0) {
+        const range = checkbox(item.markerFrom);
+        ranges.push(range);
+        atomic.push(range);
       } else {
-        ranges.push(number.range(markerFrom, boxFrom));
-        ranges.push(widget.range(boxFrom, boxFrom + 3));
+        replace(item.markerFrom, item.textFrom, Decoration.replace({ widget: new BulletWidget(depth) }));
       }
-      if (item.checked && line.from + item.textFrom < line.to) ranges.push(done.range(line.from + item.textFrom, line.to));
-    } else if (item.bullet) {
-      ranges.push(bullet.range(markerFrom, markerFrom + 1));
     } else {
-      ranges.push(number.range(markerFrom, line.from + item.textFrom));
+      const label = `${numberLabel(item.number, depth)}${item.delimiter}`;
+      const end = item.boxFrom >= 0 ? item.boxFrom : item.textFrom;
+      replace(item.markerFrom, end, Decoration.replace({ widget: new NumberWidget(label) }));
+      if (item.boxFrom >= 0) {
+        const range = checkbox(item.boxFrom);
+        ranges.push(range);
+        atomic.push(range);
+      }
     }
+    if (item.checked && item.textFrom < text.length) ranges.push(done.range(from + item.textFrom, line.to));
+    textFrom = item.textFrom;
   }
-  for (const match of text.matchAll(INLINE)) {
-    const from = line.from + (match.index ?? 0);
-    const to = from + match[0].length;
-    if (match[1]) {
-      ranges.push(inlineCode.range(from, to));
-    } else {
-      ranges.push(mark.range(from, from + 2));
-      ranges.push(bold.range(from + 2, to - 2));
-      ranges.push(mark.range(to - 2, to));
-    }
-  }
+  inlineMarks(text.slice(textFrom), from + textFrom, pass);
 }
 
-/** Headings, bullets, numbers, checkboxes, code and bold, drawn over the
- * text. The Markdown marks that stay visible are dimmed. */
-function decorate(view: EditorView): DecorationSet {
-  const { doc } = view.state;
-  const ranges: ReturnType<Decoration["range"]>[] = [];
-  const last = doc.lineAt(view.viewport.to).number;
+/** The code block lines: a card, with the opening fence drawn as a bar and
+ * the closing one hidden while the cursor is elsewhere. */
+function codeLine(line: Line, block: Block, last: number, onCopy: (text: string) => Promise<void>, pass: Pass) {
+  const classes = ["md-code"];
+  const active = pass.touched(line.from, line.to);
+  if (line.number === block.open) {
+    classes.push("md-code-open");
+    if (!active) pass.ranges.push(Decoration.replace({ widget: new FenceWidget((FENCE.exec(line.text) as RegExpExecArray)[3].trim().split(/\s/)[0] ?? "", onCopy) }).range(line.from, line.to));
+    else pass.ranges.push(mark.range(line.from, line.to));
+  } else if (line.number === block.close) {
+    classes.push("md-code-close");
+    if (!active) {
+      classes.push("md-code-slim");
+      pass.ranges.push(hidden.range(line.from, line.to));
+    } else {
+      pass.ranges.push(mark.range(line.from, line.to));
+    }
+  } else if (line.number === last) {
+    // A block with no closing fence yet ends at the end of the note.
+    classes.push("md-code-end");
+  }
+  pass.ranges.push(Decoration.line({ class: classes.join(" ") }).range(line.from));
+}
+
+/** Headings, lists, checkboxes, quotes, rules, code and inline styles,
+ * drawn over the text with the Markdown marks hidden. */
+function decorate(view: EditorView, onCopy: (text: string) => Promise<void>): { decorations: DecorationSet; atomic: DecorationSet } {
+  const { state } = view;
+  const { doc } = state;
+  const ranges: Range[] = [];
+  const atomic: Range[] = [];
+  const selection = state.selection.ranges;
+  const pass: Pass = {
+    ranges,
+    atomic,
+    touched: (from, to) => selection.some((range) => range.from <= to && range.to >= from),
+  };
   const first = doc.lineAt(view.viewport.from).number;
-  // Code fences can open above the visible part, so they are counted from
-  // the top; lines inside a code block are never formatted.
-  let inCode = false;
+  const last = doc.lineAt(view.viewport.to).number;
+  const blocks = codeBlocks(doc);
+  // List levels and code blocks start above the visible part, so lines are
+  // read from the top. `levels` holds the indent of each open list level.
+  const levels: number[] = [];
+  let next = 0;
   for (let n = 1; n <= last; n += 1) {
     const line = doc.line(n);
-    const fence = FENCE.test(line.text);
-    if (n >= first) formattedLine(line, inCode, ranges);
-    if (fence) inCode = !inCode;
+    while (next < blocks.length && blocks[next].close !== null && (blocks[next].close as number) < n) next += 1;
+    const block = blocks[next] && n >= blocks[next].open && (blocks[next].close === null || n <= (blocks[next].close as number)) ? blocks[next] : null;
+    if (block) {
+      if (n >= first) codeLine(line, block, doc.lines, onCopy, pass);
+      continue;
+    }
+    let depth = 0;
+    if (line.text.trim() !== "") {
+      const item = parseItem(line.text);
+      const indent = columns(item ? item.indent : leading(line.text));
+      if (item) {
+        while (levels.length > 0 && levels[levels.length - 1] > indent) levels.pop();
+        if (levels.length === 0 || levels[levels.length - 1] < indent) levels.push(indent);
+        depth = levels.length - 1;
+      } else if (indent === 0) {
+        // Text at the margin ends the list; indented text continues an item.
+        levels.length = 0;
+      }
+    }
+    if (n >= first) formattedLine(line, depth, pass);
   }
-  return Decoration.set(ranges, true);
+  return { decorations: Decoration.set(ranges, true), atomic: Decoration.set(atomic, true) };
 }
 
-/** Formatting drawn over the text, for the formatting setting. */
-export function markdownFormatting(): Extension {
-  return ViewPlugin.fromClass(
+/** Formatting drawn over the text, for the formatting setting. `onCopy`
+ * copies a code block's text (the copy button on its bar). */
+export function markdownFormatting(onCopy: (text: string) => Promise<void>): Extension {
+  const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      atomic: DecorationSet;
       constructor(view: EditorView) {
-        this.decorations = decorate(view);
+        ({ decorations: this.decorations, atomic: this.atomic } = decorate(view, onCopy));
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) this.decorations = decorate(update.view);
+        if (update.docChanged || update.viewportChanged || update.selectionSet) {
+          ({ decorations: this.decorations, atomic: this.atomic } = decorate(update.view, onCopy));
+        }
       }
     },
-    { decorations: (plugin) => plugin.decorations },
+    { decorations: (value) => value.decorations },
   );
+  return [
+    plugin,
+    EditorView.atomicRanges.of((view) => view.plugin(plugin)?.atomic ?? Decoration.none),
+    keepCursorOutOfMarks,
+    Prec.high(keymap.of([{ key: "Backspace", run: removeLineMark }])),
+  ];
 }

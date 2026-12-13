@@ -51,6 +51,9 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
     { keys: ["@"], label: "Put a vault key in the note (or [[)" },
     { keys: ["Tab"], label: "Indent; in a list, make a sub point (⇧ Tab: back out)" },
     { keys: ["Ctrl", "↵"], label: "Tick a checkbox, or make the line one" },
+    { keys: ["Ctrl", "B"], label: "Bold (Ctrl+I: italic)" },
+    { keys: ["Alt", "↑"], label: "Move the line up (Alt+↓: down)" },
+    { keys: ["Ctrl", "⇧", "F"], label: "Lay out the JSON in a code block" },
     { keys: ["Ctrl", "↵"], label: "Move a pasted secret to the vault (when offered)" },
   ],
 };

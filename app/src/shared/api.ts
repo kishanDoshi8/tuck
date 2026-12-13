@@ -397,4 +397,7 @@ export interface PastedSecret {
 }
 
 /** The secrets nudge: whether pasted text is a secret by tuck's rules. */
+/** Copies a note's code block, kept out of clipboard history (not cleared
+ * later: it is note text, not a vault value). */
+export const copyText = (text: string) => invoke<void>("copy_text", { text });
 export const checkPaste = (text: string) => invoke<PastedSecret | null>("check_paste", { text });

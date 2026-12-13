@@ -59,8 +59,14 @@ Write down anything that fails, then fix it and rehearse again before tagging.
       Clicking it copies the value (Win+V history does not show it). Backspace
       after it selects it first, then removes it.
 - [ ] Type `# Plan`, `- one`, Enter, `1. a`, Enter, Tab, `[] done`, Ctrl+Enter:
-      a heading, a bullet, a numbered sub point at 1 and a ticked box. The
-      header button turns formatting off and on; Notepad shows the same text.
+      a heading, a bullet, a numbered sub point shown as `a.` and a ticked
+      box, with no Markdown marks showing. The header button turns formatting
+      off and on; Notepad shows the same text (`1.`, not `a.`).
+- [ ] Type a fence (three backticks and `json`), Enter: the closing fence
+      appears. Paste an indented JSON object from an editor: it lines up;
+      Ctrl+Z shows it as pasted; Ctrl+Shift+F lays it out. Click Copy on the
+      block's bar and paste in Notepad: the code; Win+V history does not show
+      it.
 - [ ] Type `@` on the last line of a full note: the key list opens above the
       cursor, whole.
 - [ ] Ctrl+P pins a note: its window has a taskbar button and is in Alt+Tab,

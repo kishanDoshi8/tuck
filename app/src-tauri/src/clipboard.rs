@@ -116,6 +116,17 @@ pub fn copy_and_clear_later(value: Zeroizing<String>) -> Result<()> {
     Ok(())
 }
 
+/// Copies note text (a code block's copy button): kept out of Win+V
+/// history, cloud clipboard sync and clipboard managers like every copy, but
+/// not cleared later, since it is the user's own text, not a vault value.
+///
+/// # Errors
+/// When the clipboard is unavailable.
+pub fn copy_excluded(text: &str) -> Result<()> {
+    let mut clipboard = Clipboard::new()?;
+    set_excluded(&mut clipboard, text)
+}
+
 /// How long the value stays on the clipboard after Ctrl+V is sent. The
 /// target app reads the clipboard when it handles the key press, normally
 /// within milliseconds; the margin covers a slow or busy app.

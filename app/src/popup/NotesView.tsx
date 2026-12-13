@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
+  copyText,
   checkSave,
   copy,
   errorCode,
@@ -654,6 +655,12 @@ export function NotesView(props: Props) {
         onPaste={onPaste}
         onOpenChip={(key) => void openChip(key)}
         onTrigger={onTrigger}
+        onCopyCode={(code) =>
+          copyText(code).catch((e: unknown) => {
+            setMessage(errorText(e));
+            throw e;
+          })
+        }
         readOnly={readOnly || !loaded}
         formatting={formatting}
         placeholder={loaded ? "Type a note. It saves as you type." : ""}

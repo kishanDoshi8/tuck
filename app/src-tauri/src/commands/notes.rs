@@ -111,6 +111,14 @@ pub fn delete_note(
     notes::delete(&state.notes_path()?, name)
 }
 
+/// Copies a note's code block (the copy button on its bar). Works while the
+/// vault is locked: note text is not a vault value.
+#[tauri::command]
+pub fn copy_text(text: &str) -> CommandResult<()> {
+    crate::clipboard::copy_excluded(text)?;
+    Ok(())
+}
+
 /// A secret found in pasted text (see `check_paste`).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
