@@ -155,6 +155,15 @@ with it. If code and spec disagree, point it out rather than silently picking on
   sandbox.
 - **After editing a `.rs` file** (`PostToolUse`): `cargo fmt --all` runs. A syntax
   error is sent back to Claude to fix.
-- **When Claude finishes a task** (`Stop`): `cargo clippy` (warnings as errors) and
-  `cargo test` run on the workspace. On failure Claude is told to keep going and must
-  report the failures to the maintainer (fixing them only if they are in scope).
+- **Before adding a dependency** (`PreToolUse` on Bash/PowerShell/Edit/Write):
+  `cargo add`, `npm install <package>` (and yarn/pnpm/bun `add`), or an edit that
+  adds a new name to a `Cargo.toml` dependency table or a `package.json` dependency
+  list asks the maintainer for permission first. Version bumps, `npm ci`, a plain
+  `npm install`, and opting a crate into something already in
+  `[workspace.dependencies]` pass through.
+- **When Claude finishes a task** (`Stop`): checks what changed (uncommitted files and
+  commits not yet on the upstream branch, or on `origin/main`). Rust changes run
+  `cargo clippy` (warnings as errors) and `cargo test`; frontend changes run the
+  TypeScript typecheck; docs-only changes run nothing. On failure Claude is told to
+  keep going and must report the failures to the maintainer (fixing them only if they
+  are in scope).
