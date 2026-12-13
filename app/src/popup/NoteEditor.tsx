@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirror/commands";
 import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
+import { chipTrigger, keyChips, type ChipTrigger } from "./keyChips";
 
 /** What the notes view can do with the editor. */
 export interface NoteEditorHandle {
@@ -10,6 +11,12 @@ export interface NoteEditorHandle {
   cursorToEnd(): void;
   /** Replaces part of the text as one undoable change. */
   replace(from: number, to: number, insert: string): void;
+  /** Replaces part of the text and puts the cursor after the new text. */
+  insert(from: number, to: number, text: string): void;
+  /** The character after `pos`, or "" at the end of the note. */
+  charAt(pos: number): string;
+  /** Where `pos` is on screen, to place the key list under it. */
+  coordsAt(pos: number): { left: number; bottom: number } | null;
 }
 
 interface Props {
@@ -28,24 +35,28 @@ interface Props {
   onKeyDown: (event: KeyboardEvent) => void;
   /** Pasted text and where it goes, before it is inserted. */
   onPaste: (text: string, at: number) => void;
+  /** A key chip was clicked. */
+  onOpenChip: (key: string) => void;
+  /** The key being typed after `@` or `[[` changed (null: none). */
+  onTrigger: (trigger: ChipTrigger | null) => void;
 }
 
 /**
- * The note text field (docs/SPEC.md, "Notes"), on CodeMirror so that later
- * versions can show vault keys as chips and format Markdown as it is typed.
- * The text is the file's text, unchanged.
+ * The note text field (docs/SPEC.md, "Notes"), on CodeMirror, so vault keys
+ * show as chips (see keyChips). The text is the file's text, unchanged.
  *
  * Only the plain editing keys are bound (arrows, Home/End, Backspace, Enter,
  * select all, undo/redo, Tab): Esc, Ctrl+Enter and Ctrl+/ belong to the popup
  * and the notes view, so CodeMirror's default keymap is not used.
  */
-export function NoteEditor({ ref, docKey, text, readOnly, placeholder, onChange, onKeyDown, onPaste }: Props) {
+export function NoteEditor(props: Props) {
+  const { ref, docKey, text, readOnly, placeholder, onChange, onKeyDown, onPaste, onOpenChip, onTrigger } = props;
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   // The latest callbacks, read by the editor, which is built once.
-  const handlers = useRef({ onChange, onKeyDown, onPaste });
-  handlers.current = { onChange, onKeyDown, onPaste };
+  const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger });
+  handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger };
 
   const configured = (): Extension => [
     EditorState.readOnly.of(readOnly),
@@ -89,8 +100,12 @@ export function NoteEditor({ ref, docKey, text, readOnly, placeholder, onChange,
         ]),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Note", "aria-multiline": "true", spellcheck: "false" }),
+        keyChips((key) => handlers.current.onOpenChip(key)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
+          if (update.docChanged || update.selectionSet || update.focusChanged) {
+            handlers.current.onTrigger(update.view.hasFocus ? chipTrigger(update.state) : null);
+          }
         }),
         settings.current.of(configured()),
       ],
@@ -140,6 +155,16 @@ export function NoteEditor({ ref, docKey, text, readOnly, placeholder, onChange,
       replace: (from, to, insert) => {
         view.current?.dispatch({ changes: { from, to, insert }, userEvent: "input" });
       },
+      insert: (from, to, inserted) => {
+        view.current?.dispatch({
+          changes: { from, to, insert: inserted },
+          selection: { anchor: from + inserted.length },
+          userEvent: "input",
+          scrollIntoView: true,
+        });
+      },
+      charAt: (pos) => view.current?.state.sliceDoc(pos, pos + 1) ?? "",
+      coordsAt: (pos) => view.current?.coordsAtPos(pos) ?? null,
     }),
     [],
   );

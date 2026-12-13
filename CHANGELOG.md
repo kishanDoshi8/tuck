@@ -9,6 +9,11 @@ things).
 
 ### Added
 
+- Notes: vault keys as chips. Type `@` or `[[` to pick a key from the vault;
+  it shows as a chip, and clicking it copies the value. Backspace selects a
+  chip before removing it. The file keeps `[[key]]`, and a secret moved to
+  the vault from a note now leaves a chip (older `→ vault:` pointers show as
+  chips too).
 - Save: `#name` after the key adds an alias, another name search finds the
   item by (`stripe.test.secret_key #billing #pay`). Works in the popup, Quick
   add and when saving from a note. Replacing an item adds to its aliases.

@@ -78,7 +78,13 @@ let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
 // The note's text and caret, read from the CodeMirror editor's lines.
 const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
-  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+  .map((line) => {
+    if (line.querySelector(".cm-placeholder")) return "";
+    // A chip shows its key; the text behind it is [[key]].
+    const copy = line.cloneNode(true);
+    copy.querySelectorAll(".key-chip").forEach((chip) => { chip.textContent = `[[${chip.textContent}]]`; });
+    return copy.textContent;
+  }).join("\n"));
 const cursorAtEnd = (editor) => editor.page().evaluate(() => {
   const content = document.querySelector(".cm-content");
   const selection = getSelection();
@@ -216,7 +222,7 @@ const tidy = (t) => t.replace(/\s+/g, " ").trim();
   await page.waitForTimeout(400);
   check("after unlocking, the secret moved and the note points to it",
     (await page.evaluate(() => window.__items["acme.local.db_password"])) === "DB_PASSWORD=fake-password-123" &&
-    (await noteText(editor)).includes("→ vault: acme.local.db_password"));
+    (await noteText(editor)).includes("[[acme.local.db_password]]"));
 
   // Closing: the X saves first, then the window is destroyed.
   await page.keyboard.type(" last words");

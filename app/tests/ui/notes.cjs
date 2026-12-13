@@ -47,7 +47,13 @@ let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
 // The note's text and caret, read from the CodeMirror editor's lines.
 const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
-  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+  .map((line) => {
+    if (line.querySelector(".cm-placeholder")) return "";
+    // A chip shows its key; the text behind it is [[key]].
+    const copy = line.cloneNode(true);
+    copy.querySelectorAll(".key-chip").forEach((chip) => { chip.textContent = `[[${chip.textContent}]]`; });
+    return copy.textContent;
+  }).join("\n"));
 const cursorAtEnd = (editor) => editor.page().evaluate(() => {
   const content = document.querySelector(".cm-content");
   const selection = getSelection();

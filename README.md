@@ -99,6 +99,8 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
   the view says so; they work while the vault is locked.
 - Ctrl+L lists and filters every note. Pasting a secret offers to move it into the
   vault instead.
+- Type `@` or `[[` to put a vault key in a note as a chip; click the chip to copy
+  the value. The file keeps `[[key]]`.
 - Ctrl+P pins a note in its own window, in Alt+Tab and the taskbar. Pinned notes
   reopen where they were when tuck starts.
 
