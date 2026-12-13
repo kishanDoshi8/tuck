@@ -32,6 +32,8 @@ FIND IN THREE
 
 NOTES FOR THE ROUGH STUFF
 • Ctrl+Alt+N opens a scratchpad that saves as you type, as plain Markdown files you own.
+• Headings, checklists and code blocks are formatted as you type, and the files stay plain Markdown.
+• Type @ to put a vault key in a note; click it to copy the value.
 • Paste a password into a note and tuck offers to move it into the encrypted vault.
 • Pin a note in its own window, beside your work.
 
@@ -55,6 +57,8 @@ Save any value with one hotkey and a short name
 Find it again in a few keystrokes, from any app
 Copy, or paste straight into the app you were in
 Quick notes that save as you type, as plain Markdown files
+Notes formatted as you type: headings, checklists, code blocks with a Copy button
+Put a vault key in a note with @ and copy it with a click
 Pasted passwords in notes move to the encrypted vault
 Pin a note in its own window
 Secrets encrypted in a standard KeePass (KDBX 4) file
@@ -88,12 +92,13 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.3.4:
+Draft for 0.4.0:
 
 ```
-Change your master password in Settings.
-Deleted something by mistake? Undo it right away with Ctrl+Z or the Undo button.
-Settings suggests hotkeys you can press with one hand.
+Notes format as you type: headings, checklists, numbered lists, quotes and code blocks, with the Markdown marks out of the way. The files stay plain Markdown.
+Code blocks keep their indent, tidy pasted code and JSON, and have a Copy button.
+Type @ in a note to drop in a vault key as a chip; click it to copy the value.
+Add #name when saving to give an item another name, and search with #name.
 ```
 
 ## GitHub repository "About"

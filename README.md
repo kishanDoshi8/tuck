@@ -210,16 +210,10 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-Next, in 0.4.0:
+0.4.0 brought live Markdown and vault key chips to notes, and `#name` aliases in
+the save box (`stripe.test.secret_key #billing`), found with `#billing` in search.
 
-- Live Markdown in notes: headings, lists and code shown as you type.
-- Vault keys in notes shown as chips, so `acme.staging.db_password` in a note
-  stands out and can be copied from there.
-- `#tags` on items, several per key (`stripe.test.secret_key #billing #payments`),
-  searchable and shown in other KeePass apps. Tags would replace aliases, which move
-  over on their own.
-
-Later, if people want it: splitting JSON and `.env` values into items, an editable
+Next, if people want it: splitting JSON and `.env` values into items, an editable
 abbreviation table, templates, import and export (`.env`, CSV), a `tuck find` CLI,
 macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or comment
 on the [issues](https://github.com/kishanDoshi8/tuck/issues).
