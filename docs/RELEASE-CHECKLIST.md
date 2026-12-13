@@ -66,7 +66,8 @@ Write down anything that fails, then fix it and rehearse again before tagging.
       appears. Paste an indented JSON object from an editor: it lines up;
       Ctrl+Z shows it as pasted; Ctrl+Shift+F lays it out. Click Copy on the
       block's bar and paste in Notepad: the code; Win+V history does not show
-      it.
+      it. Ctrl+Shift+C in the block does the same (and opens no developer
+      tools). Delete the opening fence line: the closing fence goes too.
 - [ ] Type `@` on the last line of a full note: the key list opens above the
       cursor, whole.
 - [ ] Ctrl+P pins a note: its window has a taskbar button and is in Alt+Tab,

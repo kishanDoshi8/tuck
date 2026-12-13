@@ -406,6 +406,31 @@ function codeEnter(view: EditorView): boolean {
   return true;
 }
 
+/**
+ * Shift+Enter: a new line inside a quote (it starts with `> `) or inside a
+ * list item (indented under its text, without a marker). Elsewhere it is a
+ * plain line break, and in code it keeps the indent like Enter.
+ */
+function lineInside(view: EditorView): boolean {
+  const { state } = view;
+  const range = state.selection.main;
+  if (state.readOnly || state.selection.ranges.length > 1) return false;
+  const line = state.doc.lineAt(range.from);
+  if (inCode(state, line.number)) return codeEnter(view);
+  const quote = QUOTE.exec(line.text);
+  const item = quote ? null : parseItem(line.text);
+  let prefix: string;
+  if (quote && range.from - line.from >= quote[0].length) {
+    prefix = "> ";
+  } else if (item && range.from - line.from >= item.textFrom) {
+    prefix = item.indent + " ".repeat(item.textFrom - item.markerFrom);
+  } else {
+    return false;
+  }
+  view.dispatch(state.replaceSelection(`\n${prefix}`), { userEvent: "input", scrollIntoView: true });
+  return true;
+}
+
 /** Down arrow on the closing fence at the very end: adds a line to move to,
  * so text can be written after the block. */
 function leaveCodeAtEnd(view: EditorView): boolean {
@@ -489,28 +514,55 @@ function indentLines(view: EditorView, outward: boolean): boolean {
   return true;
 }
 
-/** Ctrl+Enter: ticks or unticks a checkbox; makes a list item or a line of
- * text a checkbox. */
+/** The lines a selection range covers; one ending at the start of a line
+ * does not take that line. */
+function coveredLines(state: EditorState, from: number, to: number): Line[] {
+  const first = state.doc.lineAt(from);
+  let last = state.doc.lineAt(to);
+  if (to > from && to === last.from && last.number > first.number) last = state.doc.line(last.number - 1);
+  const lines: Line[] = [];
+  for (let n = first.number; n <= last.number; n += 1) lines.push(state.doc.line(n));
+  return lines;
+}
+
+/**
+ * Ctrl+Enter: on checkboxes, ticks them, or unticks them when all are
+ * ticked; other lines (list items or text) become checkboxes. Works on every
+ * selected line; blank lines and code are skipped.
+ */
 function toggleCheckbox(view: EditorView): boolean {
   const { state } = view;
   if (state.readOnly) return false;
-  const changes: ChangeSpec[] = [];
-  const done = new Set<number>();
+  const seen = new Set<number>();
+  const lines: { line: Line; item: Item | null }[] = [];
   for (const range of state.selection.ranges) {
-    const line = state.doc.lineAt(range.head);
-    if (done.has(line.number) || inCode(state, line.number)) continue;
-    done.add(line.number);
-    const item = parseItem(line.text);
-    if (item && item.boxFrom >= 0) {
-      changes.push({ from: line.from + item.boxFrom + 1, to: line.from + item.boxFrom + 2, insert: item.checked ? " " : "x" });
-    } else if (item) {
-      changes.push({ from: line.from + item.textFrom, insert: "[ ] " });
-    } else {
-      changes.push({ from: line.from + leading(line.text).length, insert: "- [ ] " });
+    for (const line of coveredLines(state, range.from, range.to)) {
+      if (seen.has(line.number)) continue;
+      seen.add(line.number);
+      // A blank line counts only when it is the whole selection.
+      if (line.text.trim() === "" && !(range.empty && state.selection.ranges.length === 1)) continue;
+      if (inCode(state, line.number)) continue;
+      lines.push({ line, item: parseItem(line.text) });
     }
   }
-  if (changes.length === 0) return false;
-  view.dispatch({ changes, userEvent: "input" });
+  if (lines.length === 0) return false;
+  const boxes = lines.filter(({ item }) => item && item.boxFrom >= 0);
+  const changes: ChangeSpec[] = [];
+  if (boxes.length === lines.length) {
+    const tick = boxes.some(({ item }) => !item?.checked);
+    for (const { line, item } of boxes) {
+      if (item && item.checked !== tick) {
+        changes.push({ from: line.from + item.boxFrom + 1, to: line.from + item.boxFrom + 2, insert: tick ? "x" : " " });
+      }
+    }
+  } else {
+    for (const { line, item } of lines) {
+      if (item && item.boxFrom >= 0) continue;
+      if (item) changes.push({ from: line.from + item.textFrom, insert: "[ ] " });
+      else changes.push({ from: line.from + leading(line.text).length, insert: "- [ ] " });
+    }
+  }
+  if (changes.length > 0) view.dispatch({ changes, userEvent: "input" });
   return true;
 }
 
@@ -618,6 +670,53 @@ function formatJson(view: EditorView): boolean {
   return true;
 }
 
+/** The text of a code block, without its fences. */
+function codeText(doc: Text, block: Block): string {
+  const { first, last } = codeLines(doc, block);
+  return last < first ? "" : doc.sliceString(doc.line(first).from, doc.line(last).to);
+}
+
+/** Ctrl+Shift+C in a code block (or on its fences): copies its code. */
+function copyCode(onCopy: (text: string) => Promise<void>) {
+  return (view: EditorView): boolean => {
+    const { doc } = view.state;
+    const n = doc.lineAt(view.state.selection.main.head).number;
+    const block = codeBlocks(doc).find((each) => n >= each.open && (each.close === null || n <= each.close));
+    if (!block) return false;
+    onCopy(codeText(doc, block)).catch(() => {});
+    return true;
+  };
+}
+
+/**
+ * When an edit takes the fence off a block's opening line, the closing fence
+ * goes too, in the same step: left alone, it would open a new block that
+ * runs over the rest of the note. One or two fence characters left at the
+ * start of the line mean the fence is being retyped, so the closing fence
+ * stays. Undo and redo are left as they are.
+ */
+const closingFenceFollows = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !(tr.isUserEvent("input") || tr.isUserEvent("delete"))) return tr;
+  const before = tr.startState.doc;
+  const after = tr.newDoc;
+  const removals: ChangeSpec[] = [];
+  for (const block of codeBlocks(before)) {
+    if (block.close === null) continue;
+    const open = before.line(block.open);
+    const close = before.line(block.close);
+    if (!tr.changes.touchesRange(open.from, open.to) || tr.changes.touchesRange(close.from, close.to)) continue;
+    const closeFrom = tr.changes.mapPos(close.from, 1);
+    const closeTo = tr.changes.mapPos(close.to, -1);
+    const now = after.lineAt(tr.changes.mapPos(open.from, -1));
+    // The opening line deleted with its code, leaving the closing fence.
+    const swallowed = now.from === closeFrom;
+    if (!swallowed && (FENCE.test(now.text) || /^[ \t]*(`{1,2}|~{1,2})(?![`~])/.test(now.text))) continue;
+    removals.push(closeFrom > 0 ? { from: closeFrom - 1, to: closeTo } : { from: closeFrom, to: Math.min(closeTo + 1, after.length) });
+  }
+  if (removals.length === 0) return tr;
+  return [tr, { changes: removals, sequential: true }];
+});
+
 /** `[] ` or `[ ] ` typed at the start of a line becomes a checkbox, `- [ ] `. */
 const checkboxShorthand = EditorView.inputHandler.of((view, from, to, text) => {
   if (text !== " " || from !== to || view.state.readOnly) return false;
@@ -667,14 +766,16 @@ const codePaste = EditorView.domEventHandlers({
   },
 });
 
-/** The editing helpers, which work with formatting on or off. */
-export function markdownEditing(): Extension {
+/** The editing helpers, which work with formatting on or off. `onCopy`
+ * copies a code block's text (Ctrl+Shift+C). */
+export function markdownEditing(onCopy: (text: string) => Promise<void>): Extension {
   return [
     checkboxShorthand,
+    closingFenceFollows,
     Prec.high(codePaste),
     Prec.high(
       keymap.of([
-        { key: "Enter", run: (view) => codeEnter(view) || continueList(view) },
+        { key: "Enter", run: (view) => codeEnter(view) || continueList(view), shift: lineInside },
         { key: "Tab", run: (view) => indentLines(view, false), shift: (view) => indentLines(view, true) },
         { key: "Mod-Enter", run: toggleCheckbox },
         { key: "Mod-b", run: toggleEmphasis("**") },
@@ -682,6 +783,7 @@ export function markdownEditing(): Extension {
         { key: "Alt-ArrowUp", run: moveLines(true) },
         { key: "Alt-ArrowDown", run: moveLines(false) },
         { key: "Mod-Shift-f", run: formatJson },
+        { key: "Mod-Shift-c", run: copyCode(onCopy) },
         { key: "ArrowDown", run: leaveCodeAtEnd },
       ]),
     ),
@@ -704,13 +806,28 @@ function lineMark(text: string): { textFrom: number; item: Item | null } | null 
 
 /**
  * Backspace at the start of a heading, quote or list item's text takes the
- * hidden mark away, so the line becomes plain text (keeping its indent).
+ * hidden mark away, so the line becomes plain text (keeping its indent). At
+ * the start of a code block's first line it takes the block's fences away.
  */
 function removeLineMark(view: EditorView): boolean {
   const { state } = view;
   const range = state.selection.main;
   if (!range.empty || state.readOnly || state.selection.ranges.length > 1) return false;
   const line = state.doc.lineAt(range.head);
+  if (range.head === line.from) {
+    const block = codeBlocks(state.doc).find((each) => each.open === line.number - 1 && each.close !== line.number);
+    if (block) {
+      // At the start of a block's first line: the fences go, the code stays.
+      const open = state.doc.line(block.open);
+      const changes: ChangeSpec[] = [{ from: open.from, to: open.to + 1 }];
+      if (block.close !== null) {
+        const close = state.doc.line(block.close);
+        changes.push({ from: close.from - 1, to: close.to });
+      }
+      view.dispatch({ changes, selection: { anchor: open.from }, userEvent: "delete.backward", scrollIntoView: true });
+      return true;
+    }
+  }
   const mark = lineMark(line.text);
   if (!mark || range.head - line.from !== mark.textFrom || inCode(state, line.number)) return false;
   const from = line.from + (mark.item ? mark.item.markerFrom : 0);
@@ -866,9 +983,7 @@ class FenceWidget extends WidgetType {
       const open = doc.lineAt(view.posAtDOM(bar)).number;
       const block = codeBlocks(doc).find((each) => each.open === open);
       if (!block) return;
-      const { first, last } = codeLines(doc, block);
-      const text = last < first ? "" : doc.sliceString(doc.line(first).from, doc.line(last).to);
-      this.onCopy(text).then(
+      this.onCopy(codeText(doc, block)).then(
         () => {
           copy.textContent = "Copied";
           copy.classList.add("done");
@@ -887,6 +1002,24 @@ class FenceWidget extends WidgetType {
    * the cursor on the fence, which shows it as text. */
   ignoreEvent(event: Event) {
     return event.target instanceof Element && event.target.closest(".md-fence-copy") !== null;
+  }
+}
+
+/** Grey text on an empty heading or quote, whose hidden mark would
+ * otherwise leave nothing to show what the line is. */
+class HintWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(other: HintWidget) {
+    return other.text === this.text;
+  }
+  toDOM() {
+    const hint = document.createElement("span");
+    hint.className = "md-hint";
+    hint.setAttribute("aria-hidden", "true");
+    hint.textContent = this.text;
+    return hint;
   }
 }
 
@@ -936,6 +1069,7 @@ function formattedLine(line: Line, depth: number, pass: Pass) {
     ranges.push(range);
     atomic.push(range);
   };
+  const hint = (label: string) => ranges.push(Decoration.widget({ widget: new HintWidget(label), side: 1 }).range(line.to));
   if (RULE.test(text)) {
     ranges.push(ruleLine.range(from));
     if (!pass.touched(from, line.to)) ranges.push(hidden.range(from, line.to));
@@ -949,10 +1083,12 @@ function formattedLine(line: Line, depth: number, pass: Pass) {
     ranges.push(headingLines[heading[1].length - 1].range(from));
     replace(0, heading[0].length, hidden);
     textFrom = heading[0].length;
+    if (text.length === textFrom) hint(`Heading ${Math.min(heading[1].length, 6)}`);
   } else if (quote) {
     ranges.push(quoteLine.range(from));
     replace(0, quote[0].length, hidden);
     textFrom = quote[0].length;
+    if (text.trim() === ">") hint("Quote");
   } else if (item) {
     const checkbox = (start: number) =>
       Decoration.replace({ widget: new CheckboxWidget(item.checked, from + item.boxFrom) }).range(from + start, from + item.textFrom);

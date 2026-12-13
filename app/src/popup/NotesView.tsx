@@ -656,10 +656,15 @@ export function NotesView(props: Props) {
         onOpenChip={(key) => void openChip(key)}
         onTrigger={onTrigger}
         onCopyCode={(code) =>
-          copyText(code).catch((e: unknown) => {
-            setMessage(errorText(e));
-            throw e;
-          })
+          copyText(code).then(
+            () => {
+              if (mounted.current) setMessage("Copied the code block.");
+            },
+            (e: unknown) => {
+              if (mounted.current) setMessage(errorText(e));
+              throw e;
+            },
+          )
         }
         readOnly={readOnly || !loaded}
         formatting={formatting}

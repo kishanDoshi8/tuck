@@ -17,12 +17,16 @@ things).
   Enter continues a list, Tab makes a sub point and Shift+Tab moves it back;
   `[] ` makes a checkbox. Tab and Shift+Tab indent and outdent selected
   lines, Ctrl+B and Ctrl+I toggle bold and italic, Alt+Up and Alt+Down move
-  lines. A button in the notes header and a setting turn the formatting off;
+  lines. Shift+Enter continues a quote or adds a line inside a list item;
+  Ctrl+Enter works on all selected lines. Empty headings and quotes show a
+  hint. A button in the notes header and a setting turn the formatting off;
   the helpers work either way.
 - Notes: code blocks. Enter keeps the indent and closes a new fence;
   pasted code is fitted to the block (Ctrl+Z brings back the paste as it
   was); Ctrl+Shift+F lays out JSON, keeping numbers as written; a Copy
-  button on the block's bar copies it, kept out of clipboard history.
+  button on the block's bar, or Ctrl+Shift+C, copies it, kept out of
+  clipboard history. Removing a block's opening fence removes its closing
+  fence too, and Backspace at the start of the code removes both.
 - Notes: vault keys as chips. Type `@` or `[[` to pick a key from the vault;
   it shows as a chip, and clicking it copies the value. Backspace selects a
   chip before removing it. The file keeps `[[key]]`, and a secret moved to

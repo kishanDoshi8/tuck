@@ -42,7 +42,7 @@ interface Props {
   onOpenChip: (key: string) => void;
   /** The key being typed after `@` or `[[` changed (null: none). */
   onTrigger: (trigger: ChipTrigger | null) => void;
-  /** Copies a code block's text (its copy button). */
+  /** Copies a code block's text (its copy button, or Ctrl+Shift+C). */
   onCopyCode: (text: string) => Promise<void>;
 }
 
@@ -52,8 +52,8 @@ interface Props {
  *
  * Only the plain editing keys are bound (arrows, Home/End, Backspace, Enter,
  * select all, undo/redo), plus the Markdown helpers in markdown.ts (Enter,
- * Tab and Shift+Tab, Ctrl+Enter for checkboxes, Ctrl+B and Ctrl+I, Alt+arrows
- * to move lines, Ctrl+Shift+F for JSON in a code block). Esc and Ctrl+/ belong to the
+ * Shift+Enter, Tab and Shift+Tab, Ctrl+Enter for checkboxes, Ctrl+B and Ctrl+I,
+ * Alt+arrows to move lines, Ctrl+Shift+F and Ctrl+Shift+C in a code block). Esc and Ctrl+/ belong to the
  * popup, and the notes view sees every key first, so CodeMirror's default
  * keymap is not used.
  */
@@ -103,7 +103,7 @@ export function NoteEditor(props: Props) {
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Note", "aria-multiline": "true", spellcheck: "false" }),
         keyChips((key) => handlers.current.onOpenChip(key)),
-        markdownEditing(),
+        markdownEditing((code) => handlers.current.onCopyCode(code)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
           if (update.docChanged || update.selectionSet || update.focusChanged) {

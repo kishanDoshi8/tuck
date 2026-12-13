@@ -64,6 +64,7 @@ const docText = (page) => page.evaluate(() => document.querySelector(".cm-conten
     document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   }, text);
   const lineText = (selector) => page.locator(selector).first().innerText();
+  let text = "";
 
   await type("# Release plan");
   await key("Enter");
@@ -131,8 +132,38 @@ const docText = (page) => page.evaluate(() => document.querySelector(".cm-conten
   check("Enter after a checkbox starts another", (await docText(page)).endsWith("- [ ] publish\n- [ ] "));
   await key("Enter");
 
-  await type("> keep the old keys");
+  await type("one");
   await key("Enter");
+  await type("two");
+  text = await docText(page);
+  await setCursor(text.length - 7, text.length);
+  await key("Control+Enter");
+  check("Ctrl+Enter makes every selected line a checkbox", (await docText(page)).endsWith("\n- [ ] one\n- [ ] two"));
+  await key("Control+Enter");
+  check("and ticks them all", (await docText(page)).endsWith("\n- [x] one\n- [x] two"));
+  await key("Control+Enter");
+  check("and unticks them when all are ticked", (await docText(page)).endsWith("\n- [ ] one\n- [ ] two"));
+  await key("Control+End");
+  await key("Enter");
+  await key("Enter");
+
+  await type("# ");
+  check("an empty heading shows a hint", (await page.locator(".md-hint").innerText()) === "Heading 1");
+  await key("Backspace");
+  check("Backspace takes the heading mark away", (await page.locator(".md-hint").count()) === 0 && (await docText(page)).endsWith("\n"));
+
+  await type("- item");
+  await key("Shift+Enter");
+  await type("more");
+  check("Shift+Enter in a list item starts a line under its text", (await docText(page)).endsWith("\n- item\n  more"));
+  await key("Enter");
+  await type("> keep the old keys");
+  await key("Shift+Enter");
+  await type("and the new ones");
+  check("Shift+Enter in a quote continues it", (await docText(page)).endsWith("\n> keep the old keys\n> and the new ones") &&
+    (await page.locator(".cm-line.md-quote").count()) === 2);
+  await key("Enter");
+  check("Enter leaves the quote", (await docText(page)).endsWith("> and the new ones\n"));
   await type("---");
   await key("Enter");
   check("a quote and a rule", (await lineText(".cm-line.md-quote")) === "keep the old keys" &&
@@ -160,7 +191,7 @@ const docText = (page) => page.evaluate(() => document.querySelector(".cm-conten
   // Code blocks.
   await type("```json");
   await key("Enter");
-  let text = await docText(page);
+  text = await docText(page);
   check("Enter on a fence adds the closing fence and a line after it",
     text.endsWith("```json\n\n```\n") && (await cursor()) === text.length - 5);
   await type("- x");
@@ -206,6 +237,32 @@ const docText = (page) => page.evaluate(() => document.querySelector(".cm-conten
   await key("ArrowDown");
   check("Down on a closing fence at the end adds a line", (await docText(page)).endsWith("  }\n```\n") &&
     (await cursor()) === (await docText(page)).length);
+
+  await type("```sh");
+  await key("Enter");
+  await type("ls");
+  const before = await docText(page);
+  check("a block at the end gets its closing fence", before.endsWith("```sh\nls\n```\n"));
+  await key("Control+Shift+C");
+  await page.waitForTimeout(50);
+  check("Ctrl+Shift+C copies the block the cursor is in", (await page.evaluate(() => window.__copied)) === "ls" &&
+    (await page.getByText("Copied the code block.").count()) === 1);
+  await key("Home");
+  await key("Backspace");
+  check("Backspace at the start of the code takes the fences away", (await docText(page)) === before.slice(0, -"```sh\nls\n```\n".length) + "ls\n");
+  await key("Control+z");
+  check("Ctrl+Z puts them back", (await docText(page)) === before);
+  const open = before.length - "```sh\nls\n```\n".length;
+  await setCursor(open, open + 1);
+  await key("Backspace");
+  check("taking one backtick off keeps the closing fence", (await docText(page)).endsWith("``sh\nls\n```\n"));
+  await key("Control+z");
+  await setCursor(open, open + 5);
+  await key("Backspace");
+  check("taking the whole opening fence off removes the closing one", (await docText(page)) === before.slice(0, open) + "\nls\n");
+  await key("Control+z");
+  check("Ctrl+Z brings both back in one step", (await docText(page)) === before);
+  await key("Control+End");
 
   const toggle = page.getByRole("button", { name: "Format Markdown" });
   await toggle.click();
