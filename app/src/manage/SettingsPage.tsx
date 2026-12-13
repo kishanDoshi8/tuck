@@ -9,6 +9,7 @@ import {
   getSettings,
   restartApp,
   setHotkey,
+  setNotesFormatting,
   setShowKeyTips,
   setStartWithWindows,
   openLogFolder,
@@ -161,7 +162,21 @@ export function SettingsPage() {
           </p>
         )}
 
-        <h2>Notes folder</h2>
+        <h2>Notes</h2>
+        <label className="field field-check">
+          <span className="field-name">Formatting</span>
+          <input
+            type="checkbox"
+            checked={settings.notesFormatting}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void apply(() => setNotesFormatting(on));
+            }}
+          />
+          <span className="field-help">
+            Show headings, lists and checkboxes formatted as you type. The files stay plain Markdown.
+          </span>
+        </label>
         <p className="field-help">
           Notes are plain Markdown files here, not encrypted. A new folder is used at once; notes
           already written stay in the old one, so move them yourself if you want them listed.

@@ -119,7 +119,8 @@ const tidy = (t) => t.replace(/\s+/g, " ").trim();
   const args = (cmd) => page.evaluate((c) => window.__args.filter(([n]) => n === c).map(([, a]) => a), cmd);
 
   check("a saved note shows the note icon, no colour, no extra icon", (await state()) === "Saved" &&
-    (await page.locator(".note-mark svg").count()) === 1 && (await page.locator(".note-bar svg").count()) === 2);
+    (await page.locator(".note-mark svg").count()) === 1 && // The note icon, the formatting button and the pin button.
+    (await page.locator(".note-bar svg").count()) === 3);
   check("the header has a pin button", (await page.getByRole("button", { name: "Pin the note" }).count()) === 1);
   check("legend has Ctrl P Pin", (await legend()) === "Ctrl N New note Ctrl L All notes Ctrl P Pin Ctrl / Shortcuts");
   await editor.press("End");

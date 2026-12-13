@@ -101,6 +101,11 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
   vault instead.
 - Type `@` or `[[` to put a vault key in a note as a chip; click the chip to copy
   the value. The file keeps `[[key]]`.
+- Markdown is formatted as you type, with the marks hidden: headings, lists
+  and checkboxes (`- `, `1. `, `[] `, `# `), quotes, bold, italic and code.
+  Enter continues a list and Tab makes a sub point. Code blocks get a Copy
+  button, keep their indent and fit pasted code to it; Ctrl+Shift+F lays out
+  JSON. One click turns the formatting off; the files stay plain Markdown.
 - Ctrl+P pins a note in its own window, in Alt+Tab and the taskbar. Pinned notes
   reopen where they were when tuck starts.
 

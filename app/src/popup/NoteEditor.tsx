@@ -3,6 +3,7 @@ import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirr
 import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
 import { chipTrigger, keyChips, type ChipTrigger } from "./keyChips";
+import { markdownEditing, markdownFormatting } from "./markdown";
 
 /** What the notes view can do with the editor. */
 export interface NoteEditorHandle {
@@ -16,7 +17,7 @@ export interface NoteEditorHandle {
   /** The character after `pos`, or "" at the end of the note. */
   charAt(pos: number): string;
   /** Where `pos` is on screen, to place the key list under it. */
-  coordsAt(pos: number): { left: number; bottom: number } | null;
+  coordsAt(pos: number): { left: number; top: number; bottom: number } | null;
 }
 
 interface Props {
@@ -28,6 +29,8 @@ interface Props {
    * docKey changes; the editor owns the text in between. */
   text: string;
   readOnly: boolean;
+  /** Markdown formatted as it is typed (the notes formatting setting). */
+  formatting: boolean;
   placeholder: string;
   onChange: (text: string) => void;
   /** Runs before the editor's own keys; calling preventDefault keeps the key
@@ -39,6 +42,8 @@ interface Props {
   onOpenChip: (key: string) => void;
   /** The key being typed after `@` or `[[` changed (null: none). */
   onTrigger: (trigger: ChipTrigger | null) => void;
+  /** Copies a code block's text (its copy button, or Ctrl+Shift+C). */
+  onCopyCode: (text: string) => Promise<void>;
 }
 
 /**
@@ -46,22 +51,28 @@ interface Props {
  * show as chips (see keyChips). The text is the file's text, unchanged.
  *
  * Only the plain editing keys are bound (arrows, Home/End, Backspace, Enter,
- * select all, undo/redo, Tab): Esc, Ctrl+Enter and Ctrl+/ belong to the popup
- * and the notes view, so CodeMirror's default keymap is not used.
+ * select all, undo/redo), plus the Markdown helpers in markdown.ts (Enter,
+ * Shift+Enter, Tab and Shift+Tab, Ctrl+Enter for checkboxes, Ctrl+B and Ctrl+I,
+ * Alt+arrows to move lines, Ctrl+Shift+F and Ctrl+Shift+C in a code block). Esc and Ctrl+/ belong to the
+ * popup, and the notes view sees every key first, so CodeMirror's default
+ * keymap is not used.
  */
 export function NoteEditor(props: Props) {
-  const { ref, docKey, text, readOnly, placeholder, onChange, onKeyDown, onPaste, onOpenChip, onTrigger } = props;
+  const { ref, docKey, text, readOnly, formatting, placeholder } = props;
+  const { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode } = props;
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   // The latest callbacks, read by the editor, which is built once.
-  const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger });
-  handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger };
+  const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode });
+  handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode };
+  const formatted = useRef(markdownFormatting((code) => handlers.current.onCopyCode(code)));
 
   const configured = (): Extension => [
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
     placeholderText(placeholder),
+    formatting ? formatted.current : [],
   ];
 
   const stateFor = (doc: string) =>
@@ -82,17 +93,8 @@ export function NoteEditor(props: Props) {
           }),
         ),
         history(),
-        // A tab character, as in a plain text editor, inserted as typing so
-        // Ctrl+Z undoes it.
+        // Tab is markdownEditing's (it types a tab outside lists and code).
         keymap.of([
-          {
-            key: "Tab",
-            run: (editor) => {
-              if (editor.state.readOnly) return false;
-              editor.dispatch(editor.state.replaceSelection("\t"), { userEvent: "input.type", scrollIntoView: true });
-              return true;
-            },
-          },
           // A plain line break; the standard Enter copies the line's indentation.
           { key: "Enter", run: insertNewline, shift: insertNewline },
           ...standardKeymap,
@@ -101,6 +103,7 @@ export function NoteEditor(props: Props) {
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Note", "aria-multiline": "true", spellcheck: "false" }),
         keyChips((key) => handlers.current.onOpenChip(key)),
+        markdownEditing((code) => handlers.current.onCopyCode(code)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
           if (update.docChanged || update.selectionSet || update.focusChanged) {
@@ -140,7 +143,7 @@ export function NoteEditor(props: Props) {
   useEffect(() => {
     view.current?.dispatch({ effects: settings.current.reconfigure(configured()) });
     // configured() reads exactly these.
-  }, [readOnly, placeholder, docKey]);
+  }, [readOnly, formatting, placeholder, docKey]);
 
   useImperativeHandle(
     ref,

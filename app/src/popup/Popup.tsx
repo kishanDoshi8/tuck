@@ -251,6 +251,7 @@ export function Popup() {
             onNeedUnlock={needUnlock}
             focusKey={focusKey}
             onShowShortcuts={toggleList}
+            formatting={status?.notesFormatting ?? true}
           />
         </div>
       )}

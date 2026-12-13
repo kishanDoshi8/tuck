@@ -99,6 +99,19 @@ export function PinIcon() {
   );
 }
 
+/** Markdown formatting in notes: a heading over a bulleted list. */
+export function FormatIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 5h14" />
+      <path d="M10 11h9" />
+      <path d="M10 17h9" />
+      <path d="M5.5 11h.01" />
+      <path d="M5.5 17h.01" />
+    </svg>
+  );
+}
+
 /** Unpinning: the pin, struck through. */
 export function UnpinIcon() {
   return (

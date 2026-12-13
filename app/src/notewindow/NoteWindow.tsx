@@ -88,6 +88,7 @@ export function NoteWindow() {
           unlocked={unlocked}
           onNeedUnlock={needUnlock}
           focusKey={focusKey}
+          formatting={status?.notesFormatting ?? true}
         />
       </div>
     </main>

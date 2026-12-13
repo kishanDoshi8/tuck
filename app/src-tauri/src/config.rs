@@ -46,6 +46,9 @@ pub struct Config {
     pub unlock_preset: Preset,
     /// Shows the key tips box in the save popup.
     pub show_key_tips: bool,
+    /// Formats Markdown in notes as it is typed (headings, lists,
+    /// checkboxes); off shows the plain text.
+    pub notes_formatting: bool,
     /// Starts tuck when the user signs in to Windows, once a vault exists.
     pub start_with_windows: bool,
 }
@@ -63,6 +66,7 @@ impl Default for Config {
             notes_path: PathBuf::new(),
             unlock_preset: Preset::default(),
             show_key_tips: true,
+            notes_formatting: true,
             start_with_windows: true,
         }
     }
