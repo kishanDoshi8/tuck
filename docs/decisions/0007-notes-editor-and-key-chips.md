@@ -13,10 +13,13 @@ Both must leave the files readable in any other editor.
 
 ## Decision
 
-- **Editor:** CodeMirror 6 (`@codemirror/state`, `view`, `commands`, later
-  `lang-markdown`). Its document is the file's text, unchanged; chips and formatting
-  are decorations drawn over that text. Only the plain editing keys are bound, so the
-  popup keeps its own keys (Esc, Ctrl+Enter, Ctrl+/).
+- **Editor:** CodeMirror 6 (`@codemirror/state`, `view`, `commands`). Its document is
+  the file's text, unchanged; chips and formatting are decorations drawn over that
+  text. The formatting handles a few line kinds (headings, list items, checkboxes,
+  code fences, bold and inline code) with patterns, line by line, so
+  `@codemirror/lang-markdown` and its parser are not needed. Only the plain editing
+  keys and the list helpers are bound; the notes view sees every key first, and the
+  popup keeps its own (Esc, Ctrl+/).
 - **Chips in the file:** `[[postgres.local.password]]`. A chip is the key in double
   brackets, nothing else. Typing `@` at the start of a word, or `[[`, opens the key
   list; the inserted text is always the bracket form. The pointer written before

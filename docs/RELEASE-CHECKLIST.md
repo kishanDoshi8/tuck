@@ -58,6 +58,11 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] In a note, type `@demo` and pick a key with Enter: it shows as a chip.
       Clicking it copies the value (Win+V history does not show it). Backspace
       after it selects it first, then removes it.
+- [ ] Type `# Plan`, `- one`, Enter, `1. a`, Enter, Tab, `[] done`, Ctrl+Enter:
+      a heading, a bullet, a numbered sub point at 1 and a ticked box. The
+      header button turns formatting off and on; Notepad shows the same text.
+- [ ] Type `@` on the last line of a full note: the key list opens above the
+      cursor, whole.
 - [ ] Ctrl+P pins a note: its window has a taskbar button and is in Alt+Tab,
       and the list marks the note pinned.
 - [ ] Move and resize the window, quit tuck from the tray, start it again: the

@@ -28,6 +28,7 @@ pub struct Settings {
     warnings: Vec<String>,
     unlock_preset: Preset,
     show_key_tips: bool,
+    notes_formatting: bool,
     start_with_windows: bool,
     /// The vault path in config.json, used from the next start.
     vault_path: String,
@@ -59,6 +60,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
             .lock()
             .map_err(|_| CommandError::internal("settings lock poisoned"))?,
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
+        notes_formatting: state.notes_formatting.load(Ordering::Relaxed),
         start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
         notes_path: state.notes_path()?.display().to_string(),
@@ -126,6 +128,15 @@ pub fn set_unlock_preset(state: State<'_, AppState>, preset: Preset) -> CommandR
 pub fn set_show_key_tips(state: State<'_, AppState>, show: bool) -> CommandResult<()> {
     set_setting(&state.config_path, "show_key_tips", show.into())?;
     state.show_key_tips.store(show, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Turns Markdown formatting in notes on or off (Settings, or the button in
+/// the notes header), at once and in config.json.
+#[tauri::command]
+pub fn set_notes_formatting(state: State<'_, AppState>, on: bool) -> CommandResult<()> {
+    set_setting(&state.config_path, "notes_formatting", on.into())?;
+    state.notes_formatting.store(on, Ordering::Relaxed);
     Ok(())
 }
 

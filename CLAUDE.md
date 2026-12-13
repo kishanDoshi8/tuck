@@ -133,8 +133,8 @@ cd app && npm run test:ui                                # browser tests (Chromi
   tauri-plugin-global-shortcut, arboard, and on npm react, react-dom,
   @tauri-apps/api, @tauri-apps/cli, typescript, vite, @vitejs/plugin-react, the
   React type packages and playwright (dev only, for the browser tests), windows and windows-future (Win32/WinRT bindings, app only), webview2-com (WebView2 interfaces, app only; the version Tauri uses), and on npm
-  @codemirror/state, @codemirror/view, @codemirror/commands and @codemirror/lang-markdown
-  (the notes editor, with what they pull in). Say what a new one is for and what the alternative without
+  @codemirror/state, @codemirror/view and @codemirror/commands (the notes editor, with
+  what they pull in; @codemirror/lang-markdown was approved too but is not needed). Say what a new one is for and what the alternative without
   it is.
 - The web frontend never receives secret values, except through the `reveal`
   command (Ctrl+R) and the clipboard text shown in the save box, which the user

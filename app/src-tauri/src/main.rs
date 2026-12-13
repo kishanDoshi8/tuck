@@ -136,6 +136,7 @@ fn main() -> anyhow::Result<()> {
             commands::settings::suspend_hotkeys,
             commands::settings::set_unlock_preset,
             commands::settings::set_show_key_tips,
+            commands::settings::set_notes_formatting,
             commands::settings::set_vault_path,
             commands::settings::set_notes_path,
             commands::settings::set_start_with_windows,

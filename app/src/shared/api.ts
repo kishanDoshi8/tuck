@@ -19,6 +19,8 @@ export interface Status {
   warnings: string[];
   mode: Mode;
   showKeyTips: boolean;
+  /** Markdown in notes is formatted as it is typed. */
+  notesFormatting: boolean;
   quickUnlock: boolean;
 }
 
@@ -230,6 +232,7 @@ export interface Settings {
   warnings: string[];
   unlockPreset: UnlockPreset;
   showKeyTips: boolean;
+  notesFormatting: boolean;
   startWithWindows: boolean;
   /** Used from the next start. */
   vaultPath: string;
@@ -249,6 +252,7 @@ export const suspendHotkeys = (suspended: boolean) =>
 export const setUnlockPreset = (preset: UnlockPreset) =>
   invoke<void>("set_unlock_preset", { preset });
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
+export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });
 export const setStartWithWindows = (enabled: boolean) =>

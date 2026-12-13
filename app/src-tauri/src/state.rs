@@ -37,6 +37,8 @@ pub struct AppState {
     pub keep_open: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
+    /// `config.notes_formatting`, which Settings and the notes header change.
+    pub notes_formatting: AtomicBool,
     /// `config.start_with_windows`, which the settings page can change.
     pub start_with_windows: AtomicBool,
     /// The hotkeys in use, which the settings page can change while the app
@@ -140,6 +142,7 @@ impl AppState {
     pub fn new(config: Config, config_path: PathBuf, hotkey_errors: Vec<(Mode, String)>) -> Self {
         Self {
             show_key_tips: AtomicBool::new(config.show_key_tips),
+            notes_formatting: AtomicBool::new(config.notes_formatting),
             start_with_windows: AtomicBool::new(config.start_with_windows),
             hotkeys: Mutex::new(Hotkeys {
                 find: config.hotkey.clone(),

@@ -25,6 +25,7 @@ pub struct Status {
     warnings: Vec<String>,
     mode: Mode,
     show_key_tips: bool,
+    notes_formatting: bool,
     /// Windows Hello can unlock instead of the master password.
     quick_unlock: bool,
 }
@@ -57,6 +58,7 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
         warnings: state.warnings(),
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
+        notes_formatting: state.notes_formatting.load(Ordering::Relaxed),
         quick_unlock: !unlocked && state.has_quick_unlock(),
     })
 }

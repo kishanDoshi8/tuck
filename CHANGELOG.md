@@ -9,6 +9,11 @@ things).
 
 ### Added
 
+- Notes: Markdown formatted as you type: headings, bullets, numbered lists,
+  checkboxes (click or Ctrl+Enter to tick), bold, inline code and code
+  blocks. Enter continues a list, Tab makes a sub point and Shift+Tab moves
+  it back; `[] ` makes a checkbox. A button in the notes header and a
+  setting turn the formatting off; the list helpers work either way.
 - Notes: vault keys as chips. Type `@` or `[[` to pick a key from the vault;
   it shows as a chip, and clicking it copies the value. Backspace selects a
   chip before removing it. The file keeps `[[key]]`, and a secret moved to

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
@@ -11,6 +11,7 @@ import {
   pinNote,
   readNote,
   search,
+  setNotesFormatting,
   unpinNote,
   saveItem,
   typeLabel,
@@ -23,7 +24,7 @@ import {
   type PastedSecret,
 } from "../shared/api";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
-import { NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
+import { FormatIcon, NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
 import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
 import { chipText, type ChipTrigger } from "./keyChips";
 import { NoteList } from "./NoteList";
@@ -77,6 +78,8 @@ interface Props {
   focusKey: number;
   /** The shortcut list; the popup has one, a note window does not. */
   onShowShortcuts?: () => void;
+  /** The notes formatting setting, as the app last reported it. */
+  formatting: boolean;
 }
 
 /**
@@ -84,7 +87,8 @@ interface Props {
  * files outside the vault, so it works while the vault is locked. Opens on
  * the last edited note with the cursor at the end; saves as you type.
  */
-export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, focusKey, onShowShortcuts }: Props) {
+export function NotesView(props: Props) {
+  const { place = "popup", active, unlocked, onNeedUnlock, focusKey, onShowShortcuts } = props;
   const inWindow = place === "window";
   const [loaded, setLoaded] = useState(false);
   const [synced, setSynced] = useState(false);
@@ -97,6 +101,10 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // Markdown formatting: the setting, which the header button changes here
+  // at once (and Settings or another window changes through the app).
+  const [formatting, setFormatting] = useState(props.formatting);
+  useEffect(() => setFormatting(props.formatting), [props.formatting]);
   // Ctrl+L: the list of all notes shows in place of the editor.
   const [listing, setListing] = useState(false);
   // The secrets nudge: the pasted secret, and the key field when moving it.
@@ -505,6 +513,16 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     await getCurrentWindow().destroy();
   }
 
+  function toggleFormatting() {
+    const next = !formatting;
+    setFormatting(next);
+    setNotesFormatting(next).catch((e) => {
+      if (!mounted.current) return;
+      setFormatting(!next);
+      setError(errorText(e));
+    });
+  }
+
   function newNote() {
     endNudge();
     void flush();
@@ -606,6 +624,17 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
         </span>
         <button
           type="button"
+          className={formatting ? "icon-button on" : "icon-button"}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={toggleFormatting}
+          title={formatting ? "Formatting is on: show the plain text" : "Formatting is off: format headings and lists"}
+          aria-label="Format Markdown"
+          aria-pressed={formatting}
+        >
+          <FormatIcon />
+        </button>
+        <button
+          type="button"
           className="icon-button"
           // Keep keyboard focus in the note.
           onMouseDown={(event) => event.preventDefault()}
@@ -626,6 +655,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
         onOpenChip={(key) => void openChip(key)}
         onTrigger={onTrigger}
         readOnly={readOnly || !loaded}
+        formatting={formatting}
         placeholder={loaded ? "Type a note. It saves as you type." : ""}
       />
       {picking && (
@@ -710,17 +740,41 @@ function KeyPicker({
   selected,
   onChoose,
 }: {
-  at: { left: number; bottom: number } | null;
+  at: { left: number; top: number; bottom: number } | null;
   unlocked: boolean;
   picks: ItemSummary[];
   selected: number;
   onChoose: (key: string) => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  // Under the cursor if the list fits there, else above it if there is more
+  // room above (the last lines of a note); it scrolls if it fits neither way.
+  const [place, setPlace] = useState<{ top: number; maxHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element || !at) return;
+    const gap = 4;
+    const margin = 8;
+    const height = element.scrollHeight;
+    const below = window.innerHeight - at.bottom - gap - margin;
+    const above = at.top - gap - margin;
+    if (height <= below || below >= above) {
+      setPlace({ top: at.bottom + gap, maxHeight: below });
+    } else {
+      setPlace({ top: at.top - gap - Math.min(height, above), maxHeight: above });
+    }
+  }, [at?.top, at?.bottom, picks.length, unlocked]);
+  useEffect(() => {
+    list.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
+  }, [selected, picks]);
   if (!at) return null;
   // Kept inside the window, which is narrow.
   const left = Math.max(8, Math.min(at.left, window.innerWidth - 320));
+  const style = place
+    ? { left, top: place.top, maxHeight: place.maxHeight }
+    : { left, top: at.bottom + 4, visibility: "hidden" as const };
   return (
-    <ul className="key-picker" role="listbox" aria-label="Vault keys" style={{ left, top: at.bottom + 4 }}>
+    <ul ref={list} className="key-picker" role="listbox" aria-label="Vault keys" style={style}>
       {!unlocked ? (
         <li className="key-picker-note">The vault is locked. Press Enter to unlock it.</li>
       ) : picks.length === 0 ? (

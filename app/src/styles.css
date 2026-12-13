@@ -928,6 +928,7 @@ body,
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+  overflow-y: auto;
 }
 
 .key-picker li {
@@ -954,6 +955,87 @@ body,
 .key-picker li.key-picker-note {
   color: var(--muted);
   font-family: inherit;
+}
+
+/* The notes formatting button: brass while formatting is on. */
+.icon-button.on .icon {
+  stroke: var(--accent);
+}
+
+/* Markdown formatting in notes (markdown.ts). The text stays the file's
+   text: marks that remain visible are dimmed, never hidden. */
+.note-editor .md-mark,
+.note-editor .md-number {
+  color: var(--faint);
+}
+
+.note-editor .md-h {
+  font-family: system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font-weight: 600;
+}
+
+.note-editor .md-h1 {
+  font-size: 1.35em;
+}
+
+.note-editor .md-h2 {
+  font-size: 1.18em;
+}
+
+.note-editor .md-h3 {
+  font-size: 1.05em;
+}
+
+.note-editor .md-bullet {
+  color: var(--accent);
+}
+
+.note-editor .md-checkbox {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin: 0 2px 0 1px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+  vertical-align: -1px;
+  cursor: pointer;
+}
+
+.note-editor .md-checkbox.checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* The tick, in the colour text on brass uses in each theme. */
+.note-editor .md-checkbox.checked::after {
+  content: "";
+  display: block;
+  width: 3px;
+  height: 7px;
+  margin: 0 auto;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: translateY(0.5px) rotate(45deg);
+}
+
+.note-editor .md-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.note-editor .md-bold {
+  font-weight: 700;
+}
+
+.note-editor .md-code-inline {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--bg-sunken);
+}
+
+.note-editor .md-code {
+  background: var(--bg-sunken);
 }
 
 .note-row-title {
