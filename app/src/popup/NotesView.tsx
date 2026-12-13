@@ -3,17 +3,20 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
   checkSave,
+  copy,
   errorCode,
   errorText,
   openNotes,
   openPinnedNote,
   pinNote,
   readNote,
+  search,
   unpinNote,
   saveItem,
   typeLabel,
   utcOffsetSeconds,
   writeNote,
+  type ItemSummary,
   type NoteContent,
   type NoteFormat,
   type NoteStamp,
@@ -22,6 +25,7 @@ import {
 import { Hint, ShortcutsHint } from "../shared/Kbd";
 import { NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
 import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
+import { chipText, type ChipTrigger } from "./keyChips";
 import { NoteList } from "./NoteList";
 
 /** How long after the last keystroke a note is saved. */
@@ -53,8 +57,8 @@ interface Nudge {
   at: number;
 }
 
-/** What a moved secret leaves in the note (docs/SPEC.md, "Notes"). */
-const pointer = (key: string) => `→ vault: ${key}`;
+/** How many keys the key list shows. */
+const MAX_PICKS = 8;
 
 interface Props {
   /**
@@ -102,6 +106,16 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   const [moveError, setMoveError] = useState("");
   // Waiting for the vault to unlock to finish a move.
   const [moveAfterUnlock, setMoveAfterUnlock] = useState<boolean | null>(null);
+  // The key list: the key typed after `@` or `[[`, the keys matching it, the
+  // selected one, and where Esc closed it (it stays closed for that trigger).
+  const [trigger, setTrigger] = useState<ChipTrigger | null>(null);
+  const [picks, setPicks] = useState<ItemSummary[]>([]);
+  const [pick, setPick] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  // The search said the vault is locked (it can lock while the popup shows).
+  const [pickLocked, setPickLocked] = useState(false);
+  // A chip clicked while the vault was locked: copied once it is unlocked.
+  const [copyAfterUnlock, setCopyAfterUnlock] = useState<string | null>(null);
   const editorRef = useRef<NoteEditorHandle>(null);
   const moveKeyRef = useRef<HTMLInputElement>(null);
   // While a paste is checked, and while the nudge shows, the note is not
@@ -245,7 +259,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
       const current = textRef.current;
       const where = nearest(current, nudge.value, nudge.at);
       if (where >= 0) {
-        editorRef.current?.replace(where, where + nudge.value.length, pointer(outcome.key));
+        editorRef.current?.replace(where, where + nudge.value.length, chipText(outcome.key));
         setMessage(`Moved to the vault as ${outcome.key}. The note points to it.`);
       } else {
         setMessage(`Saved in the vault as ${outcome.key}. The pasted text changed, so the note was left as it is.`);
@@ -361,6 +375,107 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     timer.current = window.setTimeout(() => void flush(), SAVE_AFTER_MS);
   }
 
+  const picking = trigger !== null && dismissedAt !== trigger.from && !nudge && !readOnly && active;
+
+  function onTrigger(next: ChipTrigger | null) {
+    setTrigger(next);
+    if (!next) setDismissedAt(null);
+  }
+
+  // The keys for what is typed after the trigger, best first (the search
+  // box's ranking). A slower answer for older text is dropped.
+  const query = picking && unlocked ? trigger.query : null;
+  const listLocked = !unlocked || pickLocked;
+  useEffect(() => {
+    setPickLocked(false);
+    if (query === null) {
+      setPicks([]);
+      return;
+    }
+    let current = true;
+    search(query).then(
+      (results) => {
+        if (!current) return;
+        setPicks(results.items.slice(0, MAX_PICKS));
+        setPick(0);
+      },
+      (e) => {
+        if (!current) return;
+        setPicks([]);
+        setPickLocked(errorCode(e) === "locked");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [query]);
+
+  /** Puts the picked key in place of what was typed, as a chip. */
+  function choose(key: string) {
+    const editor = editorRef.current;
+    if (!trigger || !editor) return;
+    // A space after the chip, so typing carries on as words, unless one is
+    // there already.
+    const next = editor.charAt(trigger.to);
+    const space = next === "" || !/\s/.test(next) ? " " : "";
+    editor.insert(trigger.from, trigger.to, chipText(key) + space);
+    editor.focus();
+  }
+
+  /** A click on a chip: copies the value, as Enter does in Search. */
+  async function openChip(key: string) {
+    setError("");
+    try {
+      await copy(key, false);
+      if (mounted.current) setMessage(`Copied the value of ${key}.`);
+    } catch (e) {
+      if (!mounted.current) return;
+      const code = errorCode(e);
+      if (code === "locked") {
+        setCopyAfterUnlock(key);
+        onNeedUnlock();
+      } else if (code === "notFound") {
+        setError(`${key} is not in the vault.`);
+      } else {
+        setError(errorText(e));
+      }
+    }
+  }
+
+  // Back from the unlock form: copy the chip that needed it.
+  useEffect(() => {
+    if (active && unlocked && copyAfterUnlock !== null) {
+      const key = copyAfterUnlock;
+      setCopyAfterUnlock(null);
+      void openChip(key);
+    }
+    // openChip reads the latest state; running on these changes is enough.
+  }, [active, unlocked, copyAfterUnlock]);
+
+  /** The key list's keys; true when the key was used. */
+  function onPickerKey(event: globalThis.KeyboardEvent): boolean {
+    if (!picking || event.ctrlKey || event.altKey || event.metaKey) return false;
+    if (event.key === "Escape") {
+      // Closes the list only; a second Esc closes the popup.
+      setDismissedAt(trigger.from);
+    } else if (listLocked) {
+      if (event.key !== "Enter") return false;
+      onNeedUnlock();
+    } else if (picks.length === 0) {
+      return false;
+    } else if (event.key === "ArrowDown") {
+      setPick((i) => (i + 1) % picks.length);
+    } else if (event.key === "ArrowUp") {
+      setPick((i) => (i - 1 + picks.length) % picks.length);
+    } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
+      choose(picks[Math.min(pick, picks.length - 1)].key);
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    return true;
+  }
+
   /**
    * Ctrl+P in the popup: saves the note, then opens it in its own window
    * (pins it). The popup hides and starts on another note next time, so the
@@ -429,6 +544,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   }
 
   function onKeyDown(event: globalThis.KeyboardEvent) {
+    if (onPickerKey(event)) return;
     const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
     if (nudge && ctrlOnly && event.key === "Enter") {
       event.preventDefault();
@@ -507,9 +623,20 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
         onChange={onChange}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
+        onOpenChip={(key) => void openChip(key)}
+        onTrigger={onTrigger}
         readOnly={readOnly || !loaded}
         placeholder={loaded ? "Type a note. It saves as you type." : ""}
       />
+      {picking && (
+        <KeyPicker
+          at={editorRef.current?.coordsAt(trigger.from) ?? null}
+          unlocked={!listLocked}
+          picks={picks}
+          selected={pick}
+          onChoose={choose}
+        />
+      )}
       {nudge && (
         <div className="nudge" role="alert">
           {moving ? (
@@ -541,7 +668,12 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
       )}
       {status && <p className={error || problem ? "status status-error" : "status"}>{status}</p>}
       <footer className="legend">
-        {nudge && moving ? (
+        {picking ? (
+          <>
+            <Hint keys={["↵"]} label={listLocked ? "Unlock" : "Insert the key"} />
+            <Hint keys={["Esc"]} label="Close the list" />
+          </>
+        ) : nudge && moving ? (
           <>
             <Hint keys={["↵"]} label="Save in the vault" />
             <Hint keys={["Esc"]} label="Back to the note" />
@@ -563,6 +695,55 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
         {onShowShortcuts && <ShortcutsHint onClick={onShowShortcuts} />}
       </footer>
     </section>
+  );
+}
+
+/**
+ * The vault keys matching what is typed after `@` or `[[`, under the cursor
+ * (docs/SPEC.md, "Notes", Key chips). The keyboard stays in the note: ↑/↓
+ * move, Enter or Tab inserts, Esc closes.
+ */
+function KeyPicker({
+  at,
+  unlocked,
+  picks,
+  selected,
+  onChoose,
+}: {
+  at: { left: number; bottom: number } | null;
+  unlocked: boolean;
+  picks: ItemSummary[];
+  selected: number;
+  onChoose: (key: string) => void;
+}) {
+  if (!at) return null;
+  // Kept inside the window, which is narrow.
+  const left = Math.max(8, Math.min(at.left, window.innerWidth - 320));
+  return (
+    <ul className="key-picker" role="listbox" aria-label="Vault keys" style={{ left, top: at.bottom + 4 }}>
+      {!unlocked ? (
+        <li className="key-picker-note">The vault is locked. Press Enter to unlock it.</li>
+      ) : picks.length === 0 ? (
+        <li className="key-picker-note">No matching keys.</li>
+      ) : (
+        picks.map((item, index) => (
+          <li
+            key={item.key}
+            role="option"
+            aria-selected={index === selected}
+            className={index === selected ? "selected" : undefined}
+            // Keep the cursor in the note.
+            onMouseDown={(event) => {
+              event.preventDefault();
+              onChoose(item.key);
+            }}
+          >
+            <span className="key">{item.key}</span>
+            {item.secret && <span className="badge">secret</span>}
+          </li>
+        ))
+      )}
+    </ul>
   );
 }
 

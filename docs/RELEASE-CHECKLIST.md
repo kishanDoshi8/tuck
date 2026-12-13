@@ -53,8 +53,11 @@ Write down anything that fails, then fix it and rehearse again before tagging.
       word of its text, and Del (asking first) moves one to `notes\deleted`.
 - [ ] Paste `DB_PASSWORD=fake-password-123` into a note: the bar offers to move
       it. Ctrl+Enter, `demo.local.db_password`, Enter: the item is in the vault
-      and the note shows `→ vault: demo.local.db_password`. The file never held
-      the password.
+      and the note shows the chip `demo.local.db_password`. The file holds
+      `[[demo.local.db_password]]`, never the password.
+- [ ] In a note, type `@demo` and pick a key with Enter: it shows as a chip.
+      Clicking it copies the value (Win+V history does not show it). Backspace
+      after it selects it first, then removes it.
 - [ ] Ctrl+P pins a note: its window has a taskbar button and is in Alt+Tab,
       and the list marks the note pinned.
 - [ ] Move and resize the window, quit tuck from the tray, start it again: the

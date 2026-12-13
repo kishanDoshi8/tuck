@@ -891,6 +891,71 @@ body,
   color: var(--faint);
 }
 
+/* A vault key in a note: a brass chip the cursor steps over as one
+   character. The text in the file stays [[key]]. */
+.note-editor .key-chip {
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: var(--radius-small);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  cursor: pointer;
+}
+
+.note-editor .key-chip:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Selected by a first Backspace or Delete; the next one removes it. */
+.note-editor .key-chip.selected {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* The chip shows its own selected state instead of the text selection. */
+.note-editor .key-chip::selection {
+  background: transparent;
+}
+
+.key-picker {
+  position: fixed;
+  z-index: 10;
+  width: 300px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+
+.key-picker li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-small);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.key-picker li .key {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.key-picker li.selected {
+  background: var(--selected);
+}
+
+.key-picker li.key-picker-note {
+  color: var(--muted);
+  font-family: inherit;
+}
+
 .note-row-title {
   overflow: hidden;
   font-size: 13px;

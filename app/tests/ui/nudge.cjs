@@ -48,7 +48,13 @@ let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
 // The note's text and caret, read from the CodeMirror editor's lines.
 const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
-  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+  .map((line) => {
+    if (line.querySelector(".cm-placeholder")) return "";
+    // A chip shows its key; the text behind it is [[key]].
+    const copy = line.cloneNode(true);
+    copy.querySelectorAll(".key-chip").forEach((chip) => { chip.textContent = `[[${chip.textContent}]]`; });
+    return copy.textContent;
+  }).join("\n"));
 const cursorAtEnd = (editor) => editor.page().evaluate(() => {
   const content = document.querySelector(".cm-content");
   const selection = getSelection();
@@ -113,10 +119,10 @@ const cursorAtEnd = (editor) => editor.page().evaluate(() => {
   const text = await noteText(editor);
   check("after unlocking, back in Notes and the secret moved", (await page.locator(".view-tab.active").innerText()) === "Notes" &&
     (await page.evaluate(() => window.__items["acme.local.api_password"])) === "API_PASSWORD=fake-password-456");
-  check("the note now points to the key", text.includes("→ vault: acme.local.api_password") && !text.includes("fake-password-456"));
+  check("the note now points to the key", text.includes("[[acme.local.api_password]]") && !text.includes("fake-password-456"));
   await page.waitForTimeout(700);
   check("the secret never reached the file", !(await writes()).some((t) => t.includes("fake-password-456")) &&
-    (await writes()).some((t) => t.includes("→ vault: acme.local.api_password")));
+    (await writes()).some((t) => t.includes("[[acme.local.api_password]]")));
   check("status says where it went", (await page.locator(".notes-view .status").innerText()).includes("Moved to the vault as acme.local.api_password"));
 
   await page.keyboard.press("Enter");
