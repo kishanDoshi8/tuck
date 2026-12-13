@@ -109,7 +109,8 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
         <h1 className="page-title">Add items</h1>
         <p className="field-help add-help">
           Type a key such as <code>acme.staging.token</code>. Add <code>*</code> to hide the value,{" "}
-          <code>!</code> to always show it, <code>@2h</code> or <code>@2027-03-31</code> for an expiry.
+          <code>!</code> to always show it, <code>@2h</code> or <code>@2027-03-31</code> for an expiry,{" "}
+          <code>#billing</code> for another name to find it by.
           After saving, the key keeps its parent, so the next one is quick.
         </p>
 
@@ -136,6 +137,11 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
           )}
           {check?.secret && value.trim() !== "" && <span className="badge">secret</span>}
           {check?.expiry && <span className="badge">{check.expiry}</span>}
+          {check?.aliases.map((alias) => (
+            <span key={alias} className="badge">
+              #{alias}
+            </span>
+          ))}
         </header>
         {keyError && <p className="status-error">{keyError}</p>}
         {check && check.suggestions.length > 0 && (

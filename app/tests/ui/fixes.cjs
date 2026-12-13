@@ -31,7 +31,7 @@ const stub = (label) => {
         case "clipboard_text": return "fake-password-123";
         case "check_save": {
           const key = args.input.replace(/^[*!]\s*/, "").trim() || null;
-          return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null,
+          return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null, aliases: [],
             existing: key === "acme.staging.secret" ? { key, preview: null } : null,
             suggestions: key && !key.includes(".") ? ["acme.staging.", "acme.prod."] : [] };
         }

@@ -167,6 +167,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             let kind = detect(&value);
             let secret = request.is_secret(&value, kind, &abbreviations);
             let mut entry = Entry::new(request.key, &value, kind, secret);
+            entry.aliases = request.aliases;
             // The spec says local time; this CLI passes UTC (offset 0) because
             // finding the local offset needs a time-zone crate.
             entry.expires_at = request

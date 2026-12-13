@@ -6,11 +6,12 @@
 //! - `!shop.test.order_ref`                mark as not secret (overrides detection)
 //! - `acme.staging.access_token @2h`       expires after a duration (`m`, `h`, `d`, `w`)
 //! - `acme.prod.cert @2027-03-31`          expires on a date
+//! - `stripe.test.secret_key #billing`     adds an alias (one or more)
 //!
 //! Rules: `*` and `!` go before or after the key, never inside it, and using
-//! both is an error. `@...` comes after the key. Spaces around modifiers are
-//! optional (`key@2h` == `key @2h`); a space inside the key is an error.
-//! `#tag` is planned for a later version.
+//! both is an error. `@...` and `#...` come after the key, in any order.
+//! Spaces around modifiers are optional (`key@2h` == `key @2h`); a space
+//! inside the key is an error.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -30,6 +31,9 @@ pub struct SaveRequest {
     pub secret: Option<bool>,
     /// From an `@` modifier. `None` means the item never expires.
     pub expiry: Option<Expiry>,
+    /// From `#` modifiers, in the order typed, without repeats (ignoring
+    /// case). Each is shaped like a key (`billing`, `acme.vat`).
+    pub aliases: Vec<String>,
 }
 
 /// When an item expires.
@@ -112,6 +116,11 @@ pub enum ParseError {
     /// An `@` that is neither a duration nor a date.
     #[error("invalid expiry {0:?}, expected something like @30m, @2h, @7d, @1w or @2027-03-31")]
     InvalidExpiry(String),
+    /// A `#` alias that is not shaped like a key.
+    #[error(
+        "invalid alias {0:?}, expected something like #billing: letters, digits, _, - and dots"
+    )]
+    InvalidAlias(String),
 }
 
 /// Parses the text typed into the save box.
@@ -119,12 +128,28 @@ pub enum ParseError {
 /// # Errors
 /// Returns a [`ParseError`] if the key or a modifier is invalid.
 pub fn parse_save_input(input: &str) -> Result<SaveRequest, ParseError> {
-    // `@` can never appear in a key, so everything after it is the expiry.
-    // Splitting on `@` (not on a space) makes the space optional.
-    let (input, expiry) = match input.split_once('@') {
-        Some((before, after)) => (before, Some(parse_expiry(after.trim())?)),
-        None => (input, None),
+    // `@` and `#` can never appear in a key, so the key ends at the first of
+    // them and each one starts a modifier. Splitting on them (not on a space)
+    // makes the space optional.
+    let (input, modifiers) = match input.find(['@', '#']) {
+        Some(at) => input.split_at(at),
+        None => (input, ""),
     };
+    let mut expiry = None;
+    let mut aliases: Vec<String> = Vec::new();
+    for modifier in split_modifiers(modifiers) {
+        if let Some(text) = modifier.strip_prefix('@') {
+            if expiry.is_some() {
+                return Err(ParseError::InvalidExpiry(text.trim().to_string()));
+            }
+            expiry = Some(parse_expiry(text.trim())?);
+        } else if let Some(text) = modifier.strip_prefix('#') {
+            let alias = parse_alias(text.trim())?;
+            if !aliases.iter().any(|a| a.eq_ignore_ascii_case(&alias)) {
+                aliases.push(alias);
+            }
+        }
+    }
 
     let input = input.trim();
     let (input, has_star) = strip_marker(input, '*');
@@ -141,7 +166,29 @@ pub fn parse_save_input(input: &str) -> Result<SaveRequest, ParseError> {
         key: Key::parse(input)?,
         secret,
         expiry,
+        aliases,
     })
+}
+
+/// `@2h #billing#pay` -> `@2h `, `#billing`, `#pay`: each piece starts at an
+/// `@` or a `#`.
+fn split_modifiers(text: &str) -> Vec<&str> {
+    let starts: Vec<usize> = text.match_indices(['@', '#']).map(|(at, _)| at).collect();
+    let mut pieces = Vec::new();
+    for (index, &start) in starts.iter().enumerate() {
+        let end = starts.get(index + 1).copied().unwrap_or(text.len());
+        pieces.push(&text[start..end]);
+    }
+    pieces
+}
+
+/// The text after `#`: an alias shaped like a key, so it searches like one
+/// and can never hold the save box's own modifiers. Case is kept, like keys.
+fn parse_alias(text: &str) -> Result<String, ParseError> {
+    match Key::parse(text) {
+        Ok(_) => Ok(text.to_string()),
+        Err(_) => Err(ParseError::InvalidAlias(text.to_string())),
+    }
 }
 
 /// Removes `marker` from the start or end of `input`, plus any spaces next
@@ -375,6 +422,41 @@ mod tests {
             parse_save_input("acme.prod tax_id @2h"),
             Err(ParseError::Key(KeyError::InvalidChar(' ')))
         );
+    }
+
+    #[test]
+    fn hash_adds_aliases_in_any_order_with_the_expiry() {
+        for input in [
+            "stripe.test.secret_key #billing #pay",
+            "stripe.test.secret_key#billing#pay",
+            "stripe.test.secret_key #billing @2h #pay",
+            "*stripe.test.secret_key @2h #billing #pay #Billing",
+            "stripe.test.secret_key* # billing #pay",
+        ] {
+            let request = parse_save_input(input).unwrap();
+            assert_eq!(request.key.to_string(), "stripe.test.secret_key", "{input}");
+            assert_eq!(request.aliases, ["billing", "pay"], "{input}");
+        }
+        let request = parse_save_input("acme.prod.tax_id #acme.vat @1w").unwrap();
+        assert_eq!(request.aliases, ["acme.vat"]);
+        assert_eq!(request.expiry, Some(Expiry::After(7 * 24 * HOUR)));
+        assert!(
+            parse_save_input("acme.prod.tax_id")
+                .unwrap()
+                .aliases
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn rejects_bad_aliases() {
+        for alias in ["#", "#billing db", "#pay*", "#a..b", "#caf\u{e9}"] {
+            let input = format!("stripe.test.secret_key {alias}");
+            assert!(
+                matches!(parse_save_input(&input), Err(ParseError::InvalidAlias(_))),
+                "should reject {input:?}"
+            );
+        }
     }
 
     #[test]

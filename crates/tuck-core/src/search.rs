@@ -65,7 +65,7 @@ const UNMATCHED_SEGMENT: u32 = 2;
 const NOT_AT_SEGMENT_START: u32 = 3;
 const LETTER_GAP: u32 = 1;
 
-/// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`) are
+/// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`, `#`) are
 /// applied before ranking. With `@`, items that have not expired yet come
 /// first, soonest expiry first, then expired ones, most recently expired first:
 /// expired items are rarely what the user is after. `now` decides which items
@@ -89,6 +89,17 @@ fn passes_filters(query: &Query, entry: &Entry) -> bool {
     (query.kinds.is_empty() || query.kinds.contains(&entry.kind))
         && (!query.secret_only || entry.secret)
         && (!query.expiring || entry.expires_at.is_some())
+        && query.aliases.iter().all(|wanted| {
+            entry
+                .aliases
+                .iter()
+                .any(|alias| starts_with_ignore_case(alias, wanted))
+        })
+}
+
+fn starts_with_ignore_case(text: &str, start: &str) -> bool {
+    text.get(..start.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(start))
 }
 
 fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
@@ -680,6 +691,25 @@ mod tests {
         assert_eq!(ranked("ip:", &entries), ["postgres.local.host"]);
         assert_eq!(ranked("ip:postgres", &entries), ["postgres.local.host"]);
         assert_eq!(ranked("ip: url:", &entries).len(), 2);
+    }
+
+    #[test]
+    fn hash_keeps_items_with_a_matching_alias() {
+        let mut billing = text("stripe.test.secret_key");
+        billing.aliases = vec![String::from("Billing"), String::from("pay")];
+        let mut payroll = text("acme.prod.payroll_id");
+        payroll.aliases = vec![String::from("payroll")];
+        let mut noted = text("postgres.billing.password");
+        noted.comment = Some(String::from("billing"));
+        let entries = [billing, payroll, noted];
+        assert_eq!(ranked("#billing", &entries), ["stripe.test.secret_key"]);
+        assert_eq!(ranked("#bil", &entries), ["stripe.test.secret_key"]);
+        assert_eq!(ranked("#pay", &entries).len(), 2);
+        assert_eq!(ranked("#pay acme", &entries), ["acme.prod.payroll_id"]);
+        assert_eq!(
+            ranked("#pay #billing", &entries),
+            ["stripe.test.secret_key"]
+        );
     }
 
     #[test]

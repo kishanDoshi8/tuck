@@ -103,6 +103,8 @@ export interface SaveCheck {
   secret: boolean;
   expiry: string | null;
   expiryDate: [number, number, number] | null;
+  /** Aliases from `#` modifiers. */
+  aliases: string[];
   existing: ExistingItem | null;
   suggestions: string[];
 }

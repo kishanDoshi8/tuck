@@ -25,7 +25,7 @@ const stub = () => {
         case "check_save": {
           const key = args.input.trim() || null;
           const item = key && items[key];
-          return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null,
+          return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null, aliases: [],
             existing: item ? { key, preview: item.secret ? null : item.value } : null, suggestions: [] };
         }
         case "reveal": return items[args.key].value;

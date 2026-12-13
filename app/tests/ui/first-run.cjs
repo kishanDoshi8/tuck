@@ -23,7 +23,7 @@ const stub = ({ label, state, empty }) => {
         case "search": return { items: args.query.trim() === "zzz" ? [] : items, filters: [] };
         case "list_items": return { filters: [], items: items.map(({ preview, ...item }) => item) };
         case "check_save": return { key: args.input || null, error: null, kind: "text", secret: false, expiry: null,
-          expiryDate: null, existing: null, suggestions: [] };
+          expiryDate: null, aliases: [], existing: null, suggestions: [] };
         default: return null;
       }
     },

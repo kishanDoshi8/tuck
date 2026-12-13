@@ -8,6 +8,9 @@
 //! - `*` before or after a term (or alone) keeps only secrets. It is never a
 //!   wildcard.
 //! - `@` before a term (or alone) keeps only items that expire.
+//! - `#name` keeps only items with an alias that starts with `name`, so the
+//!   list narrows while it is typed. A `#` alone does nothing yet; `#` before
+//!   text that cannot be an alias (`#a,b`) is an ordinary term.
 //!
 //! `:` cannot appear in keys, so a word followed by `:` that is not a known
 //! filter is reported instead of matching nothing. Text with `:` that is not
@@ -16,6 +19,7 @@
 use thiserror::Error;
 
 use crate::detect::ValueKind;
+use crate::key::Key;
 
 /// A parsed search query.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -28,6 +32,9 @@ pub struct Query {
     pub secret_only: bool,
     /// `@`: only items that expire.
     pub expiring: bool,
+    /// `#name` filters; an item needs an alias starting with each of them,
+    /// ignoring case.
+    pub aliases: Vec<String>,
 }
 
 impl Query {
@@ -72,7 +79,15 @@ fn parse_token(token: &str, query: &mut Query) -> Result<(), QueryError> {
         query.expiring = true;
         return parse_token(rest, query);
     }
-    if token.is_empty() {
+    if token.is_empty() || token == "#" {
+        return Ok(());
+    }
+    if let Some(alias) = token.strip_prefix('#')
+        && Key::parse(alias).is_ok()
+    {
+        if !query.aliases.iter().any(|a| a.eq_ignore_ascii_case(alias)) {
+            query.aliases.push(alias.to_string());
+        }
         return Ok(());
     }
     if let Some((name, rest)) = token.split_once(':') {
@@ -156,6 +171,16 @@ mod tests {
         let query = parsed("@stripe");
         assert!(query.expiring);
         assert_eq!(query.terms, terms(&["stripe"]));
+    }
+
+    #[test]
+    fn hash_filters_by_alias() {
+        let query = parsed("#billing stripe #Pay #pay");
+        assert_eq!(query.aliases, terms(&["billing", "Pay"]));
+        assert_eq!(query.terms, terms(&["stripe"]));
+        assert_eq!(parsed("*#acme.vat").aliases, terms(&["acme.vat"]));
+        assert!(parsed("#").is_empty());
+        assert_eq!(parsed("#a,b").terms, terms(&["#a,b"]));
     }
 
     #[test]
