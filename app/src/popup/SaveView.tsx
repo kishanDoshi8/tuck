@@ -353,6 +353,11 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
           {check && check.kind !== PLAIN_KIND && <span className="badge">{typeLabel(check.kind)}</span>}
           {secret && <span className="badge">secret</span>}
           {check?.expiry && <span className="badge">{check.expiry}</span>}
+          {check?.aliases.map((alias) => (
+            <span key={alias} className="badge">
+              #{alias}
+            </span>
+          ))}
         </div>
 
         {check?.existing && !done && (
@@ -428,6 +433,7 @@ function KeyTips({ typedKey, onHide }: { typedKey: string | null; onHide: () => 
     { example: `${key}!`, meaning: "Always show the value" },
     { example: `${key} @2h`, meaning: "Mark it expired in 2 hours (or @30d)" },
     { example: `${key} @2027-03-31`, meaning: "Mark it expired after a date" },
+    { example: `${key} #billing`, meaning: "Add another name to find it by" },
   ];
   return (
     <section className="tips">

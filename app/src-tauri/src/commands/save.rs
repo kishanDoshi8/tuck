@@ -42,6 +42,8 @@ pub struct SaveCheck {
     /// `[year, month, day]` of an `@date` expiry, so the frontend can supply
     /// the local UTC offset for that date (it knows the time zone rules).
     expiry_date: Option<[u16; 3]>,
+    /// Aliases from `#` modifiers.
+    aliases: Vec<String>,
     /// The item already saved under this key, if any.
     existing: Option<ExistingItem>,
     /// Existing parent keys that continue what was typed, e.g. `stripe.test.`.
@@ -78,6 +80,7 @@ pub fn check_save(
         secret: abbreviations.is_secret_value(value, kind),
         expiry: None,
         expiry_date: None,
+        aliases: Vec::new(),
         existing: None,
         suggestions,
     };
@@ -103,6 +106,7 @@ pub fn check_save(
                 preview: (!entry.secret).then(|| preview(&entry.value)),
             });
             check.key = Some(request.key.to_string());
+            check.aliases = request.aliases;
         }
         Err(error) => check.error = Some(crate::error::sentence(&error.to_string())),
     }
@@ -119,7 +123,8 @@ pub struct SaveOutcome {
 }
 
 /// Saves `value` under the key and modifiers in `input`. `overwrite` must be
-/// set to replace an existing item (its aliases and comment are kept).
+/// set to replace an existing item (its aliases and comment are kept, and
+/// `#` aliases are added to them).
 /// `from_clipboard` clears the clipboard after saving. Async: encrypting the vault takes about half a second. The
 /// frontend closes the popup after showing the outcome.
 #[tauri::command]
@@ -151,6 +156,7 @@ pub async fn save_item(
             kind,
             request.is_secret(&value, kind, &abbreviations),
         );
+        entry.aliases.clone_from(&request.aliases);
         // An `@` typed by the user wins over the token's own `exp`.
         entry.expires_at = request
             .expiry
@@ -165,7 +171,7 @@ pub async fn save_item(
                 ));
             }
             Some(old) => {
-                entry.aliases.clone_from(&old.aliases);
+                entry.aliases = merge_aliases(&old.aliases, &request.aliases);
                 entry.comment.clone_from(&old.comment);
                 vault.change_and_save(|vault| vault.update(&entry))?;
             }
@@ -182,10 +188,23 @@ pub async fn save_item(
     })
 }
 
-/// The key part of save box input: without `*`/`!` and anything from `@`.
+/// The key part of save box input: without `*`/`!` and anything from `@`
+/// or `#`.
 fn typed_key(input: &str) -> &str {
-    let before_expiry = input.split('@').next().unwrap_or_default();
-    before_expiry.trim().trim_matches(['*', '!']).trim()
+    let before_modifiers = input.split(['@', '#']).next().unwrap_or_default();
+    before_modifiers.trim().trim_matches(['*', '!']).trim()
+}
+
+/// The aliases an item already has, then the typed ones it does not have
+/// yet (ignoring case), so replacing a value never loses an alias.
+fn merge_aliases(old: &[String], typed: &[String]) -> Vec<String> {
+    let mut aliases = old.to_vec();
+    for alias in typed {
+        if !aliases.iter().any(|a| a.eq_ignore_ascii_case(alias)) {
+            aliases.push(alias.clone());
+        }
+    }
+    aliases
 }
 
 /// Parent keys (`stripe.`, `stripe.test.`) of existing items that start with
@@ -262,6 +281,16 @@ mod tests {
     fn typed_key_drops_modifiers() {
         assert_eq!(typed_key("*acme.staging.token @2h"), "acme.staging.token");
         assert_eq!(typed_key(" stripe.te"), "stripe.te");
+        assert_eq!(typed_key("stripe.test.key #billing"), "stripe.test.key");
+    }
+
+    #[test]
+    fn replacing_adds_new_aliases_to_the_old_ones() {
+        let list = |items: &[&str]| items.iter().map(|a| (*a).to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            merge_aliases(&list(&["billing db", "Pay"]), &list(&["pay", "invoices"])),
+            ["billing db", "Pay", "invoices"]
+        );
     }
 
     #[test]

@@ -34,7 +34,7 @@ const stub = (theme) => {
         case "clipboard_text": return "fake-password-123";
         case "check_save": {
           const key = args.input.trim() || null;
-          return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null,
+          return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null, aliases: [],
             existing: key === "acme.staging.url" ? { key, preview: "https://staging.example.com" } : null, suggestions: [] };
         }
         case "save_item":

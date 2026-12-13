@@ -29,7 +29,7 @@ const stub = () => {
         case "check_save":
           if (window.__locked) locked();
           return { key: args.input.trim() || null, error: args.input.trim() ? null : "Type a key", kind: "env", secret: true,
-            expiry: null, expiryDate: null, existing: args.input.trim() in window.__items ? { key: args.input.trim(), preview: null } : null, suggestions: [] };
+            expiry: null, expiryDate: null, aliases: [], existing: args.input.trim() in window.__items ? { key: args.input.trim(), preview: null } : null, suggestions: [] };
         case "save_item":
           if (window.__locked) locked();
           window.__items[args.input.trim()] = args.value;

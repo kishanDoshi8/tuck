@@ -38,7 +38,7 @@ const stub = (label) => {
           return { key: args.key, kind: "url", secret: false, expiresAt: null, expired: false, aliases: [], comment: null,
             createdAt: now, updatedAt: now, lastUsedAt: null, preview: "https://staging.example.com/api" };
         case "check_save": return { key: args.input || null, error: null, kind: "text", secret: false, expiry: null,
-          expiryDate: null, existing: null, suggestions: [] };
+          expiryDate: null, aliases: [], existing: null, suggestions: [] };
         default: return null;
       }
     },

@@ -34,6 +34,7 @@ keys that read as `topic.context.field`:
 stripe.test.secret_key           tuck works out the type and whether it is secret
 *acme.prod.tax_id                * marks it secret
 acme.staging.access_token @2h    @ makes it expire, in 2 hours or on a date
+stripe.test.secret_key #billing  # adds another name to find it by
 ```
 
 **Find.** Press **Ctrl+Alt+K** and type a few letters of each part. Enter copies,
@@ -69,7 +70,8 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 
 ### Saving
 
-- One hotkey and a key; the `*`, `!` and `@` modifiers set secret and expiry.
+- One hotkey and a key; the `*`, `!`, `@` and `#` modifiers set secret, expiry and
+  aliases.
 - The type is detected: JWT, PEM key, connection string, URL, IP (with port),
   email, UUID, JSON, env line, command, secret, text. JWTs expire on their own.
 - Ctrl+Shift+Enter saves and keeps the popup open on the same parent
@@ -78,7 +80,7 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 ### Finding
 
 - Per-segment fuzzy search with a built-in abbreviation table.
-- Filters by type (`ip:`, `url:`), secrets (`*`) and expiry (`@`).
+- Filters by type (`ip:`, `url:`), secrets (`*`), expiry (`@`) and alias (`#billing`).
 - Secrets are masked in results; Ctrl+R reveals one for 10 seconds.
 - Expired items are dimmed, never deleted automatically.
 

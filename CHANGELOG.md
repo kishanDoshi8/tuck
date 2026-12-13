@@ -7,6 +7,19 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Save: `#name` after the key adds an alias, another name search finds the
+  item by (`stripe.test.secret_key #billing #pay`). Works in the popup, Quick
+  add and when saving from a note. Replacing an item adds to its aliases.
+- Search: `#billing` keeps only items with an alias starting with "billing".
+  Plain `billing` still finds aliases too.
+
+### Changed
+
+- Tags, planned for 0.4.0, are dropped: an alias several items share does
+  the same job (docs/decisions/0006-aliases-not-tags.md).
+
 ## [0.3.4] - 2026-12-12
 
 ### Added

@@ -23,10 +23,10 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 
 - [ ] Copy `fake-password-123`, press Ctrl+Alt+J, type `demo.local.password`,
       Enter: the item is saved as a secret and the clipboard is cleared.
-- [ ] Save `https://example.com` as `demo.docs.url @2h`: it shows the type URL
-      and the expiry.
-- [ ] Ctrl+Alt+K, `demo.pw` finds `demo.local.password`; `url:` and `*` filter
-      as expected.
+- [ ] Save `https://example.com` as `demo.docs.url @2h #docs`: it shows the type
+      URL, the expiry and `#docs`; the item has the alias `docs`.
+- [ ] Ctrl+Alt+K, `demo.pw` finds `demo.local.password`; `url:`, `*` and `#doc`
+      filter as expected.
 - [ ] Enter copies the value; it is not in Win+V history and is cleared after
       30 seconds.
 - [ ] Shift+Enter pastes into the window that was in front (Notepad) and leaves

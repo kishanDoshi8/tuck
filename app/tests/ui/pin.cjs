@@ -59,7 +59,7 @@ const stub = (label) => {
         case "check_paste": return args.text.includes("PASSWORD=") ? { value: args.text.trim(), kind: "env" } : null;
         case "check_save":
           if (window.__locked) locked();
-          return { key: args.input.trim() || null, error: null, kind: "env", secret: true, expiry: null, expiryDate: null,
+          return { key: args.input.trim() || null, error: null, kind: "env", secret: true, expiry: null, expiryDate: null, aliases: [],
             existing: null, suggestions: [] };
         case "save_item":
           if (window.__locked) locked();

@@ -60,7 +60,7 @@ The vault is a flat list of items. Each item holds exactly one value; hierarchy 
 | type | Auto | `ip` | Set by detection; user can override. |
 | secret | Auto | false | Masked in the UI. Set by detection, key name, `*` or `!`. |
 | expires\_at | No | 2026-12-02 16:00 | From the `@` modifier or a JWT's `exp` claim; `@` wins when both are present. |
-| aliases | No | `db`, `pg` | Extra names that search should match. |
+| aliases | No | `db`, `pg` | Extra names that search should match. Typed with `#` when saving, or edited in the management window. There are no separate tags: an alias several items share works as one ([ADR 0006](decisions/0006-aliases-not-tags.md)). |
 | comment | No | "Docker container from docker-compose.yml" | Free text, searchable. Stored in the KDBX Notes field. |
 | created\_at, updated\_at, last\_used\_at | Auto |  | Used for ranking and the expiry view. |
 
@@ -102,7 +102,7 @@ The default save is copy, hotkey, key, Enter. Every other attribute is optional.
 1. Copy the value in any app (Ctrl+C).
 2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
 3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
-4. Press Enter to save and close the popup, or Ctrl+Shift+Enter to save and add another: the popup stays open, the value is cleared and the key keeps its parent (`acme.staging.client_id` leaves `acme.staging.`), so the next sibling is quick to type, as in Quick add. Shift+Enter stays a line break in the value. An empty value is refused, and so is a key that exists (Ctrl+Enter replaces it). Only the first value can come from the clipboard; later ones are typed. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type, comment, aliases and expiry beyond `@` are edited later in the management window.
+4. Press Enter to save and close the popup, or Ctrl+Shift+Enter to save and add another: the popup stays open, the value is cleared and the key keeps its parent (`acme.staging.client_id` leaves `acme.staging.`), so the next sibling is quick to type, as in Quick add. Shift+Enter stays a line break in the value. An empty value is refused, and so is a key that exists (Ctrl+Enter replaces it). Only the first value can come from the clipboard; later ones are typed. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type and comment, aliases with spaces and expiry beyond `@` are edited later in the management window.
 5. (v2) If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
 6. If the key already exists, the popup shows the old value (its first line, masked if secret); Ctrl+R shows the whole old value for 10 seconds, as Ctrl+R does in Search, so it can be checked before it is overwritten. Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and comment.
 
@@ -116,13 +116,15 @@ To enter a value by hand, press Tab and type over the selected text. Typed value
 | `!` | Before or after key | Mark as not secret (override detection) | `!shop.test.order_ref` |
 | `@duration` | After key | Expires after a duration: `m`, `h`, `d`, `w` | `acme.staging.access_token @2h` |
 | `@date` | After key | Expires on a date | `acme.prod.cert @2027-03-31` |
-| `#tag` | After key | Add a tag (later version) | `stripe.test.secret_key #billing` |
+| `#alias` | After key | Add an alias (another name search finds it by); repeatable | `stripe.test.secret_key #billing #pay` |
 
-**Modifier placement.** `*` and `!` may go directly before or after the key (`*acme.prod.tax_id` or `acme.prod.tax_id*`), never inside it. Using both on one key is rejected. In search, a leading or trailing `*` filters secrets; it is never a wildcard.
+**Modifier placement.** `*` and `!` may go directly before or after the key (`*acme.prod.tax_id` or `acme.prod.tax_id*`), never inside it. Using both on one key is rejected. `@` and `#` come after the key, in any order (`key #billing @2h`). In search, a leading or trailing `*` filters secrets; it is never a wildcard.
 
 **Spaces.** Spaces around modifiers are optional and ignored: `acme.prod.cert@2027-03-31`, `acme.prod.cert @2027-03-31` and `* acme.prod.tax_id` are all valid. A space inside the key is an error, never silently removed (`acme.prod tax` is rejected, not saved as `acme.prodtax`).
 
 **Expiry values.** A duration is a positive whole number followed by `m`, `h`, `d` or `w` (`@30m`, `@2h`, `@7d`, `@1w`), at most 100 years (36,600 days). A date is `YYYY-MM-DD` and must exist on the calendar (`@2028-02-29` is valid, `@2027-02-30` is not). Only one `@` is allowed. A date means the end of that day in the user's local time: `@2027-03-31` is still valid all of March 31 and is expired from midnight. A duration counts from the moment of saving. No expiry is later than the end of 9999-12-31 UTC, the last day a KDBX file can hold; a JWT `exp` past it is ignored.
+
+**Aliases.** A `#` alias is shaped like a key (letters, digits, `_`, `-`, dots: `#billing`, `#acme.vat`), so it never holds a modifier character or a space; aliases with spaces (`billing db`) are typed in the management window. Repeats are dropped, ignoring case. Replacing an existing item keeps its aliases and adds the typed ones.
 
 **Expiry behavior.** Expired items are dimmed in results and listed by the `@` filter. They are never deleted automatically, because neighbors like the token URL and client ID are still needed to get a new token. (Later: an opt-in per item.)
 
@@ -143,8 +145,9 @@ The search hotkey opens a single search box. A query is free text plus optional 
 | `*stripe` | Only secrets under `stripe` |
 | `@` | Items that expire: soonest first, expired ones last |
 | `billing` | Items whose key, alias or comment contains "billing" |
+| `#billing` | Only items with an alias starting with "billing" |
 
-In the search box, `type:` is the only use of `:`. The `*` and `@` symbols act as filters, mirroring their meaning when saving. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
+In the search box, `type:` is the only use of `:`. The `*`, `@` and `#` symbols act as filters, mirroring their meaning when saving. `#name` keeps items with an alias that starts with `name`, ignoring case, so the list narrows while it is typed; several `#` filters must all match. A `#` alone does nothing, and `#` before text that cannot be an alias (`#a,b`) is an ordinary term. Plain `billing` still finds aliases too, so the filter is only for narrowing. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
 
 With an empty query the popup shows a one-line hint listing the filters, and filters in the query show as chips in the search bar.
 
@@ -343,7 +346,8 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Templates with Tab-through blanks | Later | Explicit template type at save time; placeholders written as `{{name}}` |
 | Inline `;` template filling | Later | Positional and named (`;database=x`) |
 | Templates that reference vault fields | Later | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
-| `#tags` and `env:` (environment, e.g. `env:prod`) filters | 0.4.0 (planned) for tags, later for `env:` | `.env`-style values use `dotenv:` so `env:` stays free |
+| `#` aliases when saving and the `#` alias filter | 0.4.0 | No separate tags ([ADR 0006](decisions/0006-aliases-not-tags.md)) |
+| `env:` (environment, e.g. `env:prod`) filter | Later | `.env`-style values use `dotenv:` so `env:` stays free |
 | Drag-and-drop reorganizing and bulk edits | Later | Built on dotted keys |
 | Export to Postman environment and `.env` | Later | Good first contributor issue |
 | Import from CSV and `.env` files | Later |  |

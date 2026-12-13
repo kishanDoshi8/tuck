@@ -294,6 +294,8 @@ function FilterHint() {
       <code>*</code> secrets
       <span className="sep">·</span>
       <code>@</code> expiring
+      <span className="sep">·</span>
+      <code>#name</code> alias
     </p>
   );
 }
