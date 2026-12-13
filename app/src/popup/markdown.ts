@@ -688,31 +688,61 @@ function copyCode(onCopy: (text: string) => Promise<void>) {
   };
 }
 
+/** An opening fence partly deleted (one or two fence characters, maybe the
+ * language): while it is retyped, its closing fence waits. */
+const PARTIAL_FENCE = /^[ \t]*(`{1,2}|~{1,2})[^`~\s]*[ \t]*$/;
+
 /**
  * When an edit takes the fence off a block's opening line, the closing fence
  * goes too, in the same step: left alone, it would open a new block that
  * runs over the rest of the note. One or two fence characters left at the
  * start of the line mean the fence is being retyped, so the closing fence
- * stays. Undo and redo are left as they are.
+ * waits; once that line is cleared too, the bare fence below it (by then
+ * read as an opening fence) goes. Undo and redo are left as they are.
  */
 const closingFenceFollows = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(tr.isUserEvent("input") || tr.isUserEvent("delete"))) return tr;
   const before = tr.startState.doc;
   const after = tr.newDoc;
+  const blocks = codeBlocks(before);
   const removals: ChangeSpec[] = [];
-  for (const block of codeBlocks(before)) {
+  const removed = new Set<number>();
+  /** Removes old line `n` (a fence the edit did not touch). */
+  const remove = (n: number) => {
+    if (removed.has(n)) return;
+    removed.add(n);
+    const line = before.line(n);
+    const from = tr.changes.mapPos(line.from, 1);
+    const to = tr.changes.mapPos(line.to, -1);
+    removals.push(from > 0 ? { from: from - 1, to } : { from, to: Math.min(to + 1, after.length) });
+  };
+  for (const block of blocks) {
     if (block.close === null) continue;
     const open = before.line(block.open);
     const close = before.line(block.close);
     if (!tr.changes.touchesRange(open.from, open.to) || tr.changes.touchesRange(close.from, close.to)) continue;
-    const closeFrom = tr.changes.mapPos(close.from, 1);
-    const closeTo = tr.changes.mapPos(close.to, -1);
     const now = after.lineAt(tr.changes.mapPos(open.from, -1));
     // The opening line deleted with its code, leaving the closing fence.
-    const swallowed = now.from === closeFrom;
+    const swallowed = now.from === tr.changes.mapPos(close.from, 1);
     if (!swallowed && (FENCE.test(now.text) || /^[ \t]*(`{1,2}|~{1,2})(?![`~])/.test(now.text))) continue;
-    removals.push(closeFrom > 0 ? { from: closeFrom - 1, to: closeTo } : { from: closeFrom, to: Math.min(closeTo + 1, after.length) });
+    remove(block.close);
   }
+  // A partly deleted opening fence cleared: the closing fence it left.
+  tr.changes.iterChangedRanges((fromA, toA) => {
+    for (let n = before.lineAt(fromA).number; n <= before.lineAt(toA).number; n += 1) {
+      const line = before.line(n);
+      const partial = PARTIAL_FENCE.exec(line.text);
+      if (!partial || codeAt(blocks, n)) continue;
+      const left = after.sliceString(tr.changes.mapPos(line.from, -1), tr.changes.mapPos(line.to, 1));
+      if (left.trim() !== "") continue;
+      const next = blocks.find((block) => block.open > n);
+      if (!next) continue;
+      const fence = FENCE.exec(before.line(next.open).text) as RegExpExecArray;
+      const bare = fence[2][0] === partial[1][0] && fence[3].trim() === "";
+      const target = before.line(next.open);
+      if (bare && !tr.changes.touchesRange(target.from, target.to)) remove(next.open);
+    }
+  });
   if (removals.length === 0) return tr;
   return [tr, { changes: removals, sequential: true }];
 });

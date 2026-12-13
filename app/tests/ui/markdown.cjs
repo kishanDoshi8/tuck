@@ -262,6 +262,21 @@ const docText = (page) => page.evaluate(() => document.querySelector(".cm-conten
   check("taking the whole opening fence off removes the closing one", (await docText(page)) === before.slice(0, open) + "\nls\n");
   await key("Control+z");
   check("Ctrl+Z brings both back in one step", (await docText(page)) === before);
+  // As typed: a new block, Up to its fence, then Backspace three times.
+  await setCursor(before.length - "\nls\n```\n".length);
+  for (let i = 0; i < 5; i += 1) await key("Backspace");
+  check("taking the backticks off one at a time removes the closing fence too",
+    (await docText(page)) === before.slice(0, open) + "\nls\n");
+  await key("Control+End");
+  await key("Enter");
+  await type("```");
+  await key("Enter");
+  await key("ArrowUp");
+  await key("End");
+  for (let i = 0; i < 3; i += 1) await key("Backspace");
+  text = await docText(page);
+  check("the same on a new empty block, typed as in the bug report", text.endsWith("\nls\n\n\n\n") &&
+    !text.slice(text.lastIndexOf("\nls\n")).includes("`"));
   await key("Control+End");
 
   const toggle = page.getByRole("button", { name: "Format Markdown" });
