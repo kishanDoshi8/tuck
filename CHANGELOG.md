@@ -7,6 +7,8 @@ things).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
 ### Added
 
 - Notes: Markdown formatted as you type, with the marks hidden: headings,
@@ -40,8 +42,8 @@ things).
 
 ### Changed
 
-- Notes: the text field is now a CodeMirror editor, ready for key chips and
-  live Markdown. Notes look, type and save the same as before.
+- Notes: the text field is now a CodeMirror editor. Files are still saved
+  exactly as typed; the formatting and chips are only drawn over the text.
 - Tags, planned for 0.4.0, are dropped: an alias several items share does
   the same job (docs/decisions/0006-aliases-not-tags.md).
 
@@ -308,7 +310,8 @@ First pre-release, for Windows 10 and 11. Not audited; do not store real secrets
 - Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
   delete, and settings.
 
-[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kishanDoshi8/tuck/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/kishanDoshi8/tuck/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/kishanDoshi8/tuck/compare/v0.3.1...v0.3.3
 [0.3.1]: https://github.com/kishanDoshi8/tuck/compare/v0.3.0...v0.3.1
