@@ -853,22 +853,41 @@ body,
 }
 
 .note-editor {
+  display: flex;
   flex: 1;
   min-height: 0;
-  padding: 12px 14px;
+}
+
+/* CodeMirror: the native caret and selection, styled like the other fields. */
+.note-editor .cm-editor {
+  flex: 1;
+  min-height: 0;
+  color: var(--fg);
+  background: transparent;
+}
+
+.note-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.note-editor .cm-scroller {
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.5;
+}
+
+.note-editor .cm-content {
+  padding: 12px 14px;
   tab-size: 4;
-  color: var(--fg);
-  background: transparent;
-  border: none;
-  outline: none;
-  resize: none;
+  caret-color: var(--fg);
   user-select: text;
 }
 
-.note-editor::placeholder {
+.note-editor .cm-line {
+  padding: 0;
+}
+
+.note-editor .cm-placeholder {
   color: var(--faint);
 }
 

@@ -76,6 +76,17 @@ const stub = (label) => {
 const shots = process.argv[3];
 let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
+// The note's text and caret, read from the CodeMirror editor's lines.
+const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
+  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+const cursorAtEnd = (editor) => editor.page().evaluate(() => {
+  const content = document.querySelector(".cm-content");
+  const selection = getSelection();
+  const before = document.createRange();
+  before.setStart(content, 0);
+  before.setEnd(selection.focusNode, selection.focusOffset);
+  return selection.isCollapsed && before.toString().length === content.textContent.length;
+});
 
 async function open(browser, label, size) {
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, colorScheme: "dark",
@@ -119,7 +130,7 @@ const tidy = (t) => t.replace(/\s+/g, " ").trim();
   const pins = await args("pin_note");
   check("Ctrl+P saves first, then pins a.md", pins.length === 1 && pins[0].name === "a.md" &&
     (await page.evaluate(() => window.__writes.at(-1))).endsWith("now more"));
-  check("the popup's editor moves on to a new note", (await editor.inputValue()) === "" &&
+  check("the popup's editor moves on to a new note", (await noteText(editor)) === "" &&
     (await page.locator(".note-title").innerText()) === "New note");
 
   // The list: b.md is pinned.
@@ -151,7 +162,7 @@ const tidy = (t) => t.replace(/\s+/g, " ").trim();
   // --- A note window ---
   page = await open(browser, "note-1", { width: 520, height: 600 });
   editor = page.getByLabel("Note", { exact: true });
-  check("the window opens its pinned note", (await editor.inputValue()).startsWith("Hosts"));
+  check("the window opens its pinned note", (await noteText(editor)).startsWith("Hosts"));
   check("the window title is the note's", (await args("plugin:window|set_title")).some((a) => a.value === "Hosts – tuck"));
   check("the header has an unpin button", (await page.getByRole("button", { name: "Unpin the note" }).count()) === 1);
   check("window legend: Ctrl P Unpin and close, no shortcut list", (await legend()) === "Ctrl P Unpin and close");
@@ -159,9 +170,9 @@ const tidy = (t) => t.replace(/\s+/g, " ").trim();
   await page.keyboard.press("Control+L");
   await page.keyboard.press("Control+N");
   await page.waitForTimeout(100);
-  check("Ctrl+L and Ctrl+N do nothing here", (await page.locator(".note-list").count()) === 0 && (await editor.inputValue()).startsWith("Hosts"));
+  check("Ctrl+L and Ctrl+N do nothing here", (await page.locator(".note-list").count()) === 0 && (await noteText(editor)).startsWith("Hosts"));
   await page.keyboard.press("Tab");
-  check("Tab still indents", (await editor.inputValue()).includes("\t"));
+  check("Tab still indents", (await noteText(editor)).includes("\t"));
   if (shots) await page.screenshot({ path: `${shots}/pin-window-dark.png` });
 
   await page.keyboard.type("x");
@@ -205,7 +216,7 @@ const tidy = (t) => t.replace(/\s+/g, " ").trim();
   await page.waitForTimeout(400);
   check("after unlocking, the secret moved and the note points to it",
     (await page.evaluate(() => window.__items["acme.local.db_password"])) === "DB_PASSWORD=fake-password-123" &&
-    (await editor.inputValue()).includes("→ vault: acme.local.db_password"));
+    (await noteText(editor)).includes("→ vault: acme.local.db_password"));
 
   // Closing: the X saves first, then the window is destroyed.
   await page.keyboard.type(" last words");

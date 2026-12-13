@@ -59,6 +59,17 @@ const stub = () => {
 const shots = process.argv[3];
 let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
+// The note's text and caret, read from the CodeMirror editor's lines.
+const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
+  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+const cursorAtEnd = (editor) => editor.page().evaluate(() => {
+  const content = document.querySelector(".cm-content");
+  const selection = getSelection();
+  const before = document.createRange();
+  before.setStart(content, 0);
+  before.setEnd(selection.focusNode, selection.focusOffset);
+  return selection.isCollapsed && before.toString().length === content.textContent.length;
+});
 
 (async () => {
   const browser = await chromium.launch();
@@ -92,8 +103,8 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
   check("Enter opens the selected note in the editor, cursor at the end",
-    (await editor.inputValue()) === "Hosts\nnginx on 203.0.113.7" && (await active()) === "Note" &&
-    (await page.evaluate(() => document.activeElement.selectionStart === document.activeElement.value.length)));
+    (await noteText(editor)) === "Hosts\nnginx on 203.0.113.7" && (await active()) === "Note" &&
+    (await cursorAtEnd(editor)));
 
   await page.keyboard.press("Control+l");
   await page.locator(".note-list").waitFor();
@@ -120,7 +131,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await page.waitForTimeout(100);
   check("Enter deletes it", !(await rows()).includes("Hosts") && !(await page.evaluate(() => "b.md" in window.__files)));
   await page.keyboard.press("Escape");
-  check("deleting the open note leaves a new blank note", (await editor.inputValue()) === "" &&
+  check("deleting the open note leaves a new blank note", (await noteText(editor)) === "" &&
     (await page.locator(".note-title").innerText()) === "New note");
 
   await page.keyboard.press("Control+l");

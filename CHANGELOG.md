@@ -17,6 +17,8 @@ things).
 
 ### Changed
 
+- Notes: the text field is now a CodeMirror editor, ready for key chips and
+  live Markdown. Notes look, type and save the same as before.
 - Tags, planned for 0.4.0, are dropped: an alias several items share does
   the same job (docs/decisions/0006-aliases-not-tags.md).
 
