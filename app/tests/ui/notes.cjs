@@ -45,6 +45,17 @@ const stub = (opts) => {
 const shots = process.argv[3];
 let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
+// The note's text and caret, read from the CodeMirror editor's lines.
+const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
+  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+const cursorAtEnd = (editor) => editor.page().evaluate(() => {
+  const content = document.querySelector(".cm-content");
+  const selection = getSelection();
+  const before = document.createRange();
+  before.setStart(content, 0);
+  before.setEnd(selection.focusNode, selection.focusOffset);
+  return selection.isCollapsed && before.toString().length === content.textContent.length;
+});
 
 (async () => {
   const browser = await chromium.launch();
@@ -65,7 +76,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
 
     check("opens on Notes while the vault is locked, no unlock form", (await page.locator(".unlock-view").count()) === 0);
     check("editor has focus", (await active()) === "Note");
-    check("cursor at the end", await page.evaluate(() => { const t = document.activeElement; return t.selectionStart === t.value.length; }));
+    check("cursor at the end", await cursorAtEnd(editor));
     check("title from the first line", (await page.locator(".note-title").innerText()) === "Deploy plan");
     check("says not encrypted", (await page.locator(".notes-view .badge").innerText()) === "Not encrypted");
     check("legend: New note, All notes, Shortcuts", (await legend()).replace(/\s+/g, " ").trim() === "Ctrl N New note Ctrl L All notes Ctrl P Pin Ctrl / Shortcuts");
@@ -84,7 +95,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
     check("next save sends the stamp of the previous one", w.length === 2 && w[1].stamp.modifiedUs === 2);
 
     await page.keyboard.press("Tab");
-    check("Tab types a tab character", (await editor.inputValue()).endsWith("more\t") && (await active()) === "Note");
+    check("Tab types a tab character", (await noteText(editor)).endsWith("more\t") && (await active()) === "Note");
 
     await page.keyboard.press("Control+Tab");
     await page.waitForTimeout(100);
@@ -97,10 +108,19 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
       (await page.locator(".shortcut-list").innerText()).includes("Open Notes"));
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+Shift+Tab");
-    check("back to Notes keeps the text and the cursor", (await editor.inputValue()).endsWith("more\t") && (await active()) === "Note");
+    check("back to Notes keeps the text and the cursor", (await noteText(editor)).endsWith("more\t") && (await active()) === "Note");
 
     await page.keyboard.press("Control+n");
-    check("Ctrl+N starts an empty new note", (await editor.inputValue()) === "" && (await page.locator(".note-title").innerText()) === "New note");
+    check("Ctrl+N starts an empty new note", (await noteText(editor)) === "" && (await page.locator(".note-title").innerText()) === "New note");
+    await page.keyboard.press("Control+z");
+    check("Ctrl+Z in a new note does not bring back the other note", (await noteText(editor)) === "");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("x");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("y");
+    check("Enter is a plain line break, without the line's indentation", (await noteText(editor)) === "\tx\ny");
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press("Control+z");
+    check("Ctrl+Z undoes the typing", (await noteText(editor)) === "");
     await page.keyboard.type("scratch list");
     await page.waitForTimeout(700);
     await page.keyboard.type(" two");

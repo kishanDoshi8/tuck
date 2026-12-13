@@ -46,6 +46,17 @@ const stub = () => {
 const shots = process.argv[3];
 let failed = 0;
 const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); };
+// The note's text and caret, read from the CodeMirror editor's lines.
+const noteText = (editor) => editor.page().evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")]
+  .map((line) => (line.querySelector(".cm-placeholder") ? "" : line.textContent)).join("\n"));
+const cursorAtEnd = (editor) => editor.page().evaluate(() => {
+  const content = document.querySelector(".cm-content");
+  const selection = getSelection();
+  const before = document.createRange();
+  before.setStart(content, 0);
+  before.setEnd(selection.focusNode, selection.focusOffset);
+  return selection.isCollapsed && before.toString().length === content.textContent.length;
+});
 
 (async () => {
   const browser = await chromium.launch();
@@ -99,7 +110,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await page.keyboard.type("fake-password-123");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
-  const text = await editor.inputValue();
+  const text = await noteText(editor);
   check("after unlocking, back in Notes and the secret moved", (await page.locator(".view-tab.active").innerText()) === "Notes" &&
     (await page.evaluate(() => window.__items["acme.local.api_password"])) === "API_PASSWORD=fake-password-456");
   check("the note now points to the key", text.includes("→ vault: acme.local.api_password") && !text.includes("fake-password-456"));

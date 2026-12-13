@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
@@ -21,6 +21,7 @@ import {
 } from "../shared/api";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
 import { NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
+import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
 import { NoteList } from "./NoteList";
 
 /** How long after the last keystroke a note is saved. */
@@ -85,6 +86,8 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   const [synced, setSynced] = useState(false);
   const [folder, setFolder] = useState("");
   const [text, setText] = useState("");
+  // Bumped when a note is shown, so the editor takes its text afresh.
+  const [docKey, setDocKey] = useState(0);
   const [readOnly, setReadOnly] = useState(false);
   const [problem, setProblem] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -99,7 +102,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
   const [moveError, setMoveError] = useState("");
   // Waiting for the vault to unlock to finish a move.
   const [moveAfterUnlock, setMoveAfterUnlock] = useState<boolean | null>(null);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<NoteEditorHandle>(null);
   const moveKeyRef = useRef<HTMLInputElement>(null);
   // While a paste is checked, and while the nudge shows, the note is not
   // saved, so a secret the user moves into the vault never reaches the file.
@@ -163,6 +166,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     textRef.current = body;
     dirty.current = false;
     setText(body);
+    setDocKey((key) => key + 1);
     setReadOnly(Boolean(content && (content.readOnly || content.text === null)));
     setProblem(
       content?.problem ??
@@ -191,10 +195,8 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     void flush();
   }
 
-  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const pasted = event.clipboardData.getData("text");
+  function onPaste(pasted: string, at: number) {
     if (!pasted.trim() || readOnly) return;
-    const at = event.currentTarget.selectionStart;
     const target = doc.current;
     held.current = true;
     checking.current += 1;
@@ -243,7 +245,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
       const current = textRef.current;
       const where = nearest(current, nudge.value, nudge.at);
       if (where >= 0) {
-        replaceText(current.slice(0, where) + pointer(outcome.key) + current.slice(where + nudge.value.length));
+        editorRef.current?.replace(where, where + nudge.value.length, pointer(outcome.key));
         setMessage(`Moved to the vault as ${outcome.key}. The note points to it.`);
       } else {
         setMessage(`Saved in the vault as ${outcome.key}. The pasted text changed, so the note was left as it is.`);
@@ -270,12 +272,6 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     }
     // moveToVault reads the latest state; running on these changes is enough.
   }, [active, unlocked, moveAfterUnlock]);
-
-  function replaceText(next: string) {
-    textRef.current = next;
-    setText(next);
-    dirty.current = true;
-  }
 
   function startMove() {
     setMoving(true);
@@ -351,10 +347,9 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     editor.focus();
     if (!cursorPlaced.current) {
       cursorPlaced.current = true;
-      editor.setSelectionRange(editor.value.length, editor.value.length);
-      editor.scrollTop = editor.scrollHeight;
+      editor.cursorToEnd();
     }
-  }, [active, focusKey, loaded, listing]);
+  }, [active, focusKey, loaded, listing, docKey]);
 
   function onChange(next: string) {
     textRef.current = next;
@@ -433,7 +428,7 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function onKeyDown(event: globalThis.KeyboardEvent) {
     const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
     if (nudge && ctrlOnly && event.key === "Enter") {
       event.preventDefault();
@@ -453,13 +448,6 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
     } else if (!inWindow && ctrlOnly && event.key.toLowerCase() === "l") {
       event.preventDefault();
       void showList();
-    } else if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !readOnly) {
-      // A tab character, as in Notepad. Inserted as typing, so Ctrl+Z undoes it.
-      event.preventDefault();
-      if (!document.execCommand("insertText", false, "\t")) {
-        event.currentTarget.setRangeText("\t", event.currentTarget.selectionStart, event.currentTarget.selectionEnd, "end");
-        onChange(event.currentTarget.value);
-      }
     }
   }
 
@@ -512,16 +500,14 @@ export function NotesView({ place = "popup", active, unlocked, onNeedUnlock, foc
           {inWindow ? <UnpinIcon /> : <PinIcon />}
         </button>
       </div>
-      <textarea
+      <NoteEditor
         ref={editorRef}
-        className="note-editor"
-        value={text}
-        onChange={(e) => onChange(e.target.value)}
+        docKey={docKey}
+        text={text}
+        onChange={onChange}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         readOnly={readOnly || !loaded}
-        spellCheck={false}
-        aria-label="Note"
         placeholder={loaded ? "Type a note. It saves as you type." : ""}
       />
       {nudge && (

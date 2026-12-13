@@ -1,0 +1,148 @@
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirror/commands";
+import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
+import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
+
+/** What the notes view can do with the editor. */
+export interface NoteEditorHandle {
+  focus(): void;
+  /** Puts the cursor at the end of the note and scrolls to it. */
+  cursorToEnd(): void;
+  /** Replaces part of the text as one undoable change. */
+  replace(from: number, to: number, insert: string): void;
+}
+
+interface Props {
+  ref?: Ref<NoteEditorHandle>;
+  /** Changes when another note is shown: `text` replaces the editor's text
+   * and the undo history starts over, so Ctrl+Z never brings back another note. */
+  docKey: number;
+  /** The note's current text. Read when the editor is created and when
+   * docKey changes; the editor owns the text in between. */
+  text: string;
+  readOnly: boolean;
+  placeholder: string;
+  onChange: (text: string) => void;
+  /** Runs before the editor's own keys; calling preventDefault keeps the key
+   * from the editor (and tells the popup the key was used). */
+  onKeyDown: (event: KeyboardEvent) => void;
+  /** Pasted text and where it goes, before it is inserted. */
+  onPaste: (text: string, at: number) => void;
+}
+
+/**
+ * The note text field (docs/SPEC.md, "Notes"), on CodeMirror so that later
+ * versions can show vault keys as chips and format Markdown as it is typed.
+ * The text is the file's text, unchanged.
+ *
+ * Only the plain editing keys are bound (arrows, Home/End, Backspace, Enter,
+ * select all, undo/redo, Tab): Esc, Ctrl+Enter and Ctrl+/ belong to the popup
+ * and the notes view, so CodeMirror's default keymap is not used.
+ */
+export function NoteEditor({ ref, docKey, text, readOnly, placeholder, onChange, onKeyDown, onPaste }: Props) {
+  const parent = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const settings = useRef(new Compartment());
+  // The latest callbacks, read by the editor, which is built once.
+  const handlers = useRef({ onChange, onKeyDown, onPaste });
+  handlers.current = { onChange, onKeyDown, onPaste };
+
+  const configured = (): Extension => [
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    placeholderText(placeholder),
+  ];
+
+  const stateFor = (doc: string) =>
+    EditorState.create({
+      doc,
+      extensions: [
+        Prec.highest(
+          EditorView.domEventHandlers({
+            keydown: (event) => {
+              handlers.current.onKeyDown(event);
+              return event.defaultPrevented;
+            },
+            paste: (event, editor) => {
+              const pasted = event.clipboardData?.getData("text") ?? "";
+              handlers.current.onPaste(pasted, editor.state.selection.main.from);
+              return false;
+            },
+          }),
+        ),
+        history(),
+        // A tab character, as in a plain text editor, inserted as typing so
+        // Ctrl+Z undoes it.
+        keymap.of([
+          {
+            key: "Tab",
+            run: (editor) => {
+              if (editor.state.readOnly) return false;
+              editor.dispatch(editor.state.replaceSelection("\t"), { userEvent: "input.type", scrollIntoView: true });
+              return true;
+            },
+          },
+          // A plain line break; the standard Enter copies the line's indentation.
+          { key: "Enter", run: insertNewline, shift: insertNewline },
+          ...standardKeymap,
+          ...historyKeymap,
+        ]),
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ "aria-label": "Note", "aria-multiline": "true", spellcheck: "false" }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
+        }),
+        settings.current.of(configured()),
+      ],
+    });
+
+  // React (in development) takes the editor down and builds it again right
+  // after it first appears; the text, cursor, undo history and focus carry over.
+  const shownKey = useRef(docKey);
+  const kept = useRef<{ docKey: number; state: EditorState; focused: boolean } | null>(null);
+  useEffect(() => {
+    if (!parent.current) return;
+    const carried = kept.current?.docKey === shownKey.current ? kept.current : null;
+    kept.current = null;
+    const editor = new EditorView({ parent: parent.current, state: carried?.state ?? stateFor(text) });
+    view.current = editor;
+    if (carried?.focused) editor.focus();
+    return () => {
+      kept.current = { docKey: shownKey.current, state: editor.state, focused: editor.hasFocus };
+      editor.destroy();
+      view.current = null;
+    };
+    // Built once; docKey and the settings are applied by the effects below.
+  }, []);
+
+  useEffect(() => {
+    if (!view.current || shownKey.current === docKey) return;
+    shownKey.current = docKey;
+    view.current.setState(stateFor(text));
+    // The text belongs to this docKey only.
+  }, [docKey]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: settings.current.reconfigure(configured()) });
+    // configured() reads exactly these.
+  }, [readOnly, placeholder, docKey]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => view.current?.focus(),
+      cursorToEnd: () => {
+        const editor = view.current;
+        if (!editor) return;
+        const end = editor.state.doc.length;
+        editor.dispatch({ selection: { anchor: end }, scrollIntoView: true });
+      },
+      replace: (from, to, insert) => {
+        view.current?.dispatch({ changes: { from, to, insert }, userEvent: "input" });
+      },
+    }),
+    [],
+  );
+
+  return <div ref={parent} className="note-editor" />;
+}
