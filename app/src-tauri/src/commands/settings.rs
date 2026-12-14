@@ -28,6 +28,7 @@ pub struct Settings {
     warnings: Vec<String>,
     unlock_preset: Preset,
     show_key_tips: bool,
+    read_selection: bool,
     notes_formatting: bool,
     start_with_windows: bool,
     /// The vault path in config.json, used from the next start.
@@ -60,6 +61,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
             .lock()
             .map_err(|_| CommandError::internal("settings lock poisoned"))?,
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
+        read_selection: state.read_selection.load(Ordering::Relaxed),
         notes_formatting: state.notes_formatting.load(Ordering::Relaxed),
         start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
@@ -128,6 +130,15 @@ pub fn set_unlock_preset(state: State<'_, AppState>, preset: Preset) -> CommandR
 pub fn set_show_key_tips(state: State<'_, AppState>, show: bool) -> CommandResult<()> {
     set_setting(&state.config_path, "show_key_tips", show.into())?;
     state.show_key_tips.store(show, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Turns reading the selected text with the save hotkey on or off, at once
+/// and in config.json.
+#[tauri::command]
+pub fn set_read_selection(state: State<'_, AppState>, on: bool) -> CommandResult<()> {
+    set_setting(&state.config_path, "read_selection", on.into())?;
+    state.read_selection.store(on, Ordering::Relaxed);
     Ok(())
 }
 

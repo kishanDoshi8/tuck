@@ -26,6 +26,10 @@ no crash reporting and no update checks. Values you copy or paste with tuck go o
 to the Windows clipboard and are marked to stay out of clipboard history and cloud
 clipboard sync.
 
+When you press the save hotkey, tuck reads the text selected in the app you are in,
+to fill in the value. It reads nothing else, and only then; Settings can turn this
+off.
+
 ## Third parties
 
 tuck itself shares nothing with anyone. Windows components it relies on follow

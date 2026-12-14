@@ -36,7 +36,7 @@ pub struct Config {
     pub vault_path: PathBuf,
     /// Opens the popup to find an item.
     pub hotkey: String,
-    /// Opens the popup to save the clipboard.
+    /// Opens the popup to save the selected text or the clipboard.
     pub save_hotkey: String,
     /// Opens the popup on notes.
     pub notes_hotkey: String,
@@ -46,6 +46,9 @@ pub struct Config {
     pub unlock_preset: Preset,
     /// Shows the key tips box in the save popup.
     pub show_key_tips: bool,
+    /// The save hotkey takes the text selected in the app the user is in,
+    /// before the clipboard (docs/decisions/0008-save-from-selection.md).
+    pub read_selection: bool,
     /// Formats Markdown in notes as it is typed (headings, lists,
     /// checkboxes); off shows the plain text.
     pub notes_formatting: bool,
@@ -66,6 +69,7 @@ impl Default for Config {
             notes_path: PathBuf::new(),
             unlock_preset: Preset::default(),
             show_key_tips: true,
+            read_selection: true,
             notes_formatting: true,
             start_with_windows: true,
         }

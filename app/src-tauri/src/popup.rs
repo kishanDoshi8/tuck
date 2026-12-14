@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
 
-use crate::platform::{self, autotype};
+use crate::platform::{self, autotype, selection};
 use crate::state::{AppState, Mode};
 
 /// The popup window's label, from tauri.conf.json.
@@ -48,7 +48,8 @@ pub fn hide(app: &AppHandle) {
 }
 
 /// Hotkey handler: the same hotkey again closes the popup; the other one
-/// switches it to its mode.
+/// switches it to its mode. The save hotkey on a hidden popup first reads
+/// the text selected in the app the user is in, for the save box.
 pub fn toggle(app: &AppHandle, mode: Mode) {
     let visible = app
         .get_webview_window(POPUP)
@@ -67,7 +68,12 @@ pub fn toggle(app: &AppHandle, mode: Mode) {
             .and_then(|slot| *slot);
         show(app, mode, previous);
     } else {
-        show(app, mode, autotype::foreground_window());
+        // Both read before the popup takes focus from the other app.
+        let previous = autotype::foreground_window();
+        let state = app.state::<AppState>();
+        let reads_selection = mode == Mode::Save && state.read_selection.load(Ordering::Relaxed);
+        state.set_selection(reads_selection.then(selection::selected_text).flatten());
+        show(app, mode, previous);
     }
 }
 
@@ -75,6 +81,9 @@ pub fn toggle(app: &AppHandle, mode: Mode) {
 /// next opening does not show the previous contents for a moment.
 pub fn hide_window(window: &tauri::Window) {
     let _ = window.hide();
+    // A selection the save box never took (the popup closed while locked,
+    // say) is not kept for a later opening.
+    window.state::<AppState>().set_selection(None);
     let _ = window.emit(HIDDEN_EVENT, ());
     // Hidden until the next hotkey, often for hours: let WebView2 trim it.
     if let Some(webview) = window.app_handle().get_webview_window(window.label()) {

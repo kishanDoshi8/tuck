@@ -16,7 +16,7 @@ export function GettingStarted({ hotkeys, children }: { hotkeys: Hotkeys; childr
     <section className="getting-started" aria-label="Get started">
       <h2>Get started</h2>
       <ol>
-        <li>Copy something you keep looking up: a server IP, a command, an API key.</li>
+        <li>Select or copy something you keep looking up: a server IP, a command, an API key.</li>
         <li>
           Press <Keys combo={hotkeys.save} />, type a name like <code>home.router.ip</code> and
           press <Kbd>↵</Kbd>.

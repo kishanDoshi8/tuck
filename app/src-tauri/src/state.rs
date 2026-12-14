@@ -37,6 +37,9 @@ pub struct AppState {
     pub keep_open: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
+    /// `config.read_selection`: the save hotkey takes the selected text in
+    /// the app the user is in. Settings can change it.
+    pub read_selection: AtomicBool,
     /// `config.notes_formatting`, which Settings and the notes header change.
     pub notes_formatting: AtomicBool,
     /// `config.start_with_windows`, which the settings page can change.
@@ -58,6 +61,9 @@ pub struct AppState {
     /// The window that had focus when the hotkey opened the popup, for
     /// auto-paste. `None` when the popup was opened from the tray.
     pub previous_window: Mutex<Option<TargetWindow>>,
+    /// The text selected in the other app when the save hotkey opened the
+    /// popup, until the save box takes it. Dropped when the popup hides.
+    pub selection: Mutex<Option<Zeroizing<String>>>,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
     /// The notes folder; the settings page can change it while the app runs.
@@ -123,7 +129,7 @@ pub struct QuickUnlock {
 }
 
 /// The popup's views (docs/SPEC.md, "Popup views"): finding an item, saving
-/// the clipboard, or notes.
+/// a value, or notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
@@ -142,6 +148,7 @@ impl AppState {
     pub fn new(config: Config, config_path: PathBuf, hotkey_errors: Vec<(Mode, String)>) -> Self {
         Self {
             show_key_tips: AtomicBool::new(config.show_key_tips),
+            read_selection: AtomicBool::new(config.read_selection),
             notes_formatting: AtomicBool::new(config.notes_formatting),
             start_with_windows: AtomicBool::new(config.start_with_windows),
             hotkeys: Mutex::new(Hotkeys {
@@ -161,6 +168,7 @@ impl AppState {
             vault: Mutex::new(None),
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
+            selection: Mutex::new(None),
             mode: Mutex::new(Mode::Find),
             notes_io: Mutex::new(()),
             warnings: Mutex::new(Vec::new()),
@@ -203,6 +211,18 @@ impl AppState {
         self.preset
             .lock()
             .map_or_else(|_| Preset::Strict.policy(), |preset| preset.policy())
+    }
+
+    /// Keeps the selected text for the save box, or drops the one kept.
+    pub fn set_selection(&self, text: Option<Zeroizing<String>>) {
+        if let Ok(mut slot) = self.selection.lock() {
+            *slot = text;
+        }
+    }
+
+    /// The kept selected text, once: a later opening reads again.
+    pub fn take_selection(&self) -> Option<Zeroizing<String>> {
+        self.selection.lock().ok().and_then(|mut slot| slot.take())
     }
 
     /// The notes folder in use.

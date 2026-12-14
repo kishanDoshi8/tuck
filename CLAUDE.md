@@ -11,7 +11,7 @@ pitch (README, Store): "Stop messaging yourself passwords." User-facing text
 names no other companies' products; describe them by kind (messaging apps, note
 apps, password managers). See docs/STORE-LISTING.md.
 
-- **Save:** copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
+- **Save:** select or copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
   (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
   expiry and `#billing` alias after it), Enter. (Splitting JSON and `.env` values into child items is v2.)
 - **Find:** hotkey opens a popup; per-segment fuzzy search (`postgres.pw` finds
@@ -64,8 +64,8 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     popup.rs, manager.rs, note_window.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
     lock.rs (unlock policy), config.rs, log.rs (error log), notes.rs (note
     files: plain Markdown outside the vault, ADR 0005)
-    platform/         OS integration (auto-paste, session lock, Windows Hello, start
-                      with Windows, single instance); all unsafe code
+    platform/         OS integration (auto-paste, selected text, session lock, Windows
+                      Hello, start with Windows, single instance); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md
 .claude/              settings, hooks, skills for Claude Code
 ```
@@ -137,8 +137,8 @@ cd app && npm run test:ui                                # browser tests (Chromi
   what they pull in; @codemirror/lang-markdown was approved too but is not needed). Say what a new one is for and what the alternative without
   it is.
 - The web frontend never receives secret values, except through the `reveal`
-  command (Ctrl+R) and the clipboard text shown in the save box, which the user
-  is about to save. Non-secret items get a one-line preview (first line, at most
+  command (Ctrl+R) and the selected or clipboard text shown in the save box,
+  which the user is about to save. Non-secret items get a one-line preview (first line, at most
   120 characters). Copying and auto-paste happen in Rust. Notes are not vault
   values: their text goes to the frontend (ADR 0005), but is never logged.
 

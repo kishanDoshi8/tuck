@@ -31,7 +31,7 @@ const stub = (theme) => {
         case "plugin:event|listen": window.__listeners[args.handler] = args.event; return args.handler;
         case "open_notes": return { folder: "C:\\fake\\notes", synced: false, note: null };
         case "search": return { items, filters: [] };
-        case "clipboard_text": return "fake-password-123";
+        case "start_value": return { text: "fake-password-123", source: "clipboard" };
         case "check_save": {
           const key = args.input.trim() || null;
           return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null, aliases: [],
@@ -81,7 +81,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
     check("Save shows the clipboard value (masked as secret)", (await page.locator(".view:not([hidden]) .value-preview").innerText()).includes("•"));
     await page.keyboard.type("demo.local.password");
     await page.waitForTimeout(100);
-    const readsOnFirstShow = (await calls()).filter((c) => c === "clipboard_text").length;
+    const readsOnFirstShow = (await calls()).filter((c) => c === "start_value").length;
     if (shots) await page.screenshot({ path: `${shots}/save-dark.png` });
     check("save legend: Save, Save and add another, Edit value, Shortcuts", (await legend()).replace(/\s+/g, " ").trim() === "↵ Save Ctrl ⇧ ↵ Save and add another Tab Edit value Ctrl / Shortcuts");
 
@@ -91,7 +91,7 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
     const key = page.getByLabel("Key to save the value under");
     check("Ctrl+Tab back to Save keeps the key", (await key.inputValue()) === "demo.local.password");
     check("Ctrl+Tab never opened the value editor", (await page.locator("textarea.value-editor").count()) === 0);
-    check("switching back to Save does not read the clipboard again", (await calls()).filter((c) => c === "clipboard_text").length === readsOnFirstShow);
+    check("switching back to Save does not read the clipboard again", (await calls()).filter((c) => c === "start_value").length === readsOnFirstShow);
     check("backend told each switch", JSON.stringify((await calls()).filter((c) => c.startsWith("set_view"))) ===
       JSON.stringify(["set_view:save", "set_view:find", "set_view:save"]));
 

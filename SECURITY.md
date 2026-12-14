@@ -27,8 +27,11 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 - **Memory:** keys and decrypted values wiped with `zeroize`. The UI receives keys and
   metadata, and for items that are not secret a one-line preview (the first line, at
   most 120 characters). A full value reaches the frontend only when it is revealed (Ctrl+R) or
-  fetched to edit in the management window, and as the clipboard text shown in the
-  save box. Copy and auto-paste go from the vault to the clipboard in Rust.
+  fetched to edit in the management window, and as the selected or clipboard text
+  shown in the save box. Copy and auto-paste go from the vault to the clipboard in Rust.
+- **Selected text:** only when the save hotkey opens the popup, tuck asks
+  Windows UI Automation for the selection in the focused control, to fill the
+  save box. It reads nothing else, and nothing when the setting is off.
 - **Log:** a small local error log (startup, locks, internal errors). It never holds
   values or key names.
 - **Start with Windows:** a per-user `HKCU\...\Run` value named `tuck`, removed by the

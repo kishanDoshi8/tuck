@@ -10,6 +10,7 @@ import {
   restartApp,
   setHotkey,
   setNotesFormatting,
+  setReadSelection,
   setShowKeyTips,
   setStartWithWindows,
   openLogFolder,
@@ -145,6 +146,21 @@ export function SettingsPage() {
             }}
           />
           <span className="field-help">Show key tips in the save box</span>
+        </label>
+        <label className="field field-check">
+          <span className="field-name">Selected text</span>
+          <input
+            type="checkbox"
+            checked={settings.readSelection}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void apply(() => setReadSelection(on));
+            }}
+          />
+          <span className="field-help">
+            The save hotkey takes the text selected in the app you are in, so you
+            don&apos;t have to copy it first
+          </span>
         </label>
 
         <h2>Vault file</h2>

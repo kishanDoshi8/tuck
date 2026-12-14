@@ -7,6 +7,14 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Save: the save hotkey takes the text selected in the app you are in, so
+  you don't have to copy it first. It is read through Windows UI Automation,
+  so it never reaches clipboard history. Without a selection, or in apps that
+  don't share it, the clipboard is used as before. Settings can turn it off
+  (docs/decisions/0008-save-from-selection.md).
+
 ## [0.4.0] - 2026-12-13
 
 ### Added
