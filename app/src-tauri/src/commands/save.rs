@@ -42,7 +42,7 @@ enum Source {
 /// pressed, else the clipboard text. `None` if neither has text.
 #[tauri::command]
 pub fn start_value(state: State<'_, AppState>) -> Option<StartValue> {
-    if let Some(text) = state.take_selection() {
+    if let Some(text) = state.selection() {
         return Some(StartValue {
             text: text.to_string(),
             source: Source::Selection,

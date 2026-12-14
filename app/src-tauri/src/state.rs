@@ -62,7 +62,7 @@ pub struct AppState {
     /// auto-paste. `None` when the popup was opened from the tray.
     pub previous_window: Mutex<Option<TargetWindow>>,
     /// The text selected in the other app when the save hotkey opened the
-    /// popup, until the save box takes it. Dropped when the popup hides.
+    /// popup. Dropped when the popup hides.
     pub selection: Mutex<Option<Zeroizing<String>>>,
     /// Reads that selection through UI Automation, on a thread set up at
     /// startup so the hotkey does not wait for it.
@@ -224,9 +224,11 @@ impl AppState {
         }
     }
 
-    /// The kept selected text, once: a later opening reads again.
-    pub fn take_selection(&self) -> Option<Zeroizing<String>> {
-        self.selection.lock().ok().and_then(|mut slot| slot.take())
+    /// The kept selected text. Not taken: the save box may ask twice in
+    /// one opening (React runs effects twice in development), and the
+    /// second answer would be the clipboard. Hiding the popup drops it.
+    pub fn selection(&self) -> Option<Zeroizing<String>> {
+        self.selection.lock().ok().and_then(|slot| slot.clone())
     }
 
     /// The notes folder in use.
