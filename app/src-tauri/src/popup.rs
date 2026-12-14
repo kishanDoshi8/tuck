@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
 
-use crate::platform::{self, autotype, selection};
+use crate::platform::{self, autotype};
 use crate::state::{AppState, Mode};
 
 /// The popup window's label, from tauri.conf.json.
@@ -72,7 +72,12 @@ pub fn toggle(app: &AppHandle, mode: Mode) {
         let previous = autotype::foreground_window();
         let state = app.state::<AppState>();
         let reads_selection = mode == Mode::Save && state.read_selection.load(Ordering::Relaxed);
-        state.set_selection(reads_selection.then(selection::selected_text).flatten());
+        let selection = if reads_selection {
+            state.selection_reader.selected_text()
+        } else {
+            None
+        };
+        state.set_selection(selection);
         show(app, mode, previous);
     }
 }

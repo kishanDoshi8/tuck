@@ -15,9 +15,9 @@ use crate::config::Config;
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::lock::{Activity, Policy, Preset};
 use crate::log;
-use crate::platform::autostart;
 use crate::platform::autotype::TargetWindow;
 use crate::platform::hello::{self, ProtectedPassword};
+use crate::platform::{autostart, selection};
 
 /// Shared state for all commands, managed by Tauri.
 pub struct AppState {
@@ -64,6 +64,9 @@ pub struct AppState {
     /// The text selected in the other app when the save hotkey opened the
     /// popup, until the save box takes it. Dropped when the popup hides.
     pub selection: Mutex<Option<Zeroizing<String>>>,
+    /// Reads that selection through UI Automation, on a thread set up at
+    /// startup so the hotkey does not wait for it.
+    pub selection_reader: selection::Reader,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
     /// The notes folder; the settings page can change it while the app runs.
@@ -169,6 +172,7 @@ impl AppState {
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
             selection: Mutex::new(None),
+            selection_reader: selection::Reader::start(),
             mode: Mutex::new(Mode::Find),
             notes_io: Mutex::new(()),
             warnings: Mutex::new(Vec::new()),
