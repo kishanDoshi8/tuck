@@ -1,7 +1,7 @@
-// Settings: the fields of config.json. Hotkeys, the unlock preset and the
-// key tips and the notes folder apply at once; the vault path applies after a
-// restart.
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+// Settings: the fields of config.json, grouped by what they change (hotkeys,
+// Search, the save box, notes, security, the app). Everything applies at once
+// except the vault path, which applies after a restart.
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   changePassword,
   errorCode,
@@ -71,6 +71,7 @@ export function SettingsPage() {
     <section className="details settings" aria-label="Settings">
       <div className="details-body">
         <h1 className="page-title">Settings</h1>
+        <p className="lead">Changes apply at once, except a new vault file, which needs a restart.</p>
         {error && <p className="status-error">{error}</p>}
         {settings.warnings.map((warning) => (
           <p key={warning} className="status-error">
@@ -78,163 +79,236 @@ export function SettingsPage() {
           </p>
         ))}
 
-        <h2>Hotkeys</h2>
-        <p className="field-help">Click a hotkey, then press the new combination. Esc cancels.</p>
-        {settings.hotkeyError && <p className="status-error">{settings.hotkeyError}</p>}
-        <div className="fields">
-          <HotkeyField label="Search" mode="find" value={settings.hotkey} onSaved={reload} />
-          <HotkeyField label="Save" mode="save" value={settings.saveHotkey} onSaved={reload} />
-          <HotkeyField label="Notes" mode="notes" value={settings.notesHotkey} onSaved={reload} />
-        </div>
-        <p className="field-help hotkey-tip">
-          Tip: a hotkey you can press with one hand is quicker, such as <code>Ctrl+`</code> (the
-          key under Esc) or a function key. A hotkey works in every app, so it takes the
-          combination away from apps that use it, like the terminal shortcut in code editors.
+        <SettingsSection
+          title="Hotkeys"
+          description="They work in every app. Click one, then press the new combination; Esc cancels."
+        >
+          {settings.hotkeyError && <p className="setting-alert status-error">{settings.hotkeyError}</p>}
+          <HotkeyField
+            label="Search"
+            help="Find an item and copy or paste it"
+            mode="find"
+            value={settings.hotkey}
+            onSaved={reload}
+          />
+          <HotkeyField
+            label="Save"
+            help="Save the selected or copied text under a key"
+            mode="save"
+            value={settings.saveHotkey}
+            onSaved={reload}
+          />
+          <HotkeyField
+            label="Notes"
+            help="Open the note you edited last"
+            mode="notes"
+            value={settings.notesHotkey}
+            onSaved={reload}
+          />
+        </SettingsSection>
+        <p className="settings-tip">
+          Tip: a hotkey you can press with one hand is quicker, such as <code>Ctrl+`</code> (the key
+          under Esc) or a function key. A hotkey takes its combination away from every other app,
+          such as the terminal shortcut in code editors.
         </p>
 
-        <h2>Unlock</h2>
-        <div className="presets" role="radiogroup" aria-label="Unlock preset">
-          {PRESETS.map((preset) => (
-            <label
-              key={preset.id}
-              className={settings.unlockPreset === preset.id ? "preset on" : "preset"}
-            >
-              <input
-                type="radio"
-                name="preset"
-                checked={settings.unlockPreset === preset.id}
-                onChange={() => void apply(() => setUnlockPreset(preset.id))}
-              />
-              <span className="preset-name">{preset.name}</span>
-              <span className="preset-text">{preset.text}</span>
-            </label>
-          ))}
-        </div>
-        {!settings.helloAvailable && (
-          <p className="field-help">
-            Windows Hello is not set up on this PC, so tuck asks for the master password instead.
-          </p>
-        )}
-
-        <h2>Master password</h2>
-        <PasswordForm />
-
-        <h2>Startup</h2>
-        <label className="field field-check">
-          <span className="field-name">Start with Windows</span>
-          <input
-            type="checkbox"
-            checked={settings.startWithWindows}
-            onChange={(e) => {
-              const enabled = e.target.checked;
-              void apply(() => setStartWithWindows(enabled));
-            }}
-          />
-          <span className="field-help">
-            Run tuck in the tray when you sign in, so the hotkeys always work
-          </span>
-        </label>
-
-        <h2>Popup</h2>
-        <label className="field field-check">
-          <span className="field-name">Key tips</span>
-          <input
-            type="checkbox"
-            checked={settings.showKeyTips}
-            onChange={(e) => {
-              const show = e.target.checked;
-              void apply(() => setShowKeyTips(show));
-            }}
-          />
-          <span className="field-help">Show key tips in the save box</span>
-        </label>
-        <label className="field field-check">
-          <span className="field-name">Selected text</span>
-          <input
-            type="checkbox"
-            checked={settings.readSelection}
-            onChange={(e) => {
-              const on = e.target.checked;
-              void apply(() => setReadSelection(on));
-            }}
-          />
-          <span className="field-help">
-            The save hotkey takes the text selected in the app you are in, so you
-            don&apos;t have to copy it first
-          </span>
-        </label>
-        <label className="field field-check">
-          <span className="field-name">Enter pastes</span>
-          <input
-            type="checkbox"
+        <SettingsSection title="Search">
+          <Toggle
+            label="Enter pastes"
             checked={settings.enterPastes}
-            onChange={(e) => {
-              const on = e.target.checked;
-              void apply(() => setEnterPastes(on));
-            }}
-          />
-          <span className="field-help">
-            In Search, Enter pastes into the app you came from and Shift+Enter copies. Pasting also
-            copies, so if the paste misses, Ctrl+V still has the value
-          </span>
-        </label>
+            onChange={(on) => void apply(() => setEnterPastes(on))}
+          >
+            Enter pastes into the app you came from and Shift+Enter copies. Off: the other way
+            round. Pasting also copies, so if a paste misses, Ctrl+V still works.
+          </Toggle>
+        </SettingsSection>
 
-        <h2>Vault file</h2>
-        <PathField
-          value={settings.vaultPath}
-          button="Save path"
-          onSave={(path) => apply(() => setVaultPath(path))}
-        />
-        {restartNeeded && (
-          <p className="restart">
-            tuck uses <code>{settings.runningVaultPath}</code> until it restarts.
-            <button type="button" className="button" onClick={() => void apply(restartApp)}>
-              Restart now
-            </button>
-          </p>
-        )}
+        <SettingsSection title="Save box">
+          <Toggle
+            label="Use selected text"
+            checked={settings.readSelection}
+            onChange={(on) => void apply(() => setReadSelection(on))}
+          >
+            The save hotkey takes the text selected in the app you are in, so you don&apos;t have to
+            copy it first. Off: it always takes the clipboard.
+          </Toggle>
+          <Toggle
+            label="Key tips"
+            checked={settings.showKeyTips}
+            onChange={(on) => void apply(() => setShowKeyTips(on))}
+          >
+            Explain keys and modifiers, such as <code>*</code> for a secret, while you type a key.
+          </Toggle>
+        </SettingsSection>
 
-        <h2>Notes</h2>
-        <label className="field field-check">
-          <span className="field-name">Formatting</span>
-          <input
-            type="checkbox"
+        <SettingsSection
+          title="Notes"
+          description="Notes are plain Markdown files, not encrypted. Keep secrets in the vault."
+        >
+          <Toggle
+            label="Formatting"
             checked={settings.notesFormatting}
-            onChange={(e) => {
-              const on = e.target.checked;
-              void apply(() => setNotesFormatting(on));
-            }}
-          />
-          <span className="field-help">
-            Show headings, lists and checkboxes formatted as you type. The files stay plain Markdown.
-          </span>
-        </label>
-        <p className="field-help">
-          Notes are plain Markdown files here, not encrypted. A new folder is used at once; notes
-          already written stay in the old one, so move them yourself if you want them listed.
-        </p>
-        <PathField
-          value={settings.notesPath}
-          button="Save folder"
-          onSave={(path) => apply(() => setNotesPath(path))}
-        />
+            onChange={(on) => void apply(() => setNotesFormatting(on))}
+          >
+            Hide the Markdown marks and show headings, lists and checkboxes formatted. The files stay
+            plain Markdown.
+          </Toggle>
+          <SettingRow
+            label="Notes folder"
+            help="A new folder is used at once. Notes already written stay in the old one; move them yourself to keep them listed."
+          >
+            <PathField
+              label="Notes folder"
+              value={settings.notesPath}
+              onSave={(path) => apply(() => setNotesPath(path))}
+            />
+          </SettingRow>
+        </SettingsSection>
 
-        <h2>Troubleshooting</h2>
-        <p className="field-help">
-          tuck keeps a small log of errors for bug reports. It never contains values or key names.
-        </p>
-        <p>
-          <button type="button" className="button" onClick={() => void apply(openLogFolder)}>
-            Open log folder
-          </button>
-        </p>
+        <SettingsSection
+          title="Security"
+          description="Choose when tuck asks for the master password and when it locks."
+        >
+          <div className="presets" role="radiogroup" aria-label="Unlock preset">
+            {PRESETS.map((preset) => (
+              <label key={preset.id} className={settings.unlockPreset === preset.id ? "preset on" : "preset"}>
+                <input
+                  type="radio"
+                  name="preset"
+                  checked={settings.unlockPreset === preset.id}
+                  onChange={() => void apply(() => setUnlockPreset(preset.id))}
+                />
+                <span className="preset-name">{preset.name}</span>
+                <span className="preset-text">{preset.text}</span>
+              </label>
+            ))}
+            {!settings.helloAvailable && (
+              <p className="setting-note">
+                Windows Hello is not set up on this PC, so tuck asks for the master password instead.
+              </p>
+            )}
+          </div>
+          <PasswordRow />
+        </SettingsSection>
+
+        <SettingsSection title="App">
+          <Toggle
+            label="Start with Windows"
+            checked={settings.startWithWindows}
+            onChange={(on) => void apply(() => setStartWithWindows(on))}
+          >
+            Run tuck in the tray when you sign in, so the hotkeys always work.
+          </Toggle>
+          <SettingRow
+            label="Vault file"
+            help="The encrypted file that holds your items. A new path is used after a restart."
+          >
+            <PathField
+              label="Vault file"
+              value={settings.vaultPath}
+              onSave={(path) => apply(() => setVaultPath(path))}
+            />
+            {restartNeeded && (
+              <p className="restart">
+                tuck uses <code>{settings.runningVaultPath}</code> until it restarts.
+                <button type="button" className="button" onClick={() => void apply(restartApp)}>
+                  Restart now
+                </button>
+              </p>
+            )}
+          </SettingRow>
+          <SettingRow
+            label="Error log"
+            help="A small log of errors, for bug reports. It never contains values or key names."
+            control={
+              <button type="button" className="button" onClick={() => void apply(openLogFolder)}>
+                Open log folder
+              </button>
+            }
+          />
+        </SettingsSection>
       </div>
     </section>
   );
 }
 
+/** A titled group of settings rows. */
+function SettingsSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  const id = `settings-${title.toLowerCase().replace(/\W+/g, "-")}`;
+  return (
+    <section className="settings-section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {description && <p className="settings-description">{description}</p>}
+      <div className="settings-card">{children}</div>
+    </section>
+  );
+}
+
+interface RowProps {
+  label: string;
+  help?: ReactNode;
+  /** Shown at the right of the name, such as a button. */
+  control?: ReactNode;
+  /** Shown under the name, full width, such as a path box. */
+  children?: ReactNode;
+}
+
+/** One setting: its name and what it does, with the control at the right or below. */
+function SettingRow({ label, help, control, children }: RowProps) {
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <span className="setting-name">{label}</span>
+        {help && <span className="setting-help">{help}</span>}
+      </div>
+      {control && <div className="setting-control">{control}</div>}
+      {children && <div className="setting-extra">{children}</div>}
+    </div>
+  );
+}
+
+/** An on/off setting: the whole row is the label, so clicking the text toggles it. */
+function Toggle({
+  label,
+  checked,
+  onChange,
+  children,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="setting setting-toggle">
+      <span className="setting-text">
+        <span className="setting-name">{label}</span>
+        <span className="setting-help">{children}</span>
+      </span>
+      <span className="setting-control">
+        <input
+          type="checkbox"
+          role="switch"
+          className="switch"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+      </span>
+    </label>
+  );
+}
+
 interface HotkeyProps {
   label: string;
+  help: string;
   mode: Mode;
   value: string;
   onSaved: () => void;
@@ -242,7 +316,7 @@ interface HotkeyProps {
 
 /** Click, then press a combination. The global hotkeys are off meanwhile,
  * so pressing the current one reaches this field instead of the popup. */
-function HotkeyField({ label, mode, value, onSaved }: HotkeyProps) {
+function HotkeyField({ label, help, mode, value, onSaved }: HotkeyProps) {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
 
@@ -290,19 +364,22 @@ function HotkeyField({ label, mode, value, onSaved }: HotkeyProps) {
   }
 
   return (
-    <div className="field">
-      <span className="field-name">{label}</span>
-      <button
-        type="button"
-        className={recording ? "hotkey recording" : "hotkey"}
-        onClick={() => (recording ? stop() : start())}
-        onKeyDown={(e) => void onKeyDown(e)}
-        onBlur={() => recording && stop()}
-      >
-        {recording ? "Press a combination…" : value}
-      </button>
-      {error && <span className="field-help status-error">{error}</span>}
-    </div>
+    <SettingRow
+      label={label}
+      help={error ? <span className="status-error">{error}</span> : help}
+      control={
+        <button
+          type="button"
+          aria-label={`${label} hotkey`}
+          className={recording ? "hotkey recording" : "hotkey"}
+          onClick={() => (recording ? stop() : start())}
+          onKeyDown={(e) => void onKeyDown(e)}
+          onBlur={() => recording && stop()}
+        >
+          {recording ? "Press a combination…" : value}
+        </button>
+      }
+    />
   );
 }
 
@@ -332,30 +409,52 @@ function comboOf(event: KeyboardEvent): string | null {
 }
 
 interface PathFieldProps {
+  /** For screen readers: what the path is of. */
+  label: string;
   value: string;
-  /** The save button's text. */
-  button: string;
   onSave: (path: string) => Promise<void>;
 }
 
-function PathField({ value, button, onSave }: PathFieldProps) {
+function PathField({ label, value, onSave }: PathFieldProps) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const changed = text.trim() !== value;
   return (
     <form
-      className="field path-field"
+      className="path-field"
       onSubmit={(e) => {
         e.preventDefault();
         if (changed) void onSave(text.trim());
       }}
     >
-      <span className="field-name">Path</span>
-      <input value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+      <input
+        aria-label={label}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        spellCheck={false}
+      />
       <button type="submit" className="button" disabled={!changed}>
-        {button}
+        Save
       </button>
     </form>
+  );
+}
+
+/** The master password row: a button opens the form to change it. */
+function PasswordRow() {
+  const [open, setOpen] = useState(false);
+  return (
+    <SettingRow
+      label="Master password"
+      help="It cannot be recovered, so write a new one down somewhere safe. Changing it deletes the backups made with the old one."
+      control={
+        <button type="button" className="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Cancel" : "Change…"}
+        </button>
+      }
+    >
+      {open && <PasswordForm />}
+    </SettingRow>
   );
 }
 
@@ -400,13 +499,9 @@ function PasswordForm() {
 
   return (
     <form className="password-form" onSubmit={(e) => void submit(e)}>
-      <p className="field-help">
-        Write the new password down somewhere safe: like the current one, it cannot be recovered.
-        Backups made with the current password are deleted.
-      </p>
       <label className="field">
         <span className="field-name">Current</span>
-        <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="off" />
+        <input autoFocus type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="off" />
       </label>
       <label className="field">
         <span className="field-name">New</span>

@@ -14,6 +14,10 @@ things).
   putting the previous clipboard text back. When an app takes the focus
   back but not into its field, the value is one Ctrl+V away. Opened from
   the tray, it copies and closes.
+- Settings: redesigned. Settings are grouped by what they change (Hotkeys,
+  Search, Save box, Notes, Security, App), one row each with a plain
+  sentence on what it does, and on/off settings are switches. The master
+  password form opens from a Change… button.
 
 ### Added
 
