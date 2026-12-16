@@ -384,7 +384,7 @@ function EmptyPane({
   }
   return (
     <section className="details empty-pane">
-      <p>Select an item to see and edit it, or use + to add items.</p>
+      <p>Select an item to see or edit it, or press Add to save new ones.</p>
       <p className="field-help">
         <kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> move,{" "}
         <kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> close and open branches,{" "}

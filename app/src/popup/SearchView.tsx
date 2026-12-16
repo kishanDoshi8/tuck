@@ -193,7 +193,7 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
         ))}
         <input
           ref={inputRef}
-          placeholder="Search: a few letters of each part, e.g. stripe sec or pg pw"
+          placeholder="Search, e.g. stripe sec or pg pw"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}

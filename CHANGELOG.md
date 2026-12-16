@@ -24,6 +24,12 @@ things).
   Search, Save box, Notes, Security, App), one row each with a plain
   sentence on what it does, and on/off settings are switches. The master
   password form opens from a Change… button.
+- Popup and management window retouched: keyboard focus in the tree marks
+  the selected row instead of framing the whole list; the item count moves
+  to the left of the sidebar footer; an item's Secret setting is a switch;
+  the comment box is full width; the branch rename shows a real key from the
+  branch as its example; the Ctrl+Tab hint says what it does; shorter search
+  placeholders; clearer empty-state wording.
 
 ### Added
 

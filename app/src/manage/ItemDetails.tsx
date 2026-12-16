@@ -346,12 +346,16 @@ export function ItemDetails(props: Props) {
 
           <label className="field field-check">
             <span className="field-name">Secret</span>
-            <input
-              type="checkbox"
-              checked={form.secret}
-              onChange={(e) => set({ secret: e.target.checked })}
-            />
-            <span className="field-help">Masked in lists until revealed</span>
+            <span className="field-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                className="switch"
+                checked={form.secret}
+                onChange={(e) => set({ secret: e.target.checked })}
+              />
+              <span className="field-help">Hidden in lists and previews until you reveal it</span>
+            </span>
           </label>
 
           <div className="field">
