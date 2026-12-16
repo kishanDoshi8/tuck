@@ -15,6 +15,7 @@ import {
 } from "../shared/api";
 import { Hint, Kbd, ShortcutsHint } from "../shared/Kbd";
 import { SaveIcon } from "../shared/icons";
+import { withKey } from "../shared/saveInput";
 
 /** How long the "Saved" line stays before the popup closes. */
 const DONE_MS = 900;
@@ -209,11 +210,18 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
     return event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "r";
   }
 
+  /** Puts a suggested key in the box, keeping the modifiers, with the
+   * caret after the key so typing goes on from there. */
+  function takeSuggestion(key: string) {
+    const { text, caret } = withKey(input, key);
+    setInput(text);
+    requestAnimationFrame(() => keyRef.current?.setSelectionRange(caret, caret));
+  }
+
   function acceptSuggestion() {
     const choice = check?.suggestions[suggestion];
     if (!choice) return false;
-    const marker = input.trimStart().match(/^[*!]\s*/)?.[0] ?? "";
-    setInput(marker + choice);
+    takeSuggestion(choice.key);
     return true;
   }
 
@@ -295,19 +303,18 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
 
       {suggestions.length > 0 && !editingValue && (
         <ul className="suggestions">
-          {suggestions.map((parent, index) => (
+          {suggestions.map((item, index) => (
             <li
-              key={parent}
-              className={index === suggestion ? "selected" : undefined}
+              key={item.key}
+              className={[index === suggestion ? "selected" : "", item.kind].join(" ").trim()}
               onMouseDown={(e) => {
                 e.preventDefault();
                 setSuggestion(index);
-                // Keep a leading * or !, as → does.
-                const marker = input.trimStart().match(/^[*!]\s*/)?.[0] ?? "";
-                setInput(marker + parent);
+                takeSuggestion(item.key);
               }}
             >
-              <span className="key">{parent}</span>
+              <span className="key">{item.key}</span>
+              <span className="suggestion-note">{item.note}</span>
               {index === suggestion && <Kbd>→</Kbd>}
             </li>
           ))}
@@ -414,7 +421,7 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
         {oldHidden ? (
           <Hint keys={["Ctrl", "R"]} label="Show old value" />
         ) : suggestions.length > 0 && !editingValue ? (
-          <Hint keys={["→"]} label="Complete" />
+          <Hint keys={["→"]} label="Use suggestion" />
         ) : (
           <Hint keys={["Tab"]} label={editingValue ? "Back to key" : "Edit value"} />
         )}

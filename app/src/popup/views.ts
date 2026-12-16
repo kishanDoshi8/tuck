@@ -39,8 +39,8 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
     { keys: ["Ctrl", "R"], label: "Show the value being replaced, for 10 seconds" },
     { keys: ["Tab"], label: "Edit the value; again to go back" },
     { keys: ["⇧", "↵"], label: "New line in the value" },
-    { keys: ["↑", "↓"], label: "Pick a suggested parent key" },
-    { keys: ["→"], label: "Complete the suggestion" },
+    { keys: ["↑", "↓"], label: "Pick a suggested key" },
+    { keys: ["→"], label: "Take the suggestion (Enter saves as typed)" },
   ],
   notes: [
     { keys: ["Ctrl", "N"], label: "New note" },

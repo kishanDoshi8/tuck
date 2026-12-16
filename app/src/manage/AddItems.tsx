@@ -3,6 +3,7 @@
 // and `@` expiries behave exactly as in the popup. After each save the key
 // keeps its parent (acme.staging.) so the next sibling is quick to type.
 import { useEffect, useRef, useState } from "react";
+import { withKey } from "../shared/saveInput";
 import {
   checkSave,
   errorCode,
@@ -148,15 +149,17 @@ export function AddItems({ prefix, onOpen, onDone, onDirty, onLocked }: Props) {
           <p className="add-suggestions">
             {check.suggestions.map((suggestion) => (
               <button
-                key={suggestion}
+                key={suggestion.key}
                 type="button"
-                className="filter-chip"
+                className={suggestion.kind === "close" ? "filter-chip close" : "filter-chip"}
+                title={suggestion.note}
                 onClick={() => {
-                  setInput(suggestion);
+                  setInput(withKey(input, suggestion.key).text);
                   keyRef.current?.focus();
                 }}
               >
-                {suggestion}
+                {suggestion.key}
+                <span className="chip-note">{suggestion.note}</span>
               </button>
             ))}
           </p>

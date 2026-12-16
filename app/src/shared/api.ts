@@ -115,7 +115,17 @@ export interface SaveCheck {
   /** Aliases from `#` modifiers. */
   aliases: string[];
   existing: ExistingItem | null;
-  suggestions: string[];
+  /** Keys to complete or correct to (docs/decisions/0009). */
+  suggestions: KeySuggestion[];
+}
+
+/** A key the save box suggests, and why. */
+export interface KeySuggestion {
+  /** The key text to put in the box; modifiers typed after it stay. */
+  key: string;
+  /** "3 items", "instead of production · 12 items", "acme.prod has it". */
+  note: string;
+  kind: "parent" | "close" | "field";
 }
 
 interface SaveOutcome {

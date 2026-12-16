@@ -33,7 +33,7 @@ const stub = (label) => {
           const key = args.input.replace(/^[*!]\s*/, "").trim() || null;
           return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null, aliases: [],
             existing: key === "acme.staging.secret" ? { key, preview: null } : null,
-            suggestions: key && !key.includes(".") ? ["acme.staging.", "acme.prod."] : [] };
+            suggestions: key && !key.includes(".") ? [{ key: "acme.staging.", note: "2 items", kind: "parent" }, { key: "acme.prod.", note: "1 item", kind: "parent" }] : [] };
         }
         case "get_settings":
           return { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [],

@@ -9,6 +9,13 @@ things).
 
 ### Added
 
+- Save: key suggestions follow the words your vault already uses. A new
+  segment close to one in use gets a correction ("stripe.prod. · instead
+  of production · 12 items"), and after a parent and `.` the box suggests
+  the fields sibling items have (acme.prod has client_secret, so
+  acme.staging. offers it) and fields that fit the value (url, host,
+  password). Enter still saves exactly what you typed; → takes a
+  suggestion and keeps `*`, `@2h` and `#alias` (docs/decisions/0009).
 - Search learns from what you pick. Copying or pasting a result records the
   words you typed and the item; next time, items you picked for those words
   (or the start of them, in any order) come first, marked "picked for …". An
