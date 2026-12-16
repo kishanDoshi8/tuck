@@ -1,6 +1,8 @@
 //! Auto-paste (docs/SPEC.md, "Retrieval and clipboard hygiene"): give focus
 //! back to the window the user was in and press Ctrl+V there. The caller puts
-//! the value on the clipboard first (see `clipboard::paste_into`).
+//! the value on the clipboard first (see `clipboard::paste_into`). Also the
+//! copy key press for saving a selection from apps without UI Automation
+//! text (see `clipboard::copy_selection`).
 //!
 //! Typing the value as one synthetic keystroke per character was tried
 //! first: long or multi-line values arrived garbled (dropped and repeated
@@ -28,7 +30,8 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-        KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_INSERT,
+        VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 
@@ -74,6 +77,59 @@ mod imp {
         }
     }
 
+    /// Waits up to `timeout` until none of `keys` is held.
+    pub fn wait_released(keys: &[VIRTUAL_KEY], timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while keys.iter().any(|&key| is_key_down(key)) {
+            if Instant::now() > deadline {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    fn send(events: &[INPUT]) -> Result<()> {
+        let size = i32::try_from(std::mem::size_of::<INPUT>())?;
+        // SAFETY: `events` is a valid slice of initialized INPUT structs and
+        // `size` is the size of one of them, as SendInput requires.
+        let sent = unsafe { SendInput(events, size) };
+        if usize::try_from(sent)? != events.len() {
+            bail!("Windows did not accept the key presses");
+        }
+        Ok(())
+    }
+
+    /// Ctrl+Insert in the focused window, once Alt, Shift and Win are up
+    /// (the user is still releasing the hotkey; Ctrl+Alt+Insert is not a
+    /// copy). Ctrl may stay held.
+    pub fn press_copy() -> Result<()> {
+        if !wait_released(
+            &[VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN],
+            Duration::from_secs(1),
+        ) {
+            bail!("the hotkey's Alt, Shift or Win key was still held");
+        }
+        // Insert is an extended key; without the flag and its scan code some
+        // apps read it as the numeric keypad's 0.
+        const INSERT_SCAN: u16 = 0x52;
+        let insert_down = key_event(VK_INSERT, INSERT_SCAN, KEYEVENTF_EXTENDEDKEY);
+        let insert_up = key_event(
+            VK_INSERT,
+            INSERT_SCAN,
+            KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
+        );
+        // Ctrl down is sent even while the user holds it, so Insert never
+        // goes alone (it toggles overtype); Ctrl up only if they don't.
+        let ctrl_down = key_event(VK_CONTROL, 0, KEYBD_EVENT_FLAGS(0));
+        let ctrl_up = key_event(VK_CONTROL, 0, KEYEVENTF_KEYUP);
+        if is_key_down(VK_CONTROL) {
+            send(&[ctrl_down, insert_down, insert_up])
+        } else {
+            send(&[ctrl_down, insert_down, insert_up, ctrl_up])
+        }
+    }
+
     /// Ctrl+V as key events. `V` is the same virtual key on every layout.
     pub fn send_paste() -> Result<()> {
         let v = VIRTUAL_KEY(u16::from(b'V'));
@@ -83,14 +139,7 @@ mod imp {
             key_event(v, 0, KEYEVENTF_KEYUP),
             key_event(VK_CONTROL, 0, KEYEVENTF_KEYUP),
         ];
-        let size = i32::try_from(std::mem::size_of::<INPUT>())?;
-        // SAFETY: `events` is a valid slice of initialized INPUT structs and
-        // `size` is the size of one of them, as SendInput requires.
-        let sent = unsafe { SendInput(&events, size) };
-        if usize::try_from(sent)? != events.len() {
-            bail!("Windows did not accept the Ctrl+V key presses");
-        }
-        Ok(())
+        send(&events)
     }
 
     pub fn paste_into(target: TargetWindow) -> Result<()> {
@@ -146,5 +195,22 @@ pub fn paste_into(target: TargetWindow) -> Result<()> {
     {
         let _ = target;
         bail!("auto-paste is only implemented on Windows")
+    }
+}
+
+/// Presses Ctrl+Insert, the copy shortcut that never means "stop" in a
+/// terminal as Ctrl+C does, in the focused window.
+///
+/// # Errors
+/// When the user still holds Alt, Shift or Win after a second, Windows
+/// refuses the key presses, or on other platforms.
+pub fn press_copy() -> Result<()> {
+    #[cfg(windows)]
+    {
+        imp::press_copy()
+    }
+    #[cfg(not(windows))]
+    {
+        bail!("pressing copy is only implemented on Windows")
     }
 }

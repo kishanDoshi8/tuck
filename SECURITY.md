@@ -31,7 +31,9 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   shown in the save box. Copy and auto-paste go from the vault to the clipboard in Rust.
 - **Selected text:** only when the save hotkey opens the popup, tuck asks
   Windows UI Automation for the selection in the focused control, to fill the
-  save box. It reads nothing else, and nothing when the setting is off.
+  save box. In apps that don't answer, it presses Ctrl+Insert there and puts
+  the previous clipboard text back; that copy may stay in clipboard history,
+  as any copy would. Nothing is read when the setting is off.
 - **Log:** a small local error log (startup, locks, internal errors). It never holds
   values or key names.
 - **Start with Windows:** a per-user `HKCU\...\Run` value named `tuck`, removed by the

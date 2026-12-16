@@ -27,8 +27,9 @@ to the Windows clipboard and are marked to stay out of clipboard history and clo
 clipboard sync.
 
 When you press the save hotkey, tuck reads the text selected in the app you are in,
-to fill in the value. It reads nothing else, and only then; Settings can turn this
-off.
+to fill in the value. In some apps it does this by pressing the copy shortcut and
+then putting your clipboard back. It reads nothing else, and only then; Settings
+can turn this off.
 
 ## Third parties
 

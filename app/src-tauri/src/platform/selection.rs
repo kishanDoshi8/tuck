@@ -7,8 +7,9 @@
 //! selection: no clipboard, no key presses, so the value never reaches
 //! clipboard history. Apps whose controls do not expose a text pattern
 //! (some Electron, Java and custom drawn apps), elevated windows and
-//! password fields give nothing, and the save box falls back to the
-//! clipboard. Each miss is logged with its reason, never with text.
+//! password fields give nothing; for those the caller presses copy in the
+//! app instead (`clipboard::copy_selection`). Each miss is logged with its
+//! reason, never with text.
 
 #![allow(unsafe_code)]
 
@@ -64,6 +65,20 @@ impl fmt::Display for Miss {
 
 type Answer = Result<Zeroizing<String>, Miss>;
 
+/// What UI Automation found out about the selection.
+#[derive(Debug)]
+pub enum Read {
+    /// The selected text.
+    Text(Zeroizing<String>),
+    /// UI Automation could not tell (no text pattern, an app that keeps
+    /// its text to itself, nothing selected as far as it can see): worth
+    /// pressing copy in the app.
+    Unknown,
+    /// Pressing copy would not help: the app is not answering, or the
+    /// selection is too long to take.
+    Skip,
+}
+
 /// Reads the selection on a thread of its own that lives as long as the
 /// app: COM and the UI Automation client are set up once, at startup, so
 /// the hotkey does not pay for them.
@@ -90,17 +105,23 @@ impl Reader {
         }
     }
 
-    /// The selected text in the focused window, if it has a non-empty one
-    /// (call before showing the popup, which takes focus). Misses are
-    /// logged and give `None`.
-    pub fn selected_text(&self) -> Option<Zeroizing<String>> {
+    /// The selected text in the focused window, if UI Automation can read
+    /// a non-empty one (call before showing the popup, which takes focus).
+    /// Misses other than an empty selection are logged.
+    pub fn read(&self) -> Read {
         match self.ask().and_then(|text| clean(&text).ok_or(Miss::Empty)) {
-            Ok(text) => Some(text),
+            Ok(text) => Read::Text(text),
+            // Apps built on web views (Electron) can report an empty
+            // selection while text is selected, so this is not trusted.
             // Nothing selected is the usual case, not worth a log line.
-            Err(Miss::Empty) => None,
-            Err(miss) => {
+            Err(Miss::Empty) => Read::Unknown,
+            Err(miss @ (Miss::Timeout | Miss::TooLong)) => {
                 crate::log::info(&format!("no selection for the save box: {miss}"));
-                None
+                Read::Skip
+            }
+            Err(miss) => {
+                crate::log::info(&format!("UI Automation found no selection: {miss}"));
+                Read::Unknown
             }
         }
     }
@@ -122,12 +143,46 @@ impl Reader {
 
 /// Drops line breaks at the end, which browsers add when a whole line or
 /// paragraph is selected by triple-click, and refuses blank text.
-fn clean(text: &str) -> Option<Zeroizing<String>> {
+pub fn clean(text: &str) -> Option<Zeroizing<String>> {
     let trimmed = text.trim_end_matches(['\r', '\n']);
     if trimmed.trim().is_empty() {
         return None;
     }
     Some(Zeroizing::new(trimmed.to_string()))
+}
+
+/// Changes every time any app writes to the clipboard, so a copy can be
+/// told from no copy. Always 0 on other platforms.
+pub fn clipboard_sequence() -> u32 {
+    #[cfg(windows)]
+    {
+        // SAFETY: plain query without arguments.
+        unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+/// Whether the clipboard holds text or nothing at all, so putting back its
+/// text afterwards loses nothing that matters (an image or copied files
+/// would be lost). Always true on other platforms.
+pub fn clipboard_is_text_or_empty() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::DataExchange::{
+            CountClipboardFormats, IsClipboardFormatAvailable,
+        };
+        /// `CF_UNICODETEXT`, which Windows also offers for plain `CF_TEXT`.
+        const UNICODE_TEXT: u32 = 13;
+        // SAFETY: plain queries; neither needs the clipboard to be open.
+        unsafe { CountClipboardFormats() == 0 || IsClipboardFormatAvailable(UNICODE_TEXT).is_ok() }
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
 }
 
 #[cfg(windows)]
@@ -320,10 +375,10 @@ mod tests {
     }
 
     #[test]
-    fn reader_without_ui_automation_gives_none() {
+    fn reader_without_ui_automation_is_unknown() {
         // On Windows this asks the real focused app, so only elsewhere.
         if cfg!(not(windows)) {
-            assert!(Reader::start().selected_text().is_none());
+            assert!(matches!(Reader::start().read(), Read::Unknown));
         }
     }
 

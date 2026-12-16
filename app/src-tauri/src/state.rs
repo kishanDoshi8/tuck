@@ -35,6 +35,9 @@ pub struct AppState {
     /// Set while a system dialog (Windows Hello) has focus, so losing focus
     /// does not hide the popup.
     pub keep_open: AtomicBool,
+    /// Set while the save hotkey reads the selection, before the popup
+    /// shows, so a second press does not start another read.
+    pub reading_selection: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
     /// `config.read_selection`: the save hotkey takes the selected text in
@@ -164,6 +167,7 @@ impl AppState {
             next_vault_path: Mutex::new(config.vault_path.clone()),
             notes_path: Mutex::new(config.notes_path.clone()),
             keep_open: AtomicBool::new(false),
+            reading_selection: AtomicBool::new(false),
             hello_available: hello::is_available().unwrap_or(false),
             quick_unlock: Mutex::new(None),
             vault_path: config.vault_path,
