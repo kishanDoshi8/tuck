@@ -162,6 +162,18 @@ pub fn set_enter_pastes(state: State<'_, AppState>, on: bool) -> CommandResult<(
     Ok(())
 }
 
+/// "Forget search history": drops every pick (docs/decisions/0009) and saves
+/// at once, without a backup, as a usage save does. Backups made earlier
+/// still hold the old history until they rotate out.
+#[tauri::command]
+pub async fn forget_search_history(state: State<'_, AppState>) -> CommandResult<()> {
+    let mut guard = state.vault()?;
+    let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+    vault.forget_picks();
+    vault.save_usage()?;
+    Ok(())
+}
+
 /// Turns starting with Windows on or off at once. If Windows refuses (the
 /// Store build's startup task turned off in Windows settings, a policy), the
 /// setting is left as it was and the reason is shown on the page.

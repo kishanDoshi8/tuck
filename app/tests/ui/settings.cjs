@@ -54,6 +54,13 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   const calls = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_enter_pastes").map(([, a]) => a.on));
   check("clicking the row's text turns it on", calls.join() === "true" && (await enter.isChecked()));
 
+  const history = page.locator(".setting", { hasText: "Search history" });
+  await history.getByRole("button", { name: "Forget" }).click();
+  await page.waitForTimeout(100);
+  const forgot = await page.evaluate(() => window.__calls.filter(([c]) => c === "forget_search_history").length);
+  check("Forget drops the search history once", forgot === 1);
+  check("and says so", (await history.innerText()).includes("Forgotten"));
+
   const vault = page.getByLabel("Vault file", { exact: true });
   const save = page.locator(".setting", { hasText: "Vault file" }).getByRole("button", { name: "Save" });
   check("Save is off until the path changes", await save.isDisabled());

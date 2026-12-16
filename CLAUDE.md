@@ -40,6 +40,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/detect.rs       value type detection (ip, url, email, ...)
   src/query.rs        search box input -> terms + filters
   src/search.rs       per-segment fuzzy matching and ranking
+  src/picks.rs        learning from picks: which item was used for which query
   src/abbrev.rs       user-editable abbreviation table + secret-by-name rule
   src/notes.rs        note file names, titles, line endings (no file access)
   src/tables.rs       all built-in data tables (abbreviation defaults, token

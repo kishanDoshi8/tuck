@@ -34,6 +34,9 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   save box. In apps that don't answer, it presses Ctrl+Insert there and puts
   the previous clipboard text back; that copy may stay in clipboard history,
   as any copy would. Nothing is read when the setting is off.
+- **Search history:** which item was picked for which search words, so search
+  can put it first next time. Stored inside the encrypted vault, never in
+  config.json or the log; Settings can forget it.
 - **Log:** a small local error log (startup, locks, internal errors). It never holds
   values or key names.
 - **Start with Windows:** a per-user `HKCU\...\Run` value named `tuck`, removed by the

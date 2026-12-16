@@ -7,6 +7,7 @@
 //! - [`detect`]: guess what a value is (JWT, connection string, IP, URL, ...)
 //! - [`query`]: the search box input, free-text terms plus filters (`ip:`, `*`, `@`)
 //! - [`search`]: per-segment fuzzy matching and ranking (`pw postgres` finds `postgres.local.password`)
+//! - [`picks`]: learning from the items picked for each query
 //! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
 //! - [`notes`]: note file names, titles and line endings (notes are plain files outside the vault)
 //! - [`store`]: the encrypted KDBX vault
@@ -23,6 +24,7 @@ pub mod detect;
 pub mod key;
 pub mod notes;
 pub mod parse;
+pub mod picks;
 pub mod query;
 pub mod search;
 pub mod store;

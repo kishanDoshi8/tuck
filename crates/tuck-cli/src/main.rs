@@ -28,6 +28,7 @@ use tuck_core::abbrev::Abbreviations;
 use tuck_core::detect::{ValueKind, detect, jwt_expiry};
 use tuck_core::key::Key;
 use tuck_core::parse::parse_save_input;
+use tuck_core::picks::Picks;
 use tuck_core::query::parse_query;
 use tuck_core::search::search;
 use tuck_core::store::{Entry, Vault};
@@ -110,7 +111,13 @@ fn main() -> Result<()> {
                 let secret = abbreviations.is_secret_name(&key);
                 entries.push(Entry::new(key, "", ValueKind::Text, secret));
             }
-            for hit in search(&query, &entries, &abbreviations, SystemTime::now()) {
+            for hit in search(
+                &query,
+                &entries,
+                &abbreviations,
+                &Picks::default(),
+                SystemTime::now(),
+            ) {
                 let secret = if hit.entry.secret {
                     "  (secret name)"
                 } else {
@@ -145,7 +152,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
             let abbreviations = vault.abbreviations()?;
             let entries = vault.entries();
             let now = SystemTime::now();
-            for hit in search(&query, &entries, &abbreviations, now) {
+            for hit in search(&query, &entries, &abbreviations, &vault.picks(), now) {
                 let entry = hit.entry;
                 let secret = if entry.secret { "*" } else { " " };
                 let expired = if entry.expires_at.is_some_and(|at| at <= now) {

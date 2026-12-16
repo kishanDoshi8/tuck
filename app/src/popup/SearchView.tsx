@@ -151,11 +151,11 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
     } else if (event.key === "Enter" && item) {
       event.preventDefault();
       if (event.ctrlKey) {
-        void run(() => copy(item.key, false), `Copied ${item.key} · clears in 30 s`);
+        void run(() => copy(item.key, false, query), `Copied ${item.key} · clears in 30 s`);
       } else if (event.shiftKey !== enterPastes) {
-        void run(() => pasteValue(item.key));
+        void run(() => pasteValue(item.key, query));
       } else {
-        void run(() => copy(item.key, true));
+        void run(() => copy(item.key, true, query));
       }
     } else if (event.ctrlKey && event.key.toLowerCase() === "o") {
       // Open the management window on the selected item. Marked as handled
@@ -229,7 +229,9 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
               className={classes.trim() || undefined}
               onMouseEnter={() => setHovered(index)}
               onMouseLeave={() => setHovered(null)}
-              onClick={() => void run(() => (enterPastes ? pasteValue(item.key) : copy(item.key, true)))}
+              onClick={() =>
+                void run(() => (enterPastes ? pasteValue(item.key, query) : copy(item.key, true, query)))
+              }
             >
               <div className="row-main">
                 <HighlightedKey keyText={item.key} highlights={item.highlights} />
@@ -244,6 +246,11 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
                 </span>
               </div>
               <div className="row-meta">
+                {item.pickedFor && (
+                  <span className="picked" title={`You picked this for “${item.pickedFor}” before`}>
+                    picked for <span className="picked-query">{item.pickedFor}</span>
+                  </span>
+                )}
                 {item.expired && <span className="badge badge-warn">expired</span>}
                 {item.kind !== PLAIN_KIND && <span className="badge">{typeLabel(item.kind)}</span>}
                 {isSelected && (

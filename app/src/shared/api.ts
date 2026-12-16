@@ -35,6 +35,8 @@ export interface ItemSummary {
   expired: boolean;
   /** First line of the value; null for secrets, which are shown masked. */
   preview: string | null;
+  /** The query this item was picked for before, when that put it on top. */
+  pickedFor?: string | null;
 }
 
 interface SearchResults {
@@ -51,12 +53,15 @@ export const changePassword = (currentPassword: string, newPassword: string) =>
   invoke<string[]>("change_password", { currentPassword, newPassword });
 export const lock = () => invoke<void>("lock");
 export const search = (query: string) => invoke<SearchResults>("search", { query });
-/** Enter (close = true) or Ctrl+Enter (close = false). */
-export const copy = (key: string, close: boolean) => invoke<void>("copy", { key, close });
+/** Enter (close = true) or Ctrl+Enter (close = false). `query`, from the
+ * search results only, records a pick so the item ranks higher next time. */
+export const copy = (key: string, close: boolean, query?: string) =>
+  invoke<void>("copy", { key, close, query: query ?? null });
 export const unlockWithHello = () => invoke<boolean>("unlock_with_hello");
-/** Shift+Enter: pastes into the previous window through the clipboard, then
- * puts back what was there. */
-export const pasteValue = (key: string) => invoke<void>("paste_value", { key });
+/** Shift+Enter: copies, then pastes into the previous window. `query` records
+ * a pick, as for `copy`. */
+export const pasteValue = (key: string, query?: string) =>
+  invoke<void>("paste_value", { key, query: query ?? null });
 /** Ctrl+R: the only call that returns a value. Show briefly, then drop it. */
 export const reveal = (key: string) => invoke<string>("reveal", { key });
 export const hide = () => invoke<void>("hide");
@@ -266,6 +271,7 @@ export const setUnlockPreset = (preset: UnlockPreset) =>
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
 export const setReadSelection = (on: boolean) => invoke<void>("set_read_selection", { on });
 export const setEnterPastes = (on: boolean) => invoke<void>("set_enter_pastes", { on });
+export const forgetSearchHistory = () => invoke<void>("forget_search_history");
 export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });
