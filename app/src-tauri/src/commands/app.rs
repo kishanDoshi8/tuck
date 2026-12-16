@@ -26,6 +26,8 @@ pub struct Status {
     mode: Mode,
     show_key_tips: bool,
     notes_formatting: bool,
+    /// Enter pastes and Shift+Enter copies in Search.
+    enter_pastes: bool,
     /// Windows Hello can unlock instead of the master password.
     quick_unlock: bool,
 }
@@ -59,6 +61,7 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
         mode: state.mode.lock().map_or(Mode::Find, |mode| *mode),
         show_key_tips: state.show_key_tips.load(Ordering::Relaxed),
         notes_formatting: state.notes_formatting.load(Ordering::Relaxed),
+        enter_pastes: state.enter_pastes.load(Ordering::Relaxed),
         quick_unlock: !unlocked && state.has_quick_unlock(),
     })
 }

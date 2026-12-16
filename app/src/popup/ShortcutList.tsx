@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
 import type { Mode } from "../shared/api";
 import { Hint, Kbd } from "../shared/Kbd";
-import { SHARED_SHORTCUTS, VIEW_SHORTCUTS, VIEWS, type ShortcutRow } from "./views";
+import { SHARED_SHORTCUTS, VIEW_SHORTCUTS, VIEWS, searchShortcuts, type ShortcutRow } from "./views";
 
 interface Props {
   view: Mode;
   /** The global hotkeys from config.json, which can be changed in Settings. */
   hotkeys: Record<Mode, string>;
+  /** Enter pastes and Shift+Enter copies in Search (the enter_pastes setting). */
+  enterPastes: boolean;
 }
 
 /**
@@ -14,7 +16,7 @@ interface Props {
  * view by Ctrl+/ (docs/SPEC.md, "Popup views"). The legends stay short
  * because this list has the rest.
  */
-export function ShortcutList({ view, hotkeys }: Props) {
+export function ShortcutList({ view, hotkeys, enterPastes }: Props) {
   const listRef = useRef<HTMLElement>(null);
   const label = VIEWS.find((v) => v.id === view)?.label ?? "";
 
@@ -24,7 +26,7 @@ export function ShortcutList({ view, hotkeys }: Props) {
   return (
     <section className="palette shortcut-list" ref={listRef} tabIndex={-1} aria-label="Shortcuts">
       <div className="shortcut-groups">
-        <ShortcutGroup title={label} rows={VIEW_SHORTCUTS[view]} />
+        <ShortcutGroup title={label} rows={view === "find" ? searchShortcuts(enterPastes) : VIEW_SHORTCUTS[view]} />
         <div>
           <ShortcutGroup title="All views" rows={SHARED_SHORTCUTS} />
           <ShortcutGroup

@@ -9,6 +9,7 @@ import {
   getSettings,
   restartApp,
   setHotkey,
+  setEnterPastes,
   setNotesFormatting,
   setReadSelection,
   setShowKeyTips,
@@ -160,6 +161,21 @@ export function SettingsPage() {
           <span className="field-help">
             The save hotkey takes the text selected in the app you are in, so you
             don&apos;t have to copy it first
+          </span>
+        </label>
+        <label className="field field-check">
+          <span className="field-name">Enter pastes</span>
+          <input
+            type="checkbox"
+            checked={settings.enterPastes}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void apply(() => setEnterPastes(on));
+            }}
+          />
+          <span className="field-help">
+            In Search, Enter pastes into the app you came from and Shift+Enter copies. Pasting also
+            copies, so if the paste misses, Ctrl+V still has the value
           </span>
         </label>
 

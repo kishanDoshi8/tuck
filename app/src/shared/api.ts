@@ -21,6 +21,8 @@ export interface Status {
   showKeyTips: boolean;
   /** Markdown in notes is formatted as it is typed. */
   notesFormatting: boolean;
+  /** Enter pastes and Shift+Enter copies in Search. */
+  enterPastes: boolean;
   quickUnlock: boolean;
 }
 
@@ -242,6 +244,7 @@ export interface Settings {
   showKeyTips: boolean;
   readSelection: boolean;
   notesFormatting: boolean;
+  enterPastes: boolean;
   startWithWindows: boolean;
   /** Used from the next start. */
   vaultPath: string;
@@ -262,6 +265,7 @@ export const setUnlockPreset = (preset: UnlockPreset) =>
   invoke<void>("set_unlock_preset", { preset });
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
 export const setReadSelection = (on: boolean) => invoke<void>("set_read_selection", { on });
+export const setEnterPastes = (on: boolean) => invoke<void>("set_enter_pastes", { on });
 export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });

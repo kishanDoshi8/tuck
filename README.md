@@ -38,7 +38,7 @@ stripe.test.secret_key #billing  # adds another name to find it by
 ```
 
 **Find.** Press **Ctrl+Alt+K** and type a few letters of each part. Enter copies,
-Shift+Enter pastes straight into the app you were in.
+Shift+Enter pastes straight into the app you were in (Settings can swap the two).
 
 ```
 stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
@@ -91,7 +91,8 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 - Unlock presets lock on Windows lock, sleep or idle time; Windows Hello can unlock
   again quickly.
 - Copied values stay out of Windows clipboard history and cloud clipboard, and are cleared
-  after 30 seconds. Auto-paste leaves your clipboard as it was.
+  after 30 seconds. Auto-paste copies too, so a paste that misses is one Ctrl+V
+  away.
 
 ### Notes
 

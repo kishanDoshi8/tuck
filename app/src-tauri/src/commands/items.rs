@@ -14,6 +14,7 @@ use zeroize::Zeroizing;
 
 use crate::clipboard;
 use crate::error::{CommandError, CommandResult, ErrorCode};
+use crate::platform::autotype;
 use crate::state::AppState;
 
 const MAX_RESULTS: usize = 50;
@@ -106,28 +107,41 @@ pub async fn copy(
     Ok(())
 }
 
-/// Pastes the value into the window the popup was opened from
-/// (Shift+Enter): briefly through the clipboard, which is then restored (see
-/// `clipboard::paste_into`). Async because it waits for the user to let go
-/// of Shift.
+/// Pastes the value into the window the popup was opened from. The value is
+/// copied first, as Enter copies it (out of clipboard history, cleared after
+/// 30 seconds), and stays there: some apps take the focus back but not into
+/// the field that had it, and then the value is one Ctrl+V away. Opened from
+/// the tray, there is no window to paste into, so it is only copied. Async
+/// because it waits for the user to let go of Shift.
+///
+/// # Errors
+/// `Unavailable` when the paste failed after the copy worked: the message
+/// says the value was copied instead.
 #[tauri::command]
-pub async fn paste_value(state: State<'_, AppState>, key: String) -> CommandResult<()> {
+pub async fn paste_value(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+) -> CommandResult<()> {
     let key = Key::parse(&key)?;
-    let target = state
+    let target = *state
         .previous_window
         .lock()
-        .map_err(|_| CommandError::internal("window lock poisoned"))?
-        .ok_or_else(|| {
-            CommandError::new(
-                ErrorCode::Unavailable,
-                "pasting works when the popup is opened with the hotkey",
-            )
-        })?;
+        .map_err(|_| CommandError::internal("window lock poisoned"))?;
     let value = value_of(&state, &key)?;
-    // Focusing the target takes focus from the popup, which hides it.
-    clipboard::paste_into(target, value)?;
+    clipboard::copy_and_clear_later(value)?;
     record_use(&state, &key);
-    Ok(())
+    let Some(target) = target else {
+        crate::popup::hide(&app);
+        return Ok(());
+    };
+    // Focusing the target takes focus from the popup, which hides it.
+    autotype::paste_into(target).map_err(|error| {
+        CommandError::new(
+            ErrorCode::Unavailable,
+            format!("Copied instead: could not paste ({error:#}). Press Ctrl+V where it goes."),
+        )
+    })
 }
 
 /// The value itself, for Ctrl+R. The only command that sends a value to the

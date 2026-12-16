@@ -54,6 +54,9 @@ pub struct Config {
     pub notes_formatting: bool,
     /// Starts tuck when the user signs in to Windows, once a vault exists.
     pub start_with_windows: bool,
+    /// Enter in Search pastes into the window the popup came from and
+    /// Shift+Enter copies, instead of the other way round.
+    pub enter_pastes: bool,
 }
 
 impl Default for Config {
@@ -72,6 +75,7 @@ impl Default for Config {
             read_selection: true,
             notes_formatting: true,
             start_with_windows: true,
+            enter_pastes: false,
         }
     }
 }

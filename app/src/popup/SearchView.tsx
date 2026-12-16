@@ -31,6 +31,8 @@ interface Props {
   onShowShortcuts: () => void;
   /** For the first-time guide while the vault is empty. */
   hotkeys: Hotkeys;
+  /** Enter pastes and Shift+Enter copies (the enter_pastes setting). */
+  enterPastes: boolean;
 }
 
 interface Revealed {
@@ -42,7 +44,7 @@ interface Revealed {
 const SKELETON_DELAY_MS = 150;
 const SKELETON_WIDTHS = [46, 62, 38];
 
-export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkeys }: Props) {
+export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkeys, enterPastes }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
   // Filters the backend found in the query, shown as chips.
@@ -148,10 +150,10 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
       event.preventDefault();
     } else if (event.key === "Enter" && item) {
       event.preventDefault();
-      if (event.shiftKey) {
-        void run(() => pasteValue(item.key));
-      } else if (event.ctrlKey) {
+      if (event.ctrlKey) {
         void run(() => copy(item.key, false), `Copied ${item.key} · clears in 30 s`);
+      } else if (event.shiftKey !== enterPastes) {
+        void run(() => pasteValue(item.key));
       } else {
         void run(() => copy(item.key, true));
       }
@@ -227,7 +229,7 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
               className={classes.trim() || undefined}
               onMouseEnter={() => setHovered(index)}
               onMouseLeave={() => setHovered(null)}
-              onClick={() => void run(() => copy(item.key, true))}
+              onClick={() => void run(() => (enterPastes ? pasteValue(item.key) : copy(item.key, true)))}
             >
               <div className="row-main">
                 <HighlightedKey keyText={item.key} highlights={item.highlights} />
@@ -245,8 +247,8 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
                 {item.expired && <span className="badge badge-warn">expired</span>}
                 {item.kind !== PLAIN_KIND && <span className="badge">{typeLabel(item.kind)}</span>}
                 {isSelected && (
-                  <span className="row-keys">
-                    <Kbd>⇧</Kbd>
+                  <span className="row-keys" title="Paste into the app you came from">
+                    {!enterPastes && <Kbd>⇧</Kbd>}
                     <Kbd>↵</Kbd>
                   </span>
                 )}
@@ -274,8 +276,8 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
       {/* At most three keys, only those that apply; Ctrl+/ lists the rest
           (docs/SPEC.md, "Popup views"). */}
       <footer className="legend">
-        {selectedItem && <Hint keys={["↵"]} label="Copy" />}
-        {selectedItem && <Hint keys={["⇧", "↵"]} label="Paste" />}
+        {selectedItem && <Hint keys={["↵"]} label={enterPastes ? "Paste" : "Copy"} />}
+        {selectedItem && <Hint keys={["⇧", "↵"]} label={enterPastes ? "Copy" : "Paste"} />}
         {selectedItem?.secret && revealed?.key !== selectedItem.key && (
           <Hint keys={["Ctrl", "R"]} label="Reveal" />
         )}
