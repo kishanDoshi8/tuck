@@ -8,18 +8,15 @@ use std::time::{Duration, SystemTime};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tuck_core::detect::{detect, jwt_expiry};
-use tuck_core::key::Key;
 use tuck_core::parse::{Expiry, parse_save_input};
 use tuck_core::store::Entry;
+use tuck_core::suggest::{Reason, Suggestion, suggest};
 use zeroize::Zeroizing;
 
 use super::items::preview;
 use crate::clipboard;
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::state::AppState;
-
-/// How many parent keys the save box suggests.
-const MAX_SUGGESTIONS: usize = 5;
 
 /// The save box's first value and where it came from.
 #[derive(Serialize)]
@@ -73,8 +70,61 @@ pub struct SaveCheck {
     aliases: Vec<String>,
     /// The item already saved under this key, if any.
     existing: Option<ExistingItem>,
-    /// Existing parent keys that continue what was typed, e.g. `stripe.test.`.
-    suggestions: Vec<String>,
+    /// Keys to complete or correct to, towards the words the vault already
+    /// uses (docs/decisions/0009).
+    suggestions: Vec<SuggestionRow>,
+}
+
+/// One row of the save box's suggestion list.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestionRow {
+    /// The key text to put in the box (modifiers typed after it stay).
+    key: String,
+    /// Why: "3 items", "instead of production · 12 items", "acme.prod has it".
+    note: String,
+    /// `parent`, `close` or `field`, for styling.
+    kind: &'static str,
+}
+
+impl From<Suggestion> for SuggestionRow {
+    fn from(suggestion: Suggestion) -> Self {
+        let (note, kind) = match suggestion.reason {
+            Reason::Parent { items } => (count_items(items), "parent"),
+            Reason::Close {
+                typed,
+                items,
+                new_topic,
+            } => {
+                let instead = if new_topic {
+                    format!("instead of new topic {typed}")
+                } else {
+                    format!("instead of {typed}")
+                };
+                let note = if items == 0 {
+                    instead
+                } else {
+                    format!("{instead} · {}", count_items(items))
+                };
+                (note, "close")
+            }
+            Reason::SiblingField { sibling } => (format!("{sibling} has it"), "field"),
+            Reason::TypeField => (String::from("fits this value"), "field"),
+        };
+        Self {
+            key: suggestion.key,
+            note,
+            kind,
+        }
+    }
+}
+
+fn count_items(items: usize) -> String {
+    if items == 1 {
+        String::from("1 item")
+    } else {
+        format!("{items} items")
+    }
 }
 
 #[derive(Serialize)]
@@ -98,7 +148,6 @@ pub fn check_save(
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
     let abbreviations = vault.abbreviations()?;
     let kind = detect(value);
-    let suggestions = parent_suggestions(&vault.keys(), typed_key(input));
 
     let mut check = SaveCheck {
         key: None,
@@ -109,7 +158,7 @@ pub fn check_save(
         expiry_date: None,
         aliases: Vec::new(),
         existing: None,
-        suggestions,
+        suggestions: Vec::new(),
     };
     // Shown even before a key is typed; an `@` in the input replaces it.
     check.expiry = jwt_expiry(value).map(|at| describe_token_expiry(at, SystemTime::now()));
@@ -137,6 +186,16 @@ pub fn check_save(
         }
         Err(error) => check.error = Some(crate::error::sentence(&error.to_string())),
     }
+    check.suggestions = suggest(
+        typed_key(input),
+        &vault.keys(),
+        &abbreviations,
+        kind,
+        check.secret,
+    )
+    .into_iter()
+    .map(SuggestionRow::from)
+    .collect();
     Ok(check)
 }
 
@@ -234,31 +293,6 @@ fn merge_aliases(old: &[String], typed: &[String]) -> Vec<String> {
     aliases
 }
 
-/// Parent keys (`stripe.`, `stripe.test.`) of existing items that start with
-/// `typed` and are longer than it, shortest first.
-fn parent_suggestions(keys: &[Key], typed: &str) -> Vec<String> {
-    if typed.is_empty() {
-        return Vec::new();
-    }
-    let mut parents: Vec<String> = Vec::new();
-    for key in keys {
-        let segments = key.segments();
-        for depth in 1..segments.len() {
-            let parent = format!("{}.", segments[..depth].join("."));
-            let continues = parent.len() > typed.len()
-                && parent
-                    .get(..typed.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(typed));
-            if continues && !parents.iter().any(|p| p.eq_ignore_ascii_case(&parent)) {
-                parents.push(parent);
-            }
-        }
-    }
-    parents.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
-    parents.truncate(MAX_SUGGESTIONS);
-    parents
-}
-
 fn describe_expiry(expiry: Expiry) -> String {
     match expiry {
         Expiry::After(duration) => format!("expires in {}", describe_duration(duration)),
@@ -300,8 +334,37 @@ fn describe_duration(duration: Duration) -> String {
 mod tests {
     use super::*;
 
-    fn keys(list: &[&str]) -> Vec<Key> {
-        list.iter().map(|k| Key::parse(k).unwrap()).collect()
+    #[test]
+    fn suggestion_notes_say_why() {
+        let row = |reason| {
+            SuggestionRow::from(Suggestion {
+                key: String::from("k"),
+                reason,
+            })
+        };
+        assert_eq!(row(Reason::Parent { items: 1 }).note, "1 item");
+        let close = row(Reason::Close {
+            typed: "production".into(),
+            items: 12,
+            new_topic: false,
+        });
+        assert_eq!(
+            (close.note.as_str(), close.kind),
+            ("instead of production · 12 items", "close")
+        );
+        let topic = row(Reason::Close {
+            typed: "postgre".into(),
+            items: 0,
+            new_topic: true,
+        });
+        assert_eq!(topic.note, "instead of new topic postgre");
+        assert_eq!(
+            row(Reason::SiblingField {
+                sibling: "acme.prod".into()
+            })
+            .note,
+            "acme.prod has it"
+        );
     }
 
     #[test]
@@ -318,22 +381,6 @@ mod tests {
             merge_aliases(&list(&["billing db", "Pay"]), &list(&["pay", "invoices"])),
             ["billing db", "Pay", "invoices"]
         );
-    }
-
-    #[test]
-    fn suggestions_are_parents_that_continue_the_input() {
-        let existing = keys(&[
-            "stripe.test.secret_key",
-            "stripe.live.secret_key",
-            "github.work.token",
-        ]);
-        assert_eq!(
-            parent_suggestions(&existing, "str"),
-            ["stripe.", "stripe.live.", "stripe.test."]
-        );
-        assert_eq!(parent_suggestions(&existing, "Stripe.T"), ["stripe.test."]);
-        assert!(parent_suggestions(&existing, "stripe.test.").is_empty());
-        assert!(parent_suggestions(&existing, "").is_empty());
     }
 
     #[test]

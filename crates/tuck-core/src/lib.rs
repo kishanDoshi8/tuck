@@ -10,6 +10,7 @@
 //! - [`picks`]: learning from the items picked for each query
 //! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
 //! - [`notes`]: note file names, titles and line endings (notes are plain files outside the vault)
+//! - [`suggest`]: key suggestions while saving, towards the words the vault already uses
 //! - [`store`]: the encrypted KDBX vault
 //! - [`tables`]: all built-in data tables in one place
 //!
@@ -28,4 +29,5 @@ pub mod picks;
 pub mod query;
 pub mod search;
 pub mod store;
+pub mod suggest;
 pub mod tables;

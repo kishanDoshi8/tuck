@@ -3,6 +3,8 @@
 //!
 //! - [`ABBREVIATIONS`]: defaults for the search abbreviation table, which
 //!   users can change at runtime (see [`crate::abbrev::Abbreviations`]).
+//! - [`TYPE_FIELDS`]: field names suggested by value type when saving
+//!   ([`crate::suggest`]).
 //! - The rest are fixed detection rules used by [`crate::detect`].
 //!
 //! Entries are lowercase unless the source format is case-sensitive
@@ -70,6 +72,68 @@ pub const ABBREVIATIONS: &[AbbreviationRow] = &[
         shorts: &["env"],
         expansions: &["environment"],
         secret: false,
+    },
+];
+
+/// Field names typical for a value's type, suggested after a parent and a
+/// `.` when saving (docs/decisions/0009). `kind` is the type's filter name
+/// (`url` for `url:`); `secret_only` rows apply only to secret values.
+#[derive(Debug, Clone, Copy)]
+pub struct TypeFieldRow {
+    /// The type's filter name, e.g. `url`.
+    pub kind: &'static str,
+    /// Only for values that are secret (plain text that is a password).
+    pub secret_only: bool,
+    /// The usual field names, best first.
+    pub fields: &'static [&'static str],
+}
+
+/// Field suggestions by value type.
+pub const TYPE_FIELDS: &[TypeFieldRow] = &[
+    TypeFieldRow {
+        kind: "url",
+        secret_only: false,
+        fields: &["url"],
+    },
+    TypeFieldRow {
+        kind: "email",
+        secret_only: false,
+        fields: &["email"],
+    },
+    TypeFieldRow {
+        kind: "ip",
+        secret_only: false,
+        fields: &["host"],
+    },
+    TypeFieldRow {
+        kind: "jwt",
+        secret_only: false,
+        fields: &["token"],
+    },
+    TypeFieldRow {
+        kind: "token",
+        secret_only: false,
+        fields: &["token"],
+    },
+    TypeFieldRow {
+        kind: "conn",
+        secret_only: false,
+        fields: &["url"],
+    },
+    TypeFieldRow {
+        kind: "key",
+        secret_only: false,
+        fields: &["private_key"],
+    },
+    TypeFieldRow {
+        kind: "uuid",
+        secret_only: false,
+        fields: &["id"],
+    },
+    TypeFieldRow {
+        kind: "text",
+        secret_only: true,
+        fields: &["password", "secret"],
     },
 ];
 

@@ -607,6 +607,27 @@ body,
   color: var(--fg);
 }
 
+.suggestions .key {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why it is suggested: "3 items", "instead of production". */
+.suggestion-note {
+  margin: 0 10px;
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* A correction reads as one: the note in the accent colour. */
+.suggestions li.close .suggestion-note {
+  color: var(--accent);
+}
+
 .save-body {
   display: flex;
   flex-direction: column;
