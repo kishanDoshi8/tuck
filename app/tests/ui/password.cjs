@@ -44,6 +44,11 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   page.on("pageerror", (e) => { if (!e.message.includes("unregisterListener")) { failed += 1; console.log("pageerror", e.message); } });
   await page.goto(process.argv[2]);
   await page.getByRole("button", { name: "Settings" }).click();
+  const row = page.locator(".setting", { hasText: "Master password" });
+  check("the row warns that the password cannot be recovered",
+    (await row.locator(".setting-help").innerText()).includes("cannot be recovered"));
+  check("the form is closed until asked for", (await page.locator(".password-form").count()) === 0);
+  await row.getByRole("button", { name: "Change…" }).click();
   const form = page.locator(".password-form");
   await form.waitFor();
   const field = (name) => form.getByLabel(name, { exact: true });
@@ -56,8 +61,6 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
     await field("Repeat new").fill(repeat);
   };
 
-  check("the form warns that the password cannot be recovered",
-    (await form.locator(".field-help").innerText()).includes("cannot be recovered"));
   check("password fields are masked", (await field("New").getAttribute("type")) === "password");
 
   await button.click();
