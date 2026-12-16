@@ -166,7 +166,7 @@ existing topic, gets one line in the suggestion list: "New topic. You have
   (`stripe sec`, `sec stripe`); dots mean "these segments, in this order". Hints,
   docs and examples will lead with spaces; dots stay for precise queries.
   Learning works the same for both.
-- **Close matches, never a dead end** (a separate ADR). When the main results are
+- **Close matches, never a dead end** ([ADR 0010](0010-close-matches.md)). When the main results are
   few or none, a section below them lists items found by looser rules:
   segments out of order, one typo, a synonym. They are labeled as possibly far
   off, shown dimmer, and never selected on their own. Picking one records a
