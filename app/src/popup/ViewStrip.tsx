@@ -25,6 +25,7 @@ export function ViewStrip({ current, onPick }: { current: Mode; onPick: (view: M
       <span className="view-strip-hint" aria-hidden="true">
         <Kbd>Ctrl</Kbd>
         <Kbd>Tab</Kbd>
+        <span className="view-strip-label">switch</span>
       </span>
     </nav>
   );

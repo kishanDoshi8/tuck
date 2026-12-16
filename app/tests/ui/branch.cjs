@@ -72,6 +72,12 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   check("secrets are masked", (await list.locator(".branch-preview.masked").count()) === 2);
   check("expired and expiring items say so", text.includes("expired") && /expires in 5 days/.test(text));
   check("the rename button counts the items", (await page.getByRole("button", { name: "Rename 3 items" }).count()) === 1);
+  const renameHelp = () => page.locator(".rename-field + .field-help").innerText();
+  check("no example until a new name is typed", !(await renameHelp()).includes("becomes"));
+  await page.locator(".rename-field input").fill("acme-corp");
+  check("the example renames a real key under the branch",
+    (await renameHelp()).includes("acme.prod.token becomes acme-corp.prod.token"));
+  await page.locator(".rename-field input").fill("acme");
 
   await list.locator("li").nth(2).getByRole("button", { name: "Copy" }).click();
   await page.waitForTimeout(50);

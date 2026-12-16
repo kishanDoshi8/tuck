@@ -108,7 +108,7 @@ export function ItemTree(props: Props) {
         <input
           ref={props.filterRef}
           autoFocus
-          placeholder="Filter, e.g. stripe or ip:"
+          placeholder="Filter, e.g. stripe sec or ip:"
           value={query}
           onChange={(e) => props.onQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -147,13 +147,16 @@ export function ItemTree(props: Props) {
         ))}
         {props.loaded && rows.length === 0 && !props.error && (
           <p className="tree-empty">
-            {filtering ? "Nothing matches this filter." : "The vault is empty. Use + to add items."}
+            {filtering ? "Nothing matches this filter." : "Nothing saved yet. Use Add below, or the save hotkey in any app."}
           </p>
         )}
         {props.error && <p className="tree-empty status-error">{props.error}</p>}
       </div>
 
       <footer className="sidebar-footer">
+        <span className="count" aria-live="polite">
+          {items.length} {items.length === 1 ? "item" : "items"}
+        </span>
         <button
           type="button"
           className={expiringOn ? "toggle on" : "toggle"}
@@ -164,9 +167,6 @@ export function ItemTree(props: Props) {
           <ClockIcon />
           Expiring
         </button>
-        <span className="count">
-          {items.length} {items.length === 1 ? "item" : "items"}
-        </span>
         <button
           type="button"
           className={props.addOpen ? "toggle on" : "toggle"}

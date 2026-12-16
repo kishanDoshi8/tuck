@@ -43,8 +43,10 @@
   outline: none;
 }
 
-.tree:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
+/* Keyboard focus shows on the selected row, not as a frame around the
+   whole tree. */
+.tree:focus-visible .tree-row.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .tree-row {
@@ -146,9 +148,9 @@
 
 .sidebar-footer .count {
   flex: 1;
+  padding-left: 8px;
   color: var(--faint);
   font-size: 12px;
-  text-align: center;
 }
 
 .toggle {
@@ -473,7 +475,7 @@
 }
 
 .field > input:not([type]),
-.field > textarea,
+.fields .field > textarea,
 .field > select {
   justify-self: stretch;
 }
@@ -504,6 +506,17 @@
 .field-check .field-help {
   grid-column: 2;
   margin-top: -6px;
+}
+
+/* A switch with its explanation beside it. */
+.field-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.field-switch .field-help {
+  margin: 0;
 }
 
 .field-help {
@@ -941,4 +954,20 @@
 .undo-bar {
   border-top: none;
   border-bottom: 1px solid var(--border);
+}
+
+/* Branch pane: the new name, with what it does above the box. */
+.rename-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.rename-field .field-help {
+  margin: 0;
+}
+
+.rename-field .key-input {
+  font-size: 15px !important;
 }

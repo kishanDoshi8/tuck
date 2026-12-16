@@ -1,7 +1,7 @@
 // Right pane for a branch (a key prefix such as `acme` or `acme.staging`):
 // what is under it at a glance, adding an item there, and renaming all of
 // them at once (docs/SPEC.md, "Management window").
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { branchItems, copy, errorCode, errorText, renameBranch, typeLabel, type BranchItem } from "../shared/api";
 import { fromNow } from "../shared/format";
 import { CheckIcon, CopyIcon } from "../shared/icons";
@@ -137,8 +137,10 @@ export function BranchDetails(props: Props) {
         )}
 
         <h2 className="section-title">Rename the branch</h2>
-        <label className="field">
-          <span className="field-name">Rename to</span>
+        <label className="rename-field">
+          <span className="field-help">
+            New name for <code>{path}</code>. Every key under it is renamed too.
+          </span>
           <input
             className="key-input"
             value={name}
@@ -147,9 +149,8 @@ export function BranchDetails(props: Props) {
           />
         </label>
         <p className="field-help">
-          Renames <code>{path}</code> and every key under it, for example{" "}
-          <code>{path}.token</code> becomes <code>{name.trim() || "…"}.token</code>. Nothing
-          changes if a new key is already taken.
+          {renameExample(path, name.trim(), items)}
+          Nothing changes if a new key is already taken.
         </p>
       </div>
       <footer className="action-bar">
@@ -161,6 +162,19 @@ export function BranchDetails(props: Props) {
         </button>
       </footer>
     </form>
+  );
+}
+
+/** "For example, acme.prod.token becomes acme-corp.prod.token." from the
+ * first item under the branch, once a different name is typed. */
+function renameExample(path: string, name: string, items: BranchItem[] | null): ReactNode {
+  const first = items?.[0]?.key;
+  if (!first || !name || name === path) return null;
+  const rest = first.slice(path.length);
+  return (
+    <>
+      For example, <code>{first}</code> becomes <code>{name + rest}</code>.{" "}
+    </>
   );
 }
 

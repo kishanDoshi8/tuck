@@ -390,8 +390,15 @@ body,
 
 .view-strip-hint {
   display: inline-flex;
+  align-items: center;
   gap: 3px;
   margin-left: auto;
+}
+
+.view-strip-label {
+  margin-left: 4px;
+  color: var(--faint);
+  font-size: 12px;
 }
 
 /* A view stays mounted while another shows, so what was typed survives. */
@@ -1287,7 +1294,9 @@ body,
   margin: 0 0 4px;
 }
 
+/* Examples like `ip rout` are typed as one, so they never break across lines. */
 .getting-started code {
+  white-space: nowrap;
   font-family: var(--mono);
   font-size: 12px;
 }
