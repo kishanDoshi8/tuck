@@ -1,6 +1,6 @@
 # 0009. Learn from picks in search; suggest consistent keys when saving
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16
 
 ## Context
