@@ -11,6 +11,7 @@ use tauri::{AppHandle, State};
 use tuck_core::detect::{ValueKind, detect};
 use tuck_core::key::Key;
 use tuck_core::parse::parse_expiry;
+use tuck_core::picks::Picks;
 use tuck_core::query::parse_query;
 use tuck_core::search;
 use tuck_core::store::Entry;
@@ -61,7 +62,9 @@ pub fn list_items(state: State<'_, AppState>, query: &str) -> CommandResult<Tree
     let abbreviations = vault.abbreviations()?;
     let entries = vault.entries();
     let now = SystemTime::now();
-    let items = search::search(&query, &entries, &abbreviations, now)
+    // The tree shows what the filter text matches; picks only reorder the
+    // popup's results, where order matters.
+    let items = search::search(&query, &entries, &abbreviations, &Picks::default(), now)
         .into_iter()
         .map(|hit| TreeItem {
             key: hit.entry.key.to_string(),

@@ -7,8 +7,26 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Search learns from what you pick. Copying or pasting a result records the
+  words you typed and the item; next time, items you picked for those words
+  (or the start of them, in any order) come first, marked "picked for …". An
+  exact key still wins, every match still shows, and old picks fade after a
+  month or so. The history is kept encrypted in the vault; Settings, Search
+  history, Forget drops it (docs/decisions/0009).
+- Settings: "Enter pastes" swaps Enter and Shift+Enter in Search.
+- Save: the save hotkey takes the text selected in the app you are in, so
+  you don't have to copy it first. tuck reads it through Windows UI
+  Automation, which keeps it off the clipboard; in apps that don't allow that
+  it presses Ctrl+Insert and puts your clipboard back. Without a selection
+  the clipboard is used as before. Settings can turn it off
+  (docs/decisions/0008-save-from-selection.md).
+
 ### Changed
 
+- Search: among equally good matches, the item you use most, fading with
+  time, comes first instead of the one used last.
 - Search: auto-paste (Shift+Enter) also copies the value, as Enter does
   (kept out of clipboard history, cleared after 30 seconds), instead of
   putting the previous clipboard text back. When an app takes the focus
@@ -30,19 +48,6 @@ things).
   the comment box is full width; the branch rename shows a real key from the
   branch as its example; the Ctrl+Tab hint says what it does; shorter search
   placeholders; clearer empty-state wording.
-
-### Added
-
-- Settings: "Enter pastes" swaps Enter and Shift+Enter in Search.
-
-### Added
-
-- Save: the save hotkey takes the text selected in the app you are in, so
-  you don't have to copy it first. tuck reads it through Windows UI
-  Automation, which keeps it off the clipboard; in apps that don't allow that
-  it presses Ctrl+Insert and puts your clipboard back. Without a selection
-  the clipboard is used as before. Settings can turn it off
-  (docs/decisions/0008-save-from-selection.md).
 
 ## [0.4.0] - 2026-12-13
 

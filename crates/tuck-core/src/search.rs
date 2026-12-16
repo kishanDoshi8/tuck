@@ -16,10 +16,14 @@
 //! A prefix match may start at any word of a segment (words are separated by
 //! `_` or `-`), so `key` matches `secret_key` by prefix.
 //!
-//! Ranking: every term must match, and an item ranks by its weakest term
-//! ([`Tier`]). Within a tier, a smaller penalty ranks higher: skipped
-//! segments, unmatched segments and spread-out letters add to it. Ties go to
-//! the most recently used item, then alphabetical order.
+//! Ranking: an exact key match comes first; typing a whole key always wins.
+//! Next come items picked for this query before ([`crate::picks`]), strongest
+//! first, even when their text no longer matches. Then the rest: every term
+//! must match, and an item ranks by its weakest term ([`Tier`]). Within a
+//! tier, a smaller penalty ranks higher: skipped segments, unmatched segments
+//! and spread-out letters add to it. Ties go to the most used item, its uses
+//! fading as picks do (frecency), then the most recently used, then
+//! alphabetical order. With no terms, the most recently used come first.
 //!
 //! Matching ignores ASCII case. Highlights show which characters matched,
 //! so the popup can bold them: the typed letters, or the whole word for an
@@ -30,6 +34,7 @@ use std::time::SystemTime;
 
 use crate::abbrev::Abbreviations;
 use crate::key::Key;
+use crate::picks::{HALF_LIFE, Picks};
 use crate::query::Query;
 use crate::store::Entry;
 
@@ -59,7 +64,12 @@ pub struct Hit<'a> {
     pub tier: Tier,
     /// Per key segment, the character positions the terms matched.
     pub highlights: Vec<Vec<usize>>,
+    /// The query this item was picked for before, when that brought it up:
+    /// for "picked for … before".
+    pub picked_for: Option<String>,
     penalty: u32,
+    /// The weight of the picks that apply; 0 for none.
+    learned: f64,
 }
 
 /// Penalty weights. Skipping a segment in the middle of a match matters more
@@ -74,20 +84,45 @@ const LETTER_GAP: u32 = 1;
 const MAX_JOINT_WORDS: usize = 5;
 
 /// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`, `#`) are
-/// applied before ranking. With `@`, items that have not expired yet come
-/// first, soonest expiry first, then expired ones, most recently expired first:
-/// expired items are rarely what the user is after. `now` decides which items
-/// are expired.
+/// applied before ranking. `picks` brings items picked for this query before
+/// to the top (see the module docs). With `@`, items that have not expired
+/// yet come first, soonest expiry first, then expired ones, most recently
+/// expired first: expired items are rarely what the user is after, and the
+/// expiry order beats picks. `now` decides which items are expired and how
+/// much picks and uses have faded.
 pub fn search<'a>(
     query: &Query,
     entries: &'a [Entry],
     abbreviations: &Abbreviations,
+    picks: &Picks,
     now: SystemTime,
 ) -> Vec<Hit<'a>> {
+    let learned = picks.learned(&query.terms, now);
     let mut hits: Vec<Hit<'a>> = entries
         .iter()
         .filter(|entry| passes_filters(query, entry))
-        .filter_map(|entry| rank(&query.terms, entry, abbreviations))
+        .filter_map(|entry| {
+            let picked = entry.id.as_ref().and_then(|id| learned.get(id));
+            let mut hit = match rank(&query.terms, entry, abbreviations) {
+                Some(hit) => hit,
+                // A pick is evidence even when the text no longer matches
+                // (an alias since removed): the item still shows, unhighlighted.
+                None if picked.is_some() => Hit {
+                    entry,
+                    tier: Tier::Value,
+                    highlights: vec![Vec::new(); entry.key.segments().len()],
+                    picked_for: None,
+                    penalty: u32::MAX,
+                    learned: 0.0,
+                },
+                None => return None,
+            };
+            if let Some(picked) = picked {
+                hit.learned = picked.weight;
+                hit.picked_for = Some(picked.query.clone());
+            }
+            Some(hit)
+        })
         .collect();
     hits.sort_by(|a, b| compare(query, now, a, b));
     hits
@@ -130,16 +165,55 @@ fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering
             a.entry.expires_at.cmp(&b.entry.expires_at)
         }
     };
+    let has_terms = !query.terms.is_empty();
+    // An exact key first, then learned items, strongest first; with `@` the
+    // expiry order matters more than habits.
+    let group = |hit: &Hit<'_>| {
+        if has_terms && hit.tier == Tier::Exact {
+            0
+        } else if hit.learned > 0.0 && !query.expiring {
+            1
+        } else {
+            2
+        }
+    };
+    let by_learned = || {
+        if group(a) == 1 && group(b) == 1 {
+            b.learned.total_cmp(&a.learned)
+        } else {
+            Ordering::Equal
+        }
+    };
+    let by_frecency = || {
+        if has_terms {
+            frecency(b.entry, now).total_cmp(&frecency(a.entry, now))
+        } else {
+            Ordering::Equal
+        }
+    };
     expired_last
+        .then(group(a).cmp(&group(b)))
+        .then_with(by_learned)
         .then(a.tier.cmp(&b.tier))
         .then(a.penalty.cmp(&b.penalty))
         .then_with(by_expiry)
+        .then_with(by_frecency)
         .then_with(|| recency(b.entry.last_used_at).cmp(&recency(a.entry.last_used_at)))
         .then_with(|| {
             let a_key = a.entry.key.to_string().to_ascii_lowercase();
             let b_key = b.entry.key.to_string().to_ascii_lowercase();
             a_key.cmp(&b_key)
         })
+}
+
+/// The item's use count, halved for every [`HALF_LIFE`] since its last use,
+/// so an item used often long ago gives way to one used lately.
+fn frecency(entry: &Entry, now: SystemTime) -> f64 {
+    let Some(last) = entry.last_used_at else {
+        return 0.0;
+    };
+    let age = now.duration_since(last).unwrap_or_default().as_secs_f64();
+    f64::from(entry.use_count) * 0.5_f64.powf(age / HALF_LIFE.as_secs_f64())
 }
 
 /// Never-used items sort after used ones.
@@ -154,14 +228,18 @@ fn rank<'a>(terms: &[String], entry: &'a Entry, abbreviations: &Abbreviations) -
             entry,
             tier: found.tier,
             highlights: found.highlights,
+            picked_for: None,
             penalty: found.penalty,
+            learned: 0.0,
         });
     }
     let mut hit = Hit {
         entry,
         tier: Tier::Exact,
         highlights: vec![Vec::new(); entry.key.segments().len()],
+        picked_for: None,
         penalty: 0,
+        learned: 0.0,
     };
     for term in terms {
         let found = rank_term(term, entry, abbreviations)?;
@@ -625,10 +703,16 @@ mod tests {
 
     fn ranked(input: &str, entries: &[Entry]) -> Vec<String> {
         let query = parse_query(input).unwrap();
-        search(&query, entries, &Abbreviations::default(), now())
-            .iter()
-            .map(|hit| hit.entry.key.to_string())
-            .collect()
+        search(
+            &query,
+            entries,
+            &Abbreviations::default(),
+            &Picks::default(),
+            now(),
+        )
+        .iter()
+        .map(|hit| hit.entry.key.to_string())
+        .collect()
     }
 
     fn tier(input: &str, item: &Entry) -> Option<Tier> {
@@ -637,6 +721,7 @@ mod tests {
             &query,
             std::slice::from_ref(item),
             &Abbreviations::default(),
+            &Picks::default(),
             now(),
         )
         .first()
@@ -870,5 +955,101 @@ mod tests {
             ranked("", &entries),
             ["zeta.app.token", "alpha.app.token", "beta.app.token"]
         );
+    }
+
+    /// Entries as read from a vault, with ids, for the picks tests.
+    fn with_ids(keys: &[&str]) -> Vec<Entry> {
+        keys.iter()
+            .map(|key| {
+                let mut item = text(key);
+                item.id = Some(format!("id-{key}"));
+                item
+            })
+            .collect()
+    }
+
+    fn ranked_with(input: &str, entries: &[Entry], picks: &Picks) -> Vec<(String, Option<String>)> {
+        let query = parse_query(input).unwrap();
+        search(&query, entries, &Abbreviations::default(), picks, now())
+            .iter()
+            .map(|hit| (hit.entry.key.to_string(), hit.picked_for.clone()))
+            .collect()
+    }
+
+    fn pick(picks: &mut Picks, input: &str, key: &str) {
+        let query = parse_query(input).unwrap();
+        picks.record(&query.terms, &format!("id-{key}"), now());
+    }
+
+    #[test]
+    fn picked_items_come_first_with_a_marker() {
+        let entries = with_ids(&["stripe.live.secret_key", "stripe.test.secret_key"]);
+        let mut picks = Picks::default();
+        pick(&mut picks, "str sec", "stripe.test.secret_key");
+        let results = ranked_with("str sec", &entries, &picks);
+        assert_eq!(
+            results[0],
+            ("stripe.test.secret_key".into(), Some("sec str".into()))
+        );
+        // Nothing is hidden: the other item still shows, without a marker.
+        assert_eq!(results[1], ("stripe.live.secret_key".into(), None));
+        // Typing the start of the words is enough.
+        assert_eq!(
+            ranked_with("st", &entries, &picks)[0].0,
+            "stripe.test.secret_key"
+        );
+    }
+
+    #[test]
+    fn an_exact_key_beats_picks() {
+        let entries = with_ids(&["stripe.live", "stripe.live.secret_key"]);
+        let mut picks = Picks::default();
+        pick(&mut picks, "stripe.live", "stripe.live.secret_key");
+        assert_eq!(
+            ranked_with("stripe.live", &entries, &picks)[0].0,
+            "stripe.live"
+        );
+    }
+
+    #[test]
+    fn the_stronger_pick_wins() {
+        let entries = with_ids(&["postgres.local.password", "postgres.prod.password"]);
+        let mut picks = Picks::default();
+        pick(&mut picks, "db", "postgres.local.password");
+        pick(&mut picks, "db", "postgres.prod.password");
+        pick(&mut picks, "db", "postgres.prod.password");
+        let results = ranked_with("db", &entries, &picks);
+        assert_eq!(results[0].0, "postgres.prod.password");
+        assert_eq!(results[1].0, "postgres.local.password");
+    }
+
+    #[test]
+    fn a_pick_brings_in_an_item_that_no_longer_matches() {
+        let entries = with_ids(&["postgres.local.password", "home.router.ip"]);
+        let mut picks = Picks::default();
+        pick(&mut picks, "db", "postgres.local.password");
+        assert_eq!(
+            ranked_with("db", &entries, &picks),
+            [(
+                "postgres.local.password".to_string(),
+                Some("db".to_string())
+            )]
+        );
+        // Filters still apply.
+        assert!(ranked_with("ip: db", &entries, &picks).is_empty());
+    }
+
+    #[test]
+    fn frecency_breaks_ties_after_the_text_match() {
+        let mut often = text("acme.prod.token");
+        often.use_count = 20;
+        often.last_used_at = Some(now() - Duration::from_secs(10));
+        let mut lately = text("acme.stage.token");
+        lately.use_count = 1;
+        lately.last_used_at = Some(now());
+        let entries = [lately, often];
+        assert_eq!(ranked("acme tok", &entries)[0], "acme.prod.token");
+        // With nothing typed, the most recent use comes first.
+        assert_eq!(ranked("", &entries)[0], "acme.stage.token");
     }
 }

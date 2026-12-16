@@ -34,6 +34,9 @@ pub struct ItemSummary {
     expired: bool,
     /// First line of the value, shortened; `None` for secrets (shown masked).
     preview: Option<String>,
+    /// The query this item was picked for before, when that put it on top
+    /// (docs/decisions/0009): "picked for … before".
+    picked_for: Option<String>,
 }
 
 /// Results for one search box input.
@@ -54,10 +57,11 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
     let query = parse_query(query)?;
     let abbreviations = vault.abbreviations()?;
+    let picks = vault.picks();
     let entries = vault.entries();
 
     let now = SystemTime::now();
-    let items = search::search(&query, &entries, &abbreviations, now)
+    let items = search::search(&query, &entries, &abbreviations, &picks, now)
         .into_iter()
         .take(MAX_RESULTS)
         .map(|hit| ItemSummary {
@@ -67,6 +71,7 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
             secret: hit.entry.secret,
             expired: hit.entry.is_expired(now),
             preview: (!hit.entry.secret).then(|| preview(&hit.entry.value)),
+            picked_for: hit.picked_for,
         })
         .collect();
     Ok(SearchResults {
@@ -90,12 +95,15 @@ pub(super) fn filter_names(query: &Query) -> Vec<&'static str> {
 /// to copy several fields in a row (Ctrl+Enter). The value goes straight from
 /// the vault to the clipboard without passing through the frontend. Async,
 /// like every command that saves the vault (recording the use encrypts it).
+/// `query` is the search box text when the item was picked from the results,
+/// so search learns from it; `None` from anywhere else.
 #[tauri::command]
 pub async fn copy(
     app: AppHandle,
     state: State<'_, AppState>,
     key: String,
     close: bool,
+    query: Option<String>,
 ) -> CommandResult<()> {
     let key = Key::parse(&key)?;
     let value = value_of(&state, &key)?;
@@ -103,7 +111,7 @@ pub async fn copy(
     if close {
         crate::popup::hide(&app);
     }
-    record_use(&state, &key);
+    record_use(&state, &key, query.as_deref());
     Ok(())
 }
 
@@ -122,6 +130,7 @@ pub async fn paste_value(
     app: AppHandle,
     state: State<'_, AppState>,
     key: String,
+    query: Option<String>,
 ) -> CommandResult<()> {
     let key = Key::parse(&key)?;
     let target = *state
@@ -130,7 +139,7 @@ pub async fn paste_value(
         .map_err(|_| CommandError::internal("window lock poisoned"))?;
     let value = value_of(&state, &key)?;
     clipboard::copy_and_clear_later(value)?;
-    record_use(&state, &key);
+    record_use(&state, &key, query.as_deref());
     let Some(target) = target else {
         crate::popup::hide(&app);
         return Ok(());
@@ -171,16 +180,25 @@ fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
     Ok(entry.value.clone())
 }
 
-/// Counts a copy or paste for ranking. Best effort: the value is already on
-/// the clipboard or pasted, so a failure here (the file locked by sync, or
-/// changed elsewhere) must not show the user an error for a copy that worked.
-/// Logged by its code only, since the message can hold the key.
-/// Only in memory: the lock watcher writes uses once tuck is idle, and
-/// locking and quitting write them too (`AppState::save_usage`).
-fn record_use(state: &AppState, key: &Key) {
+/// Counts a copy or paste for ranking, and with the search `query` it came
+/// from, records a pick (docs/decisions/0009; filters are not part of it).
+/// Best effort: the value is already on the clipboard or pasted, so a
+/// failure here (the file locked by sync, or changed elsewhere) must not show
+/// the user an error for a copy that worked. Logged by its code only, since
+/// the message can hold the key. Only in memory: the lock watcher writes uses
+/// and picks once tuck is idle, and locking and quitting write them too
+/// (`AppState::save_usage`).
+fn record_use(state: &AppState, key: &Key, query: Option<&str>) {
     let recorded = state.vault().and_then(|mut guard| {
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
         vault.mark_used(key)?;
+        // A query that no longer parses records nothing; the copy worked.
+        if let Some(terms) = query
+            .and_then(|text| parse_query(text).ok())
+            .map(|q| q.terms)
+        {
+            vault.record_pick(&terms, key)?;
+        }
         Ok(())
     });
     if let Err(error) = recorded {

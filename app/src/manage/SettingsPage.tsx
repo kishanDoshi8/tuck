@@ -6,6 +6,7 @@ import {
   changePassword,
   errorCode,
   errorText,
+  forgetSearchHistory,
   getSettings,
   restartApp,
   setHotkey,
@@ -121,6 +122,7 @@ export function SettingsPage() {
             Enter pastes into the app you came from and Shift+Enter copies. Off: the other way
             round. Pasting also copies, so if a paste misses, Ctrl+V still works.
           </Toggle>
+          <SearchHistoryRow />
         </SettingsSection>
 
         <SettingsSection title="Save box">
@@ -437,6 +439,49 @@ function PathField({ label, value, onSave }: PathFieldProps) {
         Save
       </button>
     </form>
+  );
+}
+
+/** Search learns from picks; this forgets them all. */
+function SearchHistoryRow() {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [error, setError] = useState("");
+
+  async function forget() {
+    setError("");
+    setState("busy");
+    try {
+      await forgetSearchHistory();
+      setState("done");
+    } catch (e) {
+      setError(errorText(e));
+      setState("idle");
+    }
+  }
+
+  return (
+    <SettingRow
+      label="Search history"
+      help={
+        error ? (
+          <span className="status-error">{error}</span>
+        ) : state === "done" ? (
+          "Forgotten. Search starts learning again from your next pick."
+        ) : (
+          "Search remembers which item you pick for what you type and puts it first next time. Kept encrypted in the vault."
+        )
+      }
+      control={
+        <button
+          type="button"
+          className="button"
+          disabled={state !== "idle"}
+          onClick={() => void forget()}
+        >
+          {state === "busy" ? "Forgetting…" : "Forget"}
+        </button>
+      }
+    />
   );
 }
 

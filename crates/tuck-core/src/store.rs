@@ -10,8 +10,9 @@
 //!   expiry field, last use in the native access time and usage count.
 //! - Entries outside that group, and titles that are not valid keys, are left
 //!   alone and survive a save, so the file can be shared with KeePassXC.
-//! - Settings that belong to the data (the abbreviation table) are stored in
-//!   the file's custom data, encrypted with everything else.
+//! - Settings that belong to the data (the abbreviation table) and the search
+//!   history (picks, docs/decisions/0009) are stored in the file's custom
+//!   data, encrypted with everything else.
 //! - [`Vault::save`] writes a temp file and renames it over the vault, keeps
 //!   [`BACKUP_COUNT`] rolling backups, and refuses to overwrite a file that
 //!   changed on disk since it was opened.
@@ -39,6 +40,7 @@ use crate::abbrev::Abbreviations;
 use crate::detect::{ValueKind, detect};
 use crate::key::Key;
 use crate::parse::LATEST_TIME_SECONDS;
+use crate::picks::Picks;
 
 /// Name of the KDBX group that holds tuck's items.
 pub const GROUP_NAME: &str = "tuck";
@@ -50,6 +52,7 @@ const FIELD_TYPE: &str = "tuck.type";
 const FIELD_SECRET: &str = "tuck.secret";
 const FIELD_ALIASES: &str = "tuck.aliases";
 const SETTING_ABBREVIATIONS: &str = "tuck.abbreviations";
+const SETTING_PICKS: &str = "tuck.picks";
 
 /// Argon2id cost for new vaults.
 #[derive(Debug, Clone, Copy)]
@@ -160,6 +163,11 @@ pub struct Entry {
     pub updated_at: SystemTime,
     /// When the value was last copied or typed; `None` if never.
     pub last_used_at: Option<SystemTime>,
+    /// How many times the value was copied or typed.
+    pub use_count: u32,
+    /// The KDBX entry UUID, which survives renames: set when read from the
+    /// vault, `None` for an item not saved yet. Ignored when writing.
+    pub id: Option<String>,
 }
 
 impl Entry {
@@ -177,6 +185,8 @@ impl Entry {
             created_at: now,
             updated_at: now,
             last_used_at: None,
+            use_count: 0,
+            id: None,
         }
     }
 
@@ -411,7 +421,15 @@ impl Vault {
     /// [`StoreError::NotFound`] if no item has this key.
     pub fn remove(&mut self, key: &Key) -> Result<(), StoreError> {
         let mut target = self.entry_mut(key)?;
+        let id = target.id().to_string();
         target.track_changes().remove();
+        // A deleted item's picks could only point at nothing. Undo puts the
+        // whole database back, picks included.
+        let mut picks = self.picks();
+        if !picks.is_empty() {
+            picks.forget_item(&id);
+            self.store_picks(&picks)?;
+        }
         Ok(())
     }
 
@@ -552,6 +570,62 @@ impl Vault {
         let json = serde_json::to_string(table.rows())?;
         self.db.meta.custom_data.insert(
             SETTING_ABBREVIATIONS.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(json)),
+                last_modification_time: Some(Times::now()),
+            },
+        );
+        Ok(())
+    }
+
+    /// The search history (docs/decisions/0009): which items were picked for
+    /// which queries. Empty if none is stored, or if what is stored cannot be
+    /// read (written by a newer version, or edited by hand): it only reorders
+    /// results, so losing it must never stop search from working.
+    pub fn picks(&self) -> Picks {
+        let stored = self
+            .db
+            .meta
+            .custom_data
+            .get(SETTING_PICKS)
+            .and_then(|item| item.value.as_ref());
+        match stored {
+            Some(CustomDataValue::String(json)) => Picks::from_json(json).unwrap_or_default(),
+            _ => Picks::default(),
+        }
+    }
+
+    /// Records that the item under `key` was picked from the results for
+    /// `terms`. Only in memory, like [`Vault::mark_used`], which is called
+    /// with it: the next usage save writes both.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::NotFound`] if no item has this key.
+    pub fn record_pick(&mut self, terms: &[String], key: &Key) -> Result<(), StoreError> {
+        let id = self
+            .find(key)
+            .ok_or_else(|| StoreError::NotFound(key.to_string()))?
+            .to_string();
+        let mut picks = self.picks();
+        picks.record(terms, &id, SystemTime::now());
+        self.store_picks(&picks)?;
+        self.unsaved_usage = true;
+        Ok(())
+    }
+
+    /// Drops the whole search history (Settings, "Forget search history").
+    /// Saved with the next save.
+    pub fn forget_picks(&mut self) {
+        if self.db.meta.custom_data.remove(SETTING_PICKS).is_some() {
+            self.unsaved_usage = true;
+        }
+    }
+
+    fn store_picks(&mut self, picks: &Picks) -> Result<(), StoreError> {
+        let json = picks.to_json()?;
+        self.db.meta.custom_data.insert(
+            SETTING_PICKS.to_string(),
             CustomDataItem {
                 value: Some(CustomDataValue::String(json)),
                 last_modification_time: Some(Times::now()),
@@ -861,6 +935,10 @@ fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
         created_at,
         updated_at,
         last_used_at,
+        use_count: times
+            .usage_count
+            .map_or(0, |count| u32::try_from(count).unwrap_or(u32::MAX)),
+        id: Some(source.id().to_string()),
     })
 }
 
@@ -1718,6 +1796,63 @@ mod tests {
 
         let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
         assert_eq!(reopened.abbreviations().unwrap(), table);
+    }
+
+    #[test]
+    fn picks_are_stored_follow_renames_and_go_with_deletes() {
+        let dir = TestDir::new("picks");
+        let mut vault = create(&dir);
+        let key = Key::parse("postgres.local.password").unwrap();
+        vault.insert(&plain("postgres.local.password")).unwrap();
+        vault.save().unwrap();
+        let terms = vec![String::from("db")];
+        vault.record_pick(&terms, &key).unwrap();
+        assert!(vault.has_unsaved_usage());
+        vault.save_usage().unwrap();
+
+        // Stored encrypted with the vault, and named by the entry's UUID, so
+        // a rename keeps the pick.
+        let mut vault = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(vault.picks().len(), 1);
+        let renamed = Key::parse("pg.local.password").unwrap();
+        vault
+            .rename_branch(&Key::parse("postgres").unwrap(), &Key::parse("pg").unwrap())
+            .unwrap();
+        let entries = vault.entries();
+        let id = entries[0].id.clone().unwrap();
+        assert_eq!(entries[0].key, renamed);
+        assert!(
+            vault
+                .picks()
+                .learned(&terms, SystemTime::now())
+                .contains_key(&id)
+        );
+
+        vault.delete_and_save(&renamed).unwrap();
+        assert!(vault.picks().is_empty());
+        // Undo brings the pick back with the item.
+        vault.undo_delete().unwrap();
+        assert_eq!(vault.picks().len(), 1);
+
+        vault.forget_picks();
+        assert!(vault.has_unsaved_usage());
+        vault.save_usage().unwrap();
+        let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert!(reopened.picks().is_empty());
+    }
+
+    #[test]
+    fn unreadable_picks_are_ignored() {
+        let dir = TestDir::new("bad-picks");
+        let mut vault = create(&dir);
+        vault.db.meta.custom_data.insert(
+            SETTING_PICKS.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(String::from("{not json"))),
+                last_modification_time: None,
+            },
+        );
+        assert!(vault.picks().is_empty());
     }
 
     #[test]

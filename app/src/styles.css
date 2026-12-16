@@ -282,6 +282,17 @@ body,
   font-size: 11px;
 }
 
+/* Why a learned item is on top: quiet, so the key stays what is read. */
+.picked {
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.picked-query {
+  font-family: var(--mono);
+}
+
 .badge-warn {
   color: var(--warn);
   border-color: var(--warn);
