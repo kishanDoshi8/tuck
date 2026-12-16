@@ -14,8 +14,8 @@ apps, password managers). See docs/STORE-LISTING.md.
 - **Save:** select or copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
   (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
   expiry and `#billing` alias after it), Enter. (Splitting JSON and `.env` values into child items is v2.)
-- **Find:** hotkey opens a popup; per-segment fuzzy search (`postgres.pw` finds
-  `postgres.local.password`), filters like `ip:`, `*`, `@`, `#alias`, and an abbreviation table.
+- **Find:** hotkey opens a popup; per-segment fuzzy search, words in any order
+  (`pw postgres` finds `postgres.local.password`; dots keep order: `postgres.pw`), filters like `ip:`, `*`, `@`, `#alias`, and an abbreviation table.
 - **Storage:** KeePass KDBX 4 via the `keepass` crate. No custom crypto.
 - **Clipboard hygiene:** exclude values from Win+V history and cloud sync,
   auto-clear, auto-paste.

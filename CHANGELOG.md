@@ -14,6 +14,12 @@ things).
   putting the previous clipboard text back. When an app takes the focus
   back but not into its field, the value is one Ctrl+V away. Opened from
   the tray, it copies and closes.
+- Search: words separated by spaces are the way to search, in any order
+  (`stripe sec`, `pw postgres`). Several words now match together, each on
+  its own part of the key, and rank exactly as the dotted query
+  (`postgres.pw`) does; an item where they only match one by one (both in
+  one part, or in a comment) comes after those. The search box, its hint and
+  the getting-started guide teach spaces; dots still keep the order.
 - Settings: redesigned. Settings are grouped by what they change (Hotkeys,
   Search, Save box, Notes, Security, App), one row each with a plain
   sentence on what it does, and on/off settings are switches. The master
