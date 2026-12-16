@@ -196,6 +196,7 @@ export function Popup() {
         <ShortcutList
           view={view}
           hotkeys={{ find: status.hotkey, save: status.saveHotkey, notes: status.notesHotkey }}
+          enterPastes={status.enterPastes}
         />
       )}
       {/* Search and Save need the vault; Notes do not (ADR 0005). One unlock
@@ -226,6 +227,7 @@ export function Popup() {
                 onLocked={lockedWhileOpen}
                 onShowShortcuts={toggleList}
                 hotkeys={{ find: status.hotkey, save: status.saveHotkey, notes: status.notesHotkey }}
+                enterPastes={status.enterPastes}
               />
             </div>
           )}

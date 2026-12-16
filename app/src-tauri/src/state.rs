@@ -47,6 +47,8 @@ pub struct AppState {
     pub notes_formatting: AtomicBool,
     /// `config.start_with_windows`, which the settings page can change.
     pub start_with_windows: AtomicBool,
+    /// `config.enter_pastes`: Enter pastes and Shift+Enter copies in Search.
+    pub enter_pastes: AtomicBool,
     /// The hotkeys in use, which the settings page can change while the app
     /// runs.
     pub hotkeys: Mutex<Hotkeys>,
@@ -156,6 +158,7 @@ impl AppState {
             show_key_tips: AtomicBool::new(config.show_key_tips),
             read_selection: AtomicBool::new(config.read_selection),
             notes_formatting: AtomicBool::new(config.notes_formatting),
+            enter_pastes: AtomicBool::new(config.enter_pastes),
             start_with_windows: AtomicBool::new(config.start_with_windows),
             hotkeys: Mutex::new(Hotkeys {
                 find: config.hotkey.clone(),

@@ -27,7 +27,7 @@ export interface ShortcutRow {
 export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
   find: [
     { keys: ["↵"], label: "Copy and close" },
-    { keys: ["⇧", "↵"], label: "Paste into the window you came from" },
+    { keys: ["⇧", "↵"], label: "Paste into the window you came from (also copies)" },
     { keys: ["Ctrl", "↵"], label: "Copy and keep the popup open" },
     { keys: ["Ctrl", "R"], label: "Show a secret for 10 seconds" },
     { keys: ["↑", "↓"], label: "Move through the results" },
@@ -59,6 +59,16 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
     { keys: ["Ctrl", "↵"], label: "Move a pasted secret to the vault (when offered)" },
   ],
 };
+
+/** The Search shortcuts with Enter and Shift+Enter swapped, for the
+ * enter_pastes setting. */
+export function searchShortcuts(enterPastes: boolean): ShortcutRow[] {
+  const rows = VIEW_SHORTCUTS.find;
+  if (!enterPastes) return rows;
+  const copyRow = rows[0];
+  const pasteRow = rows[1];
+  return [{ ...pasteRow, keys: copyRow.keys }, { ...copyRow, keys: pasteRow.keys }, ...rows.slice(2)];
+}
 
 /** Shortcuts that work in every view. */
 export const SHARED_SHORTCUTS: ShortcutRow[] = [

@@ -138,6 +138,7 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_show_key_tips,
             commands::settings::set_read_selection,
             commands::settings::set_notes_formatting,
+            commands::settings::set_enter_pastes,
             commands::settings::set_vault_path,
             commands::settings::set_notes_path,
             commands::settings::set_start_with_windows,

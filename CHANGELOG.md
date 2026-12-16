@@ -7,6 +7,18 @@ things).
 
 ## [Unreleased]
 
+### Changed
+
+- Search: auto-paste (Shift+Enter) also copies the value, as Enter does
+  (kept out of clipboard history, cleared after 30 seconds), instead of
+  putting the previous clipboard text back. When an app takes the focus
+  back but not into its field, the value is one Ctrl+V away. Opened from
+  the tray, it copies and closes.
+
+### Added
+
+- Settings: "Enter pastes" swaps Enter and Shift+Enter in Search.
+
 ### Added
 
 - Save: the save hotkey takes the text selected in the app you are in, so

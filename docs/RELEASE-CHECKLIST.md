@@ -29,8 +29,12 @@ Write down anything that fails, then fix it and rehearse again before tagging.
       filter as expected.
 - [ ] Enter copies the value; it is not in Win+V history and is cleared after
       30 seconds.
-- [ ] Shift+Enter pastes into the window that was in front (Notepad) and leaves
-      the clipboard as it was.
+- [ ] Shift+Enter pastes into the window that was in front (Notepad); the value
+      is also on the clipboard (Ctrl+V pastes it again) and is cleared after 30
+      seconds. In an app that loses its field focus (an API client built on a
+      browser engine), Ctrl+V after Shift+Enter pastes the value.
+- [ ] Settings, "Enter pastes": Enter now pastes and Shift+Enter copies; the
+      legend and the Ctrl+/ list say so. Opened from the tray, Enter copies.
 - [ ] Ctrl+R reveals a secret for about 10 seconds.
 - [ ] Copy `fake-password-456`, Ctrl+Alt+J, type `demo.local.password`: the
       Replaces line is masked; Ctrl+R shows `fake-password-123`, then
