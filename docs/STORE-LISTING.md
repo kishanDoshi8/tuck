@@ -23,11 +23,12 @@ The API key is in a chat with yourself. The server IP is in a text file. The SSH
 tuck is the one place for all of it, a hotkey away. Copy something, press Ctrl+Alt+J and give it a name like stripe.test.secret_key. Weeks later, press Ctrl+Alt+K, type a few letters (str sec), and it's on your clipboard, or pasted straight into the app you were in.
 
 SAVE IN TWO SECONDS
-• One hotkey and a name. tuck recognises tokens, passwords, connection strings, URLs, IP addresses, emails and commands, and marks secrets for you.
+• Select a value, press one hotkey and give it a name; no need to copy it first. tuck recognises tokens, passwords, connection strings, URLs, IP addresses, emails and commands, and marks secrets for you.
 • Add an expiry when you save: @2h, @30d or a date.
 
 FIND IN THREE
 • Type a few letters of each part of the name, in any order: pw postgres finds postgres.local.password.
+• It learns which item you pick, and a typo still finds it.
 • Filter by type (ip:, url:), by secrets (*) or by what expires (@).
 
 NOTES FOR THE ROUGH STUFF
@@ -55,6 +56,7 @@ Each line is one entry (Partner Center takes up to 20, 200 characters each):
 ```
 Save any value with one hotkey and a short name
 Find it again in a few keystrokes, from any app
+Search that learns what you pick and forgives typos
 Copy, or paste straight into the app you were in
 Quick notes that save as you type, as plain Markdown files
 Notes formatted as you type: headings, checklists, code blocks with a Copy button
@@ -92,13 +94,15 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.4.0:
+Draft for 0.5.0:
 
 ```
-Notes format as you type: headings, checklists, numbered lists, quotes and code blocks, with the Markdown marks out of the way. The files stay plain Markdown.
-Code blocks keep their indent, tidy pasted code and JSON, and have a Copy button.
-Type @ in a note to drop in a vault key as a chip; click it to copy the value.
-Add #name when saving to give an item another name, and search with #name.
+Search learns what you pick: the item you chose for the same words comes first next time.
+Typos and other words still find things: a Close matches section shows items one letter off, or saved under a shorter word (prod for production).
+Words in any order (pw postgres) now rank as well as the full name.
+The save box suggests the names your vault already uses, and the fields related items have.
+The save hotkey takes the selected text, without copying it first.
+Settings are regrouped, with a plain sentence for each, and Enter can paste instead of copy.
 ```
 
 ## GitHub repository "About"

@@ -25,6 +25,12 @@ Write down anything that fails, then fix it and rehearse again before tagging.
       Enter: the item is saved as a secret and the clipboard is cleared.
 - [ ] Save `https://example.com` as `demo.docs.url @2h #docs`: it shows the type
       URL, the expiry and `#docs`; the item has the alias `docs`.
+- [ ] Select `fake-password-789` in Notepad (don't copy it), press Ctrl+Alt+J:
+      the save box shows it, and Win+V history does not. With the setting off
+      in Settings, the clipboard is used instead.
+- [ ] In the save box, type `demo.locl.`: a suggestion offers `demo.local.`
+      ("instead of locl"); → takes it and keeps `*` and `@2h` typed after the
+      key. Enter without → saves exactly what was typed.
 - [ ] Ctrl+Alt+K, `demo.pw` finds `demo.local.password`; `url:`, `*` and `#doc`
       filter as expected.
 - [ ] Enter copies the value; it is not in Win+V history and is cleared after
@@ -36,6 +42,12 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Settings, "Enter pastes": Enter now pastes and Shift+Enter copies; the
       legend and the Ctrl+/ list say so. Opened from the tray, Enter copies.
 - [ ] Ctrl+R reveals a secret for about 10 seconds.
+- [ ] Search `demo`, pick the second result with ↓ and Enter. Search `demo`
+      again: that item is first, marked "picked for demo". Settings, Search
+      history, Forget: the order is back as before.
+- [ ] Search `demo pasword`: no main results, a Close matches section lists
+      `demo.local.password` with the loosely matched letters underlined, and
+      nothing is selected (Enter does nothing); ↓ then Enter copies it.
 - [ ] Copy `fake-password-456`, Ctrl+Alt+J, type `demo.local.password`: the
       Replaces line is masked; Ctrl+R shows `fake-password-123`, then
       Ctrl+Enter replaces it.

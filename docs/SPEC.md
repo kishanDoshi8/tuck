@@ -371,7 +371,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 | Feature | Version | Notes |
 | --- | --- | --- |
-| Quick save (select or copy, hotkey, key, Enter) | v1 | Selection through UI Automation since 0.4.1 |
+| Quick save (select or copy, hotkey, key, Enter) | v1 | Selection through UI Automation since 0.5.0 |
 | JSON and `.env` values split into child items | v2 | May be dropped if it adds more complexity than it saves |
 | Dotted keys and per-segment fuzzy search | v1 |  |
 | Abbreviation table with secret-by-default names | v1 | Built-in defaults |
