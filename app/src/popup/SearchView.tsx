@@ -47,6 +47,9 @@ const SKELETON_WIDTHS = [46, 62, 38];
 export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkeys, enterPastes }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ItemSummary[]>([]);
+  // Close matches (docs/SPEC.md, "Close matches"): listed after the main
+  // results, and reached with the same selection index past them.
+  const [close, setClose] = useState<ItemSummary[]>([]);
   // Filters the backend found in the query, shown as chips.
   const [filters, setFilters] = useState<string[]>([]);
   // False until the first results arrive; "empty" text waits for them.
@@ -55,6 +58,7 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
   // search shows no flash at all.
   const [slow, setSlow] = useState(false);
   // Keyboard selection: what Enter acts on, and the only row with key hints.
+  // -1 is nothing: with only close matches, Enter must not use a guess.
   const [selected, setSelected] = useState(0);
   // Mouse hover is a lighter highlight and never moves the selection.
   const [hovered, setHovered] = useState<number | null>(null);
@@ -78,8 +82,9 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
       (found) => {
         if (current) {
           setItems(found.items);
+          setClose(found.close);
           setFilters(found.filters);
-          setSelected(0);
+          setSelected(found.items.length > 0 ? 0 : -1);
           setError("");
           setLoaded(true);
         }
@@ -91,6 +96,7 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
         } else {
           // Results of an earlier query would look like answers to this one.
           setItems([]);
+          setClose([]);
           setFilters([]);
           setError(errorText(e));
         }
@@ -137,11 +143,14 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
     }
   }
 
+  // Main results, then close matches: one list for the keyboard.
+  const rows = [...items, ...close];
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    const item = items[selected];
+    const item = rows[selected] as ItemSummary | undefined;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setSelected((i) => Math.min(i + 1, items.length - 1));
+      setSelected((i) => Math.min(i + 1, rows.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setSelected((i) => Math.max(i - 1, 0));
@@ -168,10 +177,10 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
     }
   }
 
-  const selectedItem = items[selected] as ItemSummary | undefined;
+  const selectedItem = rows[selected] as ItemSummary | undefined;
   // An empty query lists every item, so no results for it means an empty
   // vault: the first-time guide shows in place of the list.
-  const vaultEmpty = loaded && !error && items.length === 0 && query.trim() === "";
+  const vaultEmpty = loaded && !error && rows.length === 0 && query.trim() === "";
 
   async function onLock() {
     setRevealed(null);
@@ -180,6 +189,64 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
       await lock();
       onLocked();
     });
+  }
+
+  /** One result row; `index` counts main results, then close matches. */
+  function renderRow(item: ItemSummary, index: number) {
+    const isSelected = index === selected;
+    const isRevealed = revealed?.key === item.key;
+    const preview = isRevealed ? revealed.value : (item.preview ?? MASK);
+    const isClose = index >= items.length;
+    const classes = [
+      isSelected ? "selected" : "",
+      isClose ? "close" : "",
+      !isSelected && index === hovered ? "hovered" : "",
+      item.expired ? "expired" : "",
+    ].join(" ");
+    return (
+      <li
+        key={item.key}
+        className={classes.trim() || undefined}
+        onMouseEnter={() => setHovered(index)}
+        onMouseLeave={() => setHovered(null)}
+        onClick={() =>
+          void run(() => (enterPastes ? pasteValue(item.key, query) : copy(item.key, true, query)))
+        }
+      >
+        <div className="row-main">
+          <HighlightedKey keyText={item.key} highlights={item.highlights} loose={item.loose} />
+          <span
+            className={[
+              "preview",
+              item.preview === null && !isRevealed ? "masked" : "",
+              isRevealed ? "revealed" : "",
+            ].join(" ")}
+          >
+            {preview}
+          </span>
+        </div>
+        <div className="row-meta">
+          {item.pickedFor && (
+            <span className="picked" title={`You picked this for “${item.pickedFor}” before`}>
+              picked for <span className="picked-query">{item.pickedFor}</span>
+            </span>
+          )}
+          {item.unmatched && (
+            <span className="picked" title={`Nothing in this item matched “${item.unmatched}”`}>
+              no match for <span className="picked-query">{item.unmatched}</span>
+            </span>
+          )}
+          {item.expired && <span className="badge badge-warn">expired</span>}
+          {item.kind !== PLAIN_KIND && <span className="badge">{typeLabel(item.kind)}</span>}
+          {isSelected && (
+            <span className="row-keys" title="Paste into the app you came from">
+              {!enterPastes && <Kbd>⇧</Kbd>}
+              <Kbd>↵</Kbd>
+            </span>
+          )}
+        </div>
+      </li>
+    );
   }
 
   return (
@@ -214,57 +281,15 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
       {query.trim() === "" && !vaultEmpty && <FilterHint />}
 
       <ul className="results" ref={listRef} hidden={vaultEmpty}>
-        {items.map((item, index) => {
-          const isSelected = index === selected;
-          const isRevealed = revealed?.key === item.key;
-          const preview = isRevealed ? revealed.value : (item.preview ?? MASK);
-          const classes = [
-            isSelected ? "selected" : "",
-            !isSelected && index === hovered ? "hovered" : "",
-            item.expired ? "expired" : "",
-          ].join(" ");
-          return (
-            <li
-              key={item.key}
-              className={classes.trim() || undefined}
-              onMouseEnter={() => setHovered(index)}
-              onMouseLeave={() => setHovered(null)}
-              onClick={() =>
-                void run(() => (enterPastes ? pasteValue(item.key, query) : copy(item.key, true, query)))
-              }
-            >
-              <div className="row-main">
-                <HighlightedKey keyText={item.key} highlights={item.highlights} />
-                <span
-                  className={[
-                    "preview",
-                    item.preview === null && !isRevealed ? "masked" : "",
-                    isRevealed ? "revealed" : "",
-                  ].join(" ")}
-                >
-                  {preview}
-                </span>
-              </div>
-              <div className="row-meta">
-                {item.pickedFor && (
-                  <span className="picked" title={`You picked this for “${item.pickedFor}” before`}>
-                    picked for <span className="picked-query">{item.pickedFor}</span>
-                  </span>
-                )}
-                {item.expired && <span className="badge badge-warn">expired</span>}
-                {item.kind !== PLAIN_KIND && <span className="badge">{typeLabel(item.kind)}</span>}
-                {isSelected && (
-                  <span className="row-keys" title="Paste into the app you came from">
-                    {!enterPastes && <Kbd>⇧</Kbd>}
-                    <Kbd>↵</Kbd>
-                  </span>
-                )}
-              </div>
-            </li>
-          );
-        })}
+        {items.map((item, index) => renderRow(item, index))}
+        {close.length > 0 && (
+          <li className="close-heading" aria-hidden="true">
+            Close matches <span className="close-note">might not be what you meant</span>
+          </li>
+        )}
+        {close.map((item, index) => renderRow(item, items.length + index))}
         {!loaded && slow && <SkeletonRows />}
-        {loaded && items.length === 0 && !error && !vaultEmpty && <li className="empty">No matches</li>}
+        {loaded && rows.length === 0 && !error && !vaultEmpty && <li className="empty">No matches</li>}
       </ul>
       {vaultEmpty && (
         <GettingStarted hotkeys={hotkeys}>
@@ -283,6 +308,7 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
       {/* At most three keys, only those that apply; Ctrl+/ lists the rest
           (docs/SPEC.md, "Popup views"). */}
       <footer className="legend">
+        {!selectedItem && close.length > 0 && <Hint keys={["↓"]} label="to pick a close match" />}
         {selectedItem && <Hint keys={["↵"]} label={enterPastes ? "Paste" : "Copy"} />}
         {selectedItem && <Hint keys={["⇧", "↵"]} label={enterPastes ? "Copy" : "Paste"} />}
         {selectedItem?.secret && revealed?.key !== selectedItem.key && (

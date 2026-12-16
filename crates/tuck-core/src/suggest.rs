@@ -287,7 +287,7 @@ fn sorted_words(text: &str) -> Vec<&str> {
 }
 
 /// Levenshtein distance over bytes (keys are ASCII).
-fn edit_distance(a: &str, b: &str) -> u32 {
+pub(crate) fn edit_distance(a: &str, b: &str) -> u32 {
     let b = b.as_bytes();
     let mut previous: Vec<u32> = (0..=b.len() as u32).collect();
     for (i, &ca) in a.as_bytes().iter().enumerate() {

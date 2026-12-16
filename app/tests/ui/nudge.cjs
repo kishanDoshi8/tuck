@@ -35,7 +35,7 @@ const stub = () => {
           window.__items[args.input.trim()] = args.value;
           return { key: args.input.trim(), clipboardNote: null };
         case "unlock": window.__locked = false; return null;
-        case "search": return { items: [], filters: [] };
+        case "search": return { items: [], close: [], filters: [] };
         default: return null;
       }
     },

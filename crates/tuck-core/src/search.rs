@@ -128,7 +128,7 @@ pub fn search<'a>(
     hits
 }
 
-fn passes_filters(query: &Query, entry: &Entry) -> bool {
+pub(crate) fn passes_filters(query: &Query, entry: &Entry) -> bool {
     (query.kinds.is_empty() || query.kinds.contains(&entry.kind))
         && (!query.secret_only || entry.secret)
         && (!query.expiring || entry.expires_at.is_some())
@@ -208,7 +208,7 @@ fn compare(query: &Query, now: SystemTime, a: &Hit<'_>, b: &Hit<'_>) -> Ordering
 
 /// The item's use count, halved for every [`HALF_LIFE`] since its last use,
 /// so an item used often long ago gives way to one used lately.
-fn frecency(entry: &Entry, now: SystemTime) -> f64 {
+pub(crate) fn frecency(entry: &Entry, now: SystemTime) -> f64 {
     let Some(last) = entry.last_used_at else {
         return 0.0;
     };
@@ -306,7 +306,11 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
 /// The best way `term` matches `entry`: in the key first, then aliases,
 /// comment and type name, then the value. Matches outside the key highlight
 /// nothing.
-fn rank_term(term: &str, entry: &Entry, abbreviations: &Abbreviations) -> Option<KeyMatch> {
+pub(crate) fn rank_term(
+    term: &str,
+    entry: &Entry,
+    abbreviations: &Abbreviations,
+) -> Option<KeyMatch> {
     if let Some(found) = match_key(term, &entry.key, abbreviations) {
         return Some(found);
     }
@@ -331,10 +335,10 @@ fn rank_term(term: &str, entry: &Entry, abbreviations: &Abbreviations) -> Option
 }
 
 /// How a term matched an entry.
-struct KeyMatch {
-    tier: Tier,
-    penalty: u32,
-    highlights: Vec<Vec<usize>>,
+pub(crate) struct KeyMatch {
+    pub(crate) tier: Tier,
+    pub(crate) penalty: u32,
+    pub(crate) highlights: Vec<Vec<usize>>,
 }
 
 impl KeyMatch {

@@ -24,7 +24,7 @@ const stub = () => {
             notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: "find", showKeyTips: false,
             notesFormatting: true, enterPastes: false, quickUnlock: false };
         case "plugin:event|listen": return args.handler;
-        case "search": return { items: args.query ? items : [], filters: [] };
+        case "search": return { items: args.query ? items : [], close: [], filters: [] };
         default: return null;
       }
     },

@@ -20,7 +20,7 @@ const stub = ({ label, state, empty }) => {
           return { state, vaultPath: "C:\\fake\\vault-file", hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J",
             notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: "find", showKeyTips: false, quickUnlock: false };
         case "plugin:event|listen": return args.handler;
-        case "search": return { items: args.query.trim() === "zzz" ? [] : items, filters: [] };
+        case "search": return { items: args.query.trim() === "zzz" ? [] : items, close: [], filters: [] };
         case "list_items": return { filters: [], items: items.map(({ preview, ...item }) => item) };
         case "check_save": return { key: args.input || null, error: null, kind: "text", secret: false, expiry: null,
           expiryDate: null, aliases: [], existing: null, suggestions: [] };

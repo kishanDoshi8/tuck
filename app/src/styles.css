@@ -224,6 +224,48 @@ body,
   color: var(--muted);
 }
 
+/* Close matches (docs/decisions/0010): their own section under a heading,
+   rows dimmer than main results until selected. */
+.results li.close-heading {
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.results li.close-heading:first-child {
+  margin-top: 0;
+  border-top: none;
+}
+
+.close-note {
+  color: var(--faint);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.results li.close:not(.selected) .row-main {
+  opacity: 0.72;
+}
+
+/* What a looser rule matched (a typo, a longer word): the reason the row
+   is listed. */
+.match.loose {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
 .row-main {
   display: flex;
   flex-direction: column;

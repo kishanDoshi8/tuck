@@ -30,7 +30,7 @@ const stub = (theme) => {
             hotkeyError: null, warnings: [], mode: "find", showKeyTips: false, quickUnlock: false };
         case "plugin:event|listen": window.__listeners[args.handler] = args.event; return args.handler;
         case "open_notes": return { folder: "C:\\fake\\notes", synced: false, note: null };
-        case "search": return { items, filters: [] };
+        case "search": return { items, close: [], filters: [] };
         case "start_value": return { text: "fake-password-123", source: "clipboard" };
         case "check_save": {
           const key = args.input.trim() || null;
