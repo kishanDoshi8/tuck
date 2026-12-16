@@ -28,7 +28,7 @@ const stub = (label) => {
           await new Promise((done) => setTimeout(done, secret ? 400 : 10));
           return secret ? { value: args.text.trim(), kind: "env" } : null;
         }
-        case "clipboard_text": return "fake-password-123";
+        case "start_value": return { text: "fake-password-123", source: "clipboard" };
         case "check_save": {
           const key = args.input.replace(/^[*!]\s*/, "").trim() || null;
           return { key, error: null, kind: "text", secret: true, expiry: null, expiryDate: null, aliases: [],

@@ -7,6 +7,15 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Save: the save hotkey takes the text selected in the app you are in, so
+  you don't have to copy it first. tuck reads it through Windows UI
+  Automation, which keeps it off the clipboard; in apps that don't allow that
+  it presses Ctrl+Insert and puts your clipboard back. Without a selection
+  the clipboard is used as before. Settings can turn it off
+  (docs/decisions/0008-save-from-selection.md).
+
 ## [0.4.0] - 2026-12-13
 
 ### Added

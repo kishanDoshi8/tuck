@@ -21,7 +21,7 @@ const stub = () => {
           return { state: "unlocked", vaultPath: "C:\\fake\\vault-file", hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J",
             notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: "save", showKeyTips: false, quickUnlock: false };
         case "plugin:event|listen": return args.handler;
-        case "clipboard_text": return "fake-password-new";
+        case "start_value": return { text: "fake-password-new", source: "clipboard" };
         case "check_save": {
           const key = args.input.trim() || null;
           const item = key && items[key];

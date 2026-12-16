@@ -1,8 +1,8 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands/.
 // The frontend receives keys, metadata and one-line previews of non-secret
 // values. A secret value arrives only through reveal(), and the save box
-// works with the clipboard text the user is about to save. Notes are plain
-// files outside the vault, so their text comes here (ADR 0005).
+// works with the selected or clipboard text the user is about to save. Notes
+// are plain files outside the vault, so their text comes here (ADR 0005).
 import { invoke } from "@tauri-apps/api/core";
 
 type VaultState = "noVault" | "locked" | "unlocked";
@@ -116,7 +116,15 @@ interface SaveOutcome {
   clipboardNote: string | null;
 }
 
-export const clipboardText = () => invoke<string | null>("clipboard_text");
+/** Where the save box's first value came from. */
+export type ValueSource = "selection" | "clipboard";
+
+/**
+ * The save box's first value: the text selected when the save hotkey was
+ * pressed, else the clipboard text. Null when neither has text.
+ */
+export const startValue = () =>
+  invoke<{ text: string; source: ValueSource } | null>("start_value");
 /** Tells the backend which popup view shows, for the hotkeys (see set_view). */
 export const setView = (view: Mode) => invoke<void>("set_view", { view });
 export const checkSave = (input: string, value: string) =>
@@ -232,6 +240,7 @@ export interface Settings {
   warnings: string[];
   unlockPreset: UnlockPreset;
   showKeyTips: boolean;
+  readSelection: boolean;
   notesFormatting: boolean;
   startWithWindows: boolean;
   /** Used from the next start. */
@@ -252,6 +261,7 @@ export const suspendHotkeys = (suspended: boolean) =>
 export const setUnlockPreset = (preset: UnlockPreset) =>
   invoke<void>("set_unlock_preset", { preset });
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
+export const setReadSelection = (on: boolean) => invoke<void>("set_read_selection", { on });
 export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });

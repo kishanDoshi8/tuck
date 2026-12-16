@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   checkSave,
-  clipboardText,
   errorText,
   hide,
   parentOf,
   reveal,
   saveItem,
   setShowKeyTips,
+  startValue,
   typeLabel,
   utcOffsetSeconds,
   type SaveCheck,
+  type ValueSource,
 } from "../shared/api";
 import { Hint, Kbd, ShortcutsHint } from "../shared/Kbd";
 import { SaveIcon } from "../shared/icons";
@@ -35,16 +36,17 @@ interface Props {
 }
 
 /**
- * Quick save (docs/SPEC.md, "Saving"): the clipboard text is the value; the
- * user types a key with optional modifiers and presses Enter.
+ * Quick save (docs/SPEC.md, "Saving"): the selected or copied text is the
+ * value; the user types a key with optional modifiers and presses Enter.
  */
 export function SaveView({ showTips: initialShowTips, active, focusKey, onShowShortcuts }: Props) {
   const [showTips, setShowTips] = useState(initialShowTips);
   const [input, setInput] = useState("");
   const [value, setValue] = useState("");
-  // True while the value is the untouched clipboard text: only then is the
-  // clipboard cleared after saving. Typed values never touch the clipboard.
-  const [fromClipboard, setFromClipboard] = useState(false);
+  // Where the untouched value came from; null once it is edited. Only a
+  // clipboard value clears the clipboard after saving: selected and typed
+  // values never touch it.
+  const [source, setSource] = useState<ValueSource | null>(null);
   const [editingValue, setEditingValue] = useState(false);
   const [check, setCheck] = useState<SaveCheck | null>(null);
   const [suggestion, setSuggestion] = useState(0);
@@ -67,10 +69,10 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
   useEffect(() => {
-    clipboardText().then(
-      (text) => {
-        setValue(text ?? "");
-        setFromClipboard(text !== null);
+    startValue().then(
+      (start) => {
+        setValue(start?.text ?? "");
+        setSource(start?.source ?? null);
       },
       (e) => setError(errorText(e)),
     );
@@ -166,14 +168,14 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
         input,
         value,
         overwrite,
-        fromClipboard,
+        fromClipboard: source === "clipboard",
         utcOffsetSeconds: utcOffsetSeconds(fresh.expiryDate),
       });
       setValue("");
       const note = outcome.clipboardNote ? ` · ${outcome.clipboardNote}` : "";
       if (another) {
         // Later values are typed, so they never touch the clipboard.
-        setFromClipboard(false);
+        setSource(null);
         setInput(parentOf(outcome.key));
         setSaved(`Saved ${outcome.key}${note}. Type the next key and value.`);
         setSavedCount((n) => n + 1);
@@ -315,7 +317,7 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
       <div className="save-body">
         <div className="field-label">
           Value
-          {fromClipboard && <span className="field-source">from clipboard</span>}
+          {source && <span className="field-source">from {source}</span>}
         </div>
         {editingValue ? (
           <textarea
@@ -324,7 +326,7 @@ export function SaveView({ showTips: initialShowTips, active, focusKey, onShowSh
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              setFromClipboard(false);
+              setSource(null);
               setSaved("");
             }}
             onKeyDown={onValueKeyDown}

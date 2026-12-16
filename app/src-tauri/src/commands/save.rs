@@ -21,10 +21,37 @@ use crate::state::AppState;
 /// How many parent keys the save box suggests.
 const MAX_SUGGESTIONS: usize = 5;
 
-/// The clipboard text, for the save box. `None` if it holds no text.
+/// The save box's first value and where it came from.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartValue {
+    text: String,
+    source: Source,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Source {
+    /// Selected in the app the user was in, read when the save hotkey was
+    /// pressed. It never touched the clipboard.
+    Selection,
+    Clipboard,
+}
+
+/// The save box's first value: the text selected when the save hotkey was
+/// pressed, else the clipboard text. `None` if neither has text.
 #[tauri::command]
-pub fn clipboard_text() -> Option<String> {
-    clipboard::read_text()
+pub fn start_value(state: State<'_, AppState>) -> Option<StartValue> {
+    if let Some(text) = state.selection() {
+        return Some(StartValue {
+            text: text.to_string(),
+            source: Source::Selection,
+        });
+    }
+    clipboard::read_text().map(|text| StartValue {
+        text,
+        source: Source::Clipboard,
+    })
 }
 
 /// Live feedback for the save box as the user types (docs/SPEC.md, "Saving").

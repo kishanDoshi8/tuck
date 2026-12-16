@@ -4,13 +4,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use arboard::Clipboard;
 use zeroize::Zeroizing;
 
 use crate::platform::autotype::{self, TargetWindow};
+use crate::platform::selection;
 
 /// How long a copied value stays on the clipboard. A setting for it is
 /// planned (docs/SPEC.md, Later).
@@ -192,6 +193,48 @@ pub fn read_text() -> Option<String> {
         .get_text()
         .ok()
         .filter(|text| !text.is_empty())
+}
+
+/// How long an app may take to put its selection on the clipboard after the
+/// copy key press. Most do it at once; the wait also delays the popup when
+/// nothing is selected, so it is short.
+const COPY_WAIT: Duration = Duration::from_millis(200);
+
+/// The selected text of the focused app, by pressing Ctrl+Insert in it, for
+/// apps whose selection UI Automation cannot read (ADR 0008). The clipboard
+/// text from before is put back at once, excluded from history; the copy
+/// itself is the app's, so clipboard history may keep it, as with any copy.
+///
+/// Does nothing when the clipboard holds something other than text (an
+/// image, files), which putting back text would lose. `None` when nothing
+/// was copied.
+pub fn copy_selection() -> Option<Zeroizing<String>> {
+    if !selection::clipboard_is_text_or_empty() {
+        crate::log::info("no copy for the save box: the clipboard holds more than text");
+        return None;
+    }
+    let previous = Clipboard::new().ok()?.get_text().ok().map(Zeroizing::new);
+    let before = selection::clipboard_sequence();
+    if let Err(error) = autotype::press_copy() {
+        crate::log::info(&format!("no copy for the save box: {error:#}"));
+        return None;
+    }
+    let deadline = Instant::now() + COPY_WAIT;
+    while selection::clipboard_sequence() == before {
+        if Instant::now() > deadline {
+            return None;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    // Some apps empty the clipboard first and write it a moment later.
+    thread::sleep(Duration::from_millis(30));
+    let mut clipboard = Clipboard::new().ok()?;
+    let copied = clipboard.get_text().ok().map(Zeroizing::new);
+    let _ = match previous {
+        Some(text) => set_excluded(&mut clipboard, &text),
+        None => clipboard.clear().map_err(Into::into),
+    };
+    selection::clean(&copied?)
 }
 
 /// After saving a value that came from the clipboard: clears the clipboard

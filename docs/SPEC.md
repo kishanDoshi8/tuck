@@ -19,7 +19,7 @@ Inside the project: a keyboard-first, encrypted, local-only vault for the values
 ## Design principles
 
 1. **Nothing enters unless you save it.** This is a vault, not a clipboard history. Saved items never expire from storage.
-2. **Saving must take seconds.** Copy, hotkey, type a key, Enter. Everything else (type, expiry, comment) is optional and can be added later.
+2. **Saving must take seconds.** Select or copy, hotkey, type a key, Enter. Everything else (type, expiry, comment) is optional and can be added later.
 3. **Search must work when you've forgotten your own names.** Match keys, field names, types, aliases and comments, not only the exact key.
 4. **Everything in the vault is encrypted.** The whole vault, behind a master password. No "plaintext until flagged." The one exception is notes (see "Notes"): rough text kept as plain files on purpose, outside the vault, labeled as unencrypted, with secrets steered into the vault ([ADR 0005](decisions/0005-plaintext-notes.md)).
 5. **One small grammar.** The same symbols mean the same thing when saving and when searching.
@@ -95,18 +95,13 @@ Tips:
 
 ## Saving
 
-The default save is copy, hotkey, key, Enter. Every other attribute is optional.
+Select or copy a value, press the save hotkey, type a key, Enter. Everything else is optional.
 
-**Quick-save flow**
-
-1. Copy the value in any app (Ctrl+C).
-2. Press the save hotkey. The popup opens with the current clipboard text as the value, its detected type and a secret flag.
-3. Type a key, optionally with modifiers (below). The input suggests existing parent keys as you type, such as `stripe.test.`; ↑/↓ pick one and → completes it. While the key field has focus, a "Key tips" box below the value explains the dotted naming and shows a few modifiers in plain words, using the key being typed (`key*` hides the value, `key!` always shows it, `key @2h` and `key @2027-03-31` mark it expired). "Hide tips" turns the box off (`show_key_tips` in config.json).
-4. Press Enter to save and close the popup, or Ctrl+Shift+Enter to save and add another: the popup stays open, the value is cleared and the key keeps its parent (`acme.staging.client_id` leaves `acme.staging.`), so the next sibling is quick to type, as in Quick add. Shift+Enter stays a line break in the value. An empty value is refused, and so is a key that exists (Ctrl+Enter replaces it). Only the first value can come from the clipboard; later ones are typed. Tab moves focus to the value field with its text selected, so typing replaces it, and Tab again returns to the key. Type and comment, aliases with spaces and expiry beyond `@` are edited later in the management window.
-5. (v2) If the value is JSON or `.env` lines, the popup lists the child keys it will create; untick any you don't want.
-6. If the key already exists, the popup shows the old value (its first line, masked if secret); Ctrl+R shows the whole old value for 10 seconds, as Ctrl+R does in Search, so it can be checked before it is overwritten. Ctrl+Enter replaces it, or edit the key to rename. Replacing keeps the item's aliases and comment.
-
-To enter a value by hand, press Tab and type over the selected text. Typed values never touch the clipboard.
+- **Value:** the text selected in the app you are in when the save hotkey is pressed, else the clipboard text; a label says which. tuck reads the selection through UI Automation, which never touches the clipboard; in apps that keep it to themselves (many Electron, Java and custom-drawn apps) it presses Ctrl+Insert and puts the previous clipboard text back ([ADR 0008](decisions/0008-save-from-selection.md)). Elevated windows and password fields give nothing. Line breaks at the end of a selection are dropped. Settings turns selection reading off (`read_selection`). Tab edits the value: its text is selected, so typing replaces it.
+- **Key:** with optional modifiers (below). Existing parents such as `stripe.test.` are suggested; ↑/↓ pick one and → completes it. A "Key tips" box explains keys and modifiers using the key being typed; "Hide tips" turns it off (`show_key_tips`).
+- **Enter** saves and closes. Ctrl+Shift+Enter saves and stays open: the value is cleared and the key keeps its parent (`acme.staging.client_id` leaves `acme.staging.`). Shift+Enter is a line break in the value. An empty value is refused.
+- **Existing key:** the old value shows (its first line, masked if secret; Ctrl+R shows it all for 10 seconds). Ctrl+Enter replaces it, keeping its aliases and comment; or edit the key.
+- A value from the clipboard is cleared from it after saving (see "Clipboard history on save"). Type, comment, aliases with spaces and expiry beyond `@` are edited in the management window. (v2) JSON and `.env` values can be split into child items.
 
 **Inline modifiers**
 
@@ -229,7 +224,7 @@ The first prototype typed the value as one Unicode keystroke per character inste
 - Clear the clipboard after 30 seconds, only if it still holds the copied value. A clear that comes due during an auto-paste waits until the paste has put back the previous clipboard text, so a value tuck copied earlier is not restored and left behind. (Later: a setting for the time.)
 - Update the item's `last_used_at` and use count for ranking, in memory at once. The file gets them with the next save, or after 30 seconds without use, when the vault locks, or when tuck quits: each save derives the key again (Argon2, about half a second and 64 MiB), too much for every copy, and several copies in a row cost one save. A crash loses only the uses since then. This save keeps the rolling backups as they are, so copying cannot push real edits out of them.
 
-**Clipboard history on save.** Quick save reads a value the user has already copied, so Win+V history may hold it before the app sees it. v1 clears the clipboard after saving (if it still holds the value) and leaves history alone; values copied from password managers that set the exclusion formats never reach history, and short values can be typed into the popup by hand. Removing the history entry (WinRT `Clipboard.DeleteItemFromHistory`) is planned for v2: the WinRT clipboard class refuses calls from multithreaded (MTA) threads, which Rust and Tauri threads are by default, so it needs a thread set up as single-threaded (STA) with `RoInitialize`, an `unsafe` Win32 call.
+**Clipboard history on save.** A copied value may be in Win+V history before tuck sees it, and so may a selection read with Ctrl+Insert; one read through UI Automation never is. After saving a copied value, v1 clears the clipboard (if it still holds the value) and leaves history alone. Removing the history entry (WinRT `Clipboard.DeleteItemFromHistory`) is planned for v2: the WinRT clipboard class refuses calls from multithreaded (MTA) threads, which Rust and Tauri threads are by default, so it needs a thread set up as single-threaded (STA) with `RoInitialize`, an `unsafe` Win32 call.
 
 ## Popup views
 
@@ -237,7 +232,7 @@ The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt
 
 - **Switching:** Ctrl+Tab goes to the next view and Ctrl+Shift+Tab to the previous one, wrapping around. A strip of view names at the top of the popup shows where you are and takes clicks. Tab and the arrow keys keep their jobs inside each view (Tab moves between the key and the value in Save; → completes a suggestion).
 - **State:** each view keeps what was typed while the popup stays open, so switching away and back loses nothing. Closing the popup clears Search and Save; notes are saved as you type.
-- **Clipboard:** Save reads the clipboard when it is first shown in an opening, whether from its hotkey or by switching, and not again after that, so a value being edited is never replaced.
+- **Value:** Save takes its value when it is first shown in an opening, and not again after that, so a value being edited is never replaced. Only the save hotkey on a closed popup reads a selection; switching views reads the clipboard.
 - **Locked vault:** Search and Save need the vault; while it is locked they show the unlock screen, then the view that was asked for. Notes are not in the vault and work while it is locked.
 
 **Legend.** Each view's legend shows at most three shortcuts: the main action and the one or two that are most useful right then. A shortcut shows only when it applies: Reveal when the selected item is secret, Replace when the key already exists. Shortcuts everyone knows (Esc to close, arrow keys) are left out. The legend ends with **Ctrl+/ Shortcuts** (also a button), which shows the shortcut list in place of the view: every shortcut of that view, those for all views (Ctrl+Tab, Ctrl+O, Esc) and the hotkeys, grouped. Ctrl+/ or Esc goes back to the view; typing does nothing while the list shows. One Esc press does one thing: an Esc that goes back (from the shortcut list, the notes list, a pasted-secret bar) never also closes the popup, even held down; closing takes another press. So the legend stays short however many shortcuts the popup grows, and nothing is hidden for good.
@@ -297,7 +292,7 @@ A plain-text scratchpad in the popup for the rough notes developers keep in text
 
 - **Start with Windows:** a per-user entry named `tuck` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, written once a vault exists and kept pointing at the installed executable at each start. The uninstaller removes it; upgrades keep it. The Microsoft Store (MSIX) build uses the startup task declared in its package manifest instead, turned on and off by the same rule; Windows removes it with the package. A task the user turned off in Windows settings cannot be turned back on by tuck, which then shows a message in Settings. Starting at sign-in never asks for Windows Hello: tuck stays hidden until a hotkey is pressed, and the first unlock after the app starts always needs the master password (see "Unlock policy" under "Security model").
 - **Starting:** when the user starts tuck (the first run after installing, the Start menu, a restart from Settings), the popup opens, so starting visibly does something: the create-vault form on the first run, the unlock form, or Search. When Windows starts it at sign-in it stays in the tray: the `Run` value passes `--sign-in`, and the Store build's startup task is recognised by how the package was activated.
-- **First run:** the create-vault form says that a forgotten master password cannot be recovered. While the vault is empty, the popup's Search view (with an empty query) and the management window show a short **Get started** guide in place of the list: copy a value, press the save hotkey and type a name, find it later with the search hotkey; plus Notes for anything without a name, Ctrl+Tab to try Save at once in the popup, and Quick add in the management window. The hotkeys shown are the user's own. It goes away with the first saved item; there is nothing to dismiss and no setting.
+- **First run:** the create-vault form says that a forgotten master password cannot be recovered. While the vault is empty, the popup's Search view (with an empty query) and the management window show a short **Get started** guide in place of the list: select or copy a value, press the save hotkey and type a name, find it later with the search hotkey; plus Notes for anything without a name, Ctrl+Tab to try Save at once in the popup, and Quick add in the management window. The hotkeys shown are the user's own. It goes away with the first saved item; there is nothing to dismiss and no setting.
 - **One running copy:** starting tuck again (Start menu, a second sign-in entry) opens the running copy's search popup instead of a second tray icon and a second set of hotkeys.
 - **Browser behavior:** the windows are web pages, so the browser's own shortcuts (F5 reload, Ctrl+P print, Ctrl+F find bar, Alt+Left back, F7 caret browsing, developer tools in release builds) and the page context menu are turned off; text fields keep their cut, copy and paste menu.
 - **Error log:** `logs\tuck.log` in the app's local data folder, at most 1 MB plus one older file. It records startup, locks, panics and internal or system errors, never values or key names.
@@ -340,7 +335,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 
 | Feature | Version | Notes |
 | --- | --- | --- |
-| Quick save (copy, hotkey, key, Enter) | v1 |  |
+| Quick save (select or copy, hotkey, key, Enter) | v1 | Selection through UI Automation since 0.4.1 |
 | JSON and `.env` values split into child items | v2 | May be dropped if it adds more complexity than it saves |
 | Dotted keys and per-segment fuzzy search | v1 |  |
 | Abbreviation table with secret-by-default names | v1 | Built-in defaults |

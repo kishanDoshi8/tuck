@@ -20,15 +20,15 @@ IP is in a text file. The SSH command is somewhere in your note-taking app, and 
 password is on a sticky note. When you need one, you search four apps. When you get
 a new one, you think: *where do I save this?*
 
-tuck is the one place for all of it, a hotkey away. Copy something, press
+tuck is the one place for all of it, a hotkey away. Select something, press
 **Ctrl+Alt+J** and give it a name. Weeks later, press **Ctrl+Alt+K**, type a few
 letters, and it's on your clipboard. Secrets are encrypted on your PC instead of
 sitting in a chat history, and they stay out of Windows clipboard history too.
 
 ## How it works
 
-**Save.** Copy a value, press **Ctrl+Alt+J**, type a name, Enter. Names are dotted
-keys that read as `topic.context.field`:
+**Save.** Select or copy a value, press **Ctrl+Alt+J**, type a name, Enter. Names
+are dotted keys that read as `topic.context.field`:
 
 ```
 stripe.test.secret_key           tuck works out the type and whether it is secret

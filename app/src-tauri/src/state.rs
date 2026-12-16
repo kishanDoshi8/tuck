@@ -15,9 +15,9 @@ use crate::config::Config;
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::lock::{Activity, Policy, Preset};
 use crate::log;
-use crate::platform::autostart;
 use crate::platform::autotype::TargetWindow;
 use crate::platform::hello::{self, ProtectedPassword};
+use crate::platform::{autostart, selection};
 
 /// Shared state for all commands, managed by Tauri.
 pub struct AppState {
@@ -35,8 +35,14 @@ pub struct AppState {
     /// Set while a system dialog (Windows Hello) has focus, so losing focus
     /// does not hide the popup.
     pub keep_open: AtomicBool,
+    /// Set while the save hotkey reads the selection, before the popup
+    /// shows, so a second press does not start another read.
+    pub reading_selection: AtomicBool,
     /// `config.show_key_tips`, which the popup can turn off.
     pub show_key_tips: AtomicBool,
+    /// `config.read_selection`: the save hotkey takes the selected text in
+    /// the app the user is in. Settings can change it.
+    pub read_selection: AtomicBool,
     /// `config.notes_formatting`, which Settings and the notes header change.
     pub notes_formatting: AtomicBool,
     /// `config.start_with_windows`, which the settings page can change.
@@ -58,6 +64,12 @@ pub struct AppState {
     /// The window that had focus when the hotkey opened the popup, for
     /// auto-paste. `None` when the popup was opened from the tray.
     pub previous_window: Mutex<Option<TargetWindow>>,
+    /// The text selected in the other app when the save hotkey opened the
+    /// popup. Dropped when the popup hides.
+    pub selection: Mutex<Option<Zeroizing<String>>>,
+    /// Reads that selection through UI Automation, on a thread set up at
+    /// startup so the hotkey does not wait for it.
+    pub selection_reader: selection::Reader,
     /// What the popup is open for.
     pub mode: Mutex<Mode>,
     /// The notes folder; the settings page can change it while the app runs.
@@ -123,7 +135,7 @@ pub struct QuickUnlock {
 }
 
 /// The popup's views (docs/SPEC.md, "Popup views"): finding an item, saving
-/// the clipboard, or notes.
+/// a value, or notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
@@ -142,6 +154,7 @@ impl AppState {
     pub fn new(config: Config, config_path: PathBuf, hotkey_errors: Vec<(Mode, String)>) -> Self {
         Self {
             show_key_tips: AtomicBool::new(config.show_key_tips),
+            read_selection: AtomicBool::new(config.read_selection),
             notes_formatting: AtomicBool::new(config.notes_formatting),
             start_with_windows: AtomicBool::new(config.start_with_windows),
             hotkeys: Mutex::new(Hotkeys {
@@ -154,6 +167,7 @@ impl AppState {
             next_vault_path: Mutex::new(config.vault_path.clone()),
             notes_path: Mutex::new(config.notes_path.clone()),
             keep_open: AtomicBool::new(false),
+            reading_selection: AtomicBool::new(false),
             hello_available: hello::is_available().unwrap_or(false),
             quick_unlock: Mutex::new(None),
             vault_path: config.vault_path,
@@ -161,6 +175,8 @@ impl AppState {
             vault: Mutex::new(None),
             activity: Mutex::new(None),
             previous_window: Mutex::new(None),
+            selection: Mutex::new(None),
+            selection_reader: selection::Reader::start(),
             mode: Mutex::new(Mode::Find),
             notes_io: Mutex::new(()),
             warnings: Mutex::new(Vec::new()),
@@ -203,6 +219,20 @@ impl AppState {
         self.preset
             .lock()
             .map_or_else(|_| Preset::Strict.policy(), |preset| preset.policy())
+    }
+
+    /// Keeps the selected text for the save box, or drops the one kept.
+    pub fn set_selection(&self, text: Option<Zeroizing<String>>) {
+        if let Ok(mut slot) = self.selection.lock() {
+            *slot = text;
+        }
+    }
+
+    /// The kept selected text. Not taken: the save box may ask twice in
+    /// one opening (React runs effects twice in development), and the
+    /// second answer would be the clipboard. Hiding the popup drops it.
+    pub fn selection(&self) -> Option<Zeroizing<String>> {
+        self.selection.lock().ok().and_then(|slot| slot.clone())
     }
 
     /// The notes folder in use.
