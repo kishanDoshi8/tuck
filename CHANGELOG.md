@@ -7,6 +7,8 @@ things).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 
 - Search: close matches. When a search finds little, a "Close matches"
@@ -366,7 +368,8 @@ First pre-release, for Windows 10 and 11. Not audited; do not store real secrets
 - Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
   delete, and settings.
 
-[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kishanDoshi8/tuck/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kishanDoshi8/tuck/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/kishanDoshi8/tuck/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/kishanDoshi8/tuck/compare/v0.3.1...v0.3.3

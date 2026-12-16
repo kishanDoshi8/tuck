@@ -216,8 +216,10 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-0.4.0 brought live Markdown and vault key chips to notes, and `#name` aliases in
-the save box (`stripe.test.secret_key #billing`), found with `#billing` in search.
+0.5.0 made search smarter: it learns which item you pick for which words, lists
+close matches when you mistype (`postgers`) or use another word (`production` for
+`prod`), and the save box suggests the names your vault already uses. The save
+hotkey also takes the selected text, without copying it first.
 
 Next, if people want it: splitting JSON and `.env` values into items, an editable
 abbreviation table, templates, import and export (`.env`, CSV), a `tuck find` CLI,
