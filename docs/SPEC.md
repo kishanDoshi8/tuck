@@ -86,7 +86,7 @@ A good key reads as **topic.context.field**:
 Tips:
 
 - Put the topic first, so everything about one service groups together.
-- Use common field names (`password`, `token`, `email`, `client_id`). The abbreviation table knows them, so `stripe.sec` or `postgres.pw` finds them later.
+- Use common field names (`password`, `token`, `email`, `client_id`). The abbreviation table knows them, so `stripe sec` or `postgres pw` finds them later.
 - You don't need to remember exact keys. Search also matches partial segments, types, aliases and comments.
 
 **Key rules.** ASCII letters, digits, `_` and `-` within a segment; segments joined by `.`. Case is kept as typed for readability (`GitHub.work.token`), but search and uniqueness ignore case: `github.work.token` finds it, and saving `github.work.token` next to it counts as the same key (overwrite or rename). The characters `:` `*` `!` `@` `#` `;` and spaces are reserved for the grammar and never appear in keys.
@@ -125,15 +125,17 @@ Select or copy a value, press the save hotkey, type a key, Enter. Everything els
 
 ## Searching
 
-The search hotkey opens a single search box. A query is free text plus optional filters, in any order, separated by spaces. Because terms and filters combine, `ip:10.` and `ip: 10.` mean the same thing (IP items matching `10.`).
+The search hotkey opens a single search box. A query is a few letters of each part of the key, separated by spaces, plus optional filters, all in any order. Spaces are the way the popup teaches: easier to type than dots, and the order is free (`stripe sec` and `sec stripe` both find `stripe.test.secret_key`). Dots join parts that must come in that order (`stripe.sec`), for a more exact query. Because terms and filters combine, `ip:10.` and `ip: 10.` mean the same thing (IP items matching `10.`).
 
 **Query grammar**
 
 | Query | Matches |
 | --- | --- |
-| `stripe.sec` | `stripe.test.secret_key` and `stripe.live.secret_key`, best first |
+| `stripe sec` | `stripe.test.secret_key` and `stripe.live.secret_key`, best first |
+| `sec stripe` | The same: words match in any order |
+| `stripe.sec` | The same, with `stripe` before `sec` in the key |
 | `stripe.test.secret_key` | Exactly that item |
-| `google.em` | `google.personal.email` and `google.work.email` |
+| `google em` | `google.personal.email` and `google.work.email` |
 | `ip:` | Every item of type `ip` |
 | `ip:postgres` | IP items under `postgres` |
 | `postgres ip:` | Same as above; filters can go anywhere |
@@ -144,16 +146,17 @@ The search hotkey opens a single search box. A query is free text plus optional 
 
 In the search box, `type:` is the only use of `:`. The `*`, `@` and `#` symbols act as filters, mirroring their meaning when saving. `#name` keeps items with an alias that starts with `name`, ignoring case, so the list narrows while it is typed; several `#` filters must all match. A `#` alone does nothing, and `#` before text that cannot be an alias (`#a,b`) is an ordinary term. Plain `billing` still finds aliases too, so the filter is only for narrowing. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
 
-With an empty query the popup shows a one-line hint listing the filters, and filters in the query show as chips in the search bar.
+With an empty query the popup shows a short hint (words in any order, and the filters), and filters in the query show as chips in the search bar.
 
 **Matching rules**
 
-1. Split the query and each key into segments on `.`.
-2. Each query segment must match a key segment in order, by prefix (of the segment or of a word in it, words split on `_` and `-`, so `key` matches `secret_key`), by abbreviation table, or by subsequence (`pw` matches `password`).
-3. Segments may be skipped: `postgres.pw` matches `postgres.local.password`.
-4. Free-text terms also match aliases, comments, type names and non-secret values (for example, part of an IP address or a port). An alias shaped like a key (`acme.vat`) matches the way keys do; any other alias (`billing db`) matches when it contains the term.
+1. Split the query into words on spaces, each word into segments on `.`, and each key into segments on `.`.
+2. Each query segment must match a key segment, by prefix (of the segment or of a word in it, words split on `_` and `-`, so `key` matches `secret_key`), by abbreviation table, or by subsequence (`pw` matches `password`). Within a word, segments match in order.
+3. Segments may be skipped: `postgres pw` matches `postgres.local.password`.
+4. Several words are matched together, in whichever order fits the key best, each word on its own key segments: `pw postgres` matches `postgres.local.password` exactly as `postgres.pw` does, and ranks the same. Up to five words are tried in every order.
+5. Words that do not fit the key together still match one by one: a word may match aliases, comments, type names and non-secret values (for example, part of an IP address or a port), or share a key segment with another word (`postgres pw` in `acme.postgres_pw_dir.notes`). Such an item ranks no higher than a subsequence match. An alias shaped like a key (`acme.vat`) matches the way keys do; any other alias (`billing db`) matches when it contains the word.
 
-**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or comments, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. When a query segment could match more than one key segment, the one that gives the best tier and then the smallest penalty is used (`postgres.pw` on `postgres.pgpw_dir.password` matches `password`). An item with several terms ranks by its weakest term. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then expired ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
+**Ranking**, highest first: exact key, all segments matched by prefix, abbreviation matches, subsequence matches, matches in aliases or comments, matches in values. A query segment that matches in more than one way counts in its highest tier: `pw` matches `password` both through the abbreviation table and as a subsequence, so it ranks as an abbreviation match. When a query segment could match more than one key segment, the one that gives the best tier and then the smallest penalty is used (`postgres.pw` on `postgres.pgpw_dir.password` matches `password`). Words matched together rank as one dotted query; words matched one by one rank by the weakest word, and at best as a subsequence match. Within a tier, fewer skipped key segments rank higher (`postgres.pw` puts `postgres.password` above `postgres.local.password`), then matches at the start of a segment and with fewer gaps between letters. Remaining ties break by expiry (with `@`: items not yet expired, soonest first, then expired ones, most recently expired first), then most recently used, then alphabetically. An empty query lists items by most recently used. Scoring is a small function in `tuck-core` rather than the `nucleo` crate; see [ADR 0003](decisions/0003-own-search-scorer.md).
 
 **Abbreviation table (v1 defaults, user-editable)**
 

@@ -193,7 +193,7 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
         ))}
         <input
           ref={inputRef}
-          placeholder="Search keys, e.g. stripe.sec or pg.pw"
+          placeholder="Search: a few letters of each part, e.g. stripe sec or pg pw"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
@@ -287,10 +287,13 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
   );
 }
 
-/** With an empty query: the filters, since nothing else shows they exist. */
+/** With an empty query: how to search, and the filters, since nothing else
+ * shows they exist. */
 function FilterHint() {
   return (
     <p className="filter-hint">
+      Words in any order: <code>stripe sec</code>, <code>pw pg</code>
+      <br />
       Filter: <code>ip:</code> <code>url:</code> <code>email:</code> <code>cmd:</code> by type
       <span className="sep">·</span>
       <code>*</code> secrets

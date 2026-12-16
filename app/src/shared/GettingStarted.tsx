@@ -22,7 +22,8 @@ export function GettingStarted({ hotkeys, children }: { hotkeys: Hotkeys; childr
           press <Kbd>↵</Kbd>.
         </li>
         <li>
-          Later, press <Keys combo={hotkeys.find} /> and type <code>router</code>.{" "}
+          Later, press <Keys combo={hotkeys.find} /> and type a few letters of any part, in any
+          order: <code>router ip</code> or <code>ip rout</code>.{" "}
           <Kbd>↵</Kbd> copies it.
         </li>
       </ol>

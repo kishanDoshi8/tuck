@@ -5,9 +5,13 @@
 //! 2. Each query segment must match a key segment, in order, by prefix, by
 //!    the abbreviation table, or by subsequence (`pw` matches `password`).
 //! 3. Key segments may be skipped: `postgres.pw` matches `postgres.local.password`.
-//! 4. Free-text terms also match aliases, comments, type names and non-secret
-//!    values. Secret values are never searched: a match would reveal
-//!    something about them.
+//! 4. Words separated by spaces are segments in any order: `stripe sec` and
+//!    `sec stripe` match as `stripe.sec` does, each word on its own key
+//!    segment, and rank as the best order would.
+//! 5. Words that do not fit the key together still match one by one, in
+//!    aliases, comments, type names and non-secret values too, but rank no
+//!    higher than a subsequence match. Secret values are never searched: a
+//!    match would reveal something about them.
 //!
 //! A prefix match may start at any word of a segment (words are separated by
 //! `_` or `-`), so `key` matches `secret_key` by prefix.
@@ -64,6 +68,10 @@ const SKIPPED_SEGMENT: u32 = 10;
 const UNMATCHED_SEGMENT: u32 = 2;
 const NOT_AT_SEGMENT_START: u32 = 3;
 const LETTER_GAP: u32 = 1;
+
+/// Up to this many words are tried in every order as one dotted query
+/// (5! = 120 orders); more than that only match one by one.
+const MAX_JOINT_WORDS: usize = 5;
 
 /// The entries matching `query`, best first. Filters (`ip:`, `*`, `@`, `#`) are
 /// applied before ranking. With `@`, items that have not expired yet come
@@ -141,6 +149,14 @@ fn recency(time: Option<SystemTime>) -> SystemTime {
 
 /// Ranks one entry against all terms, or `None` if a term does not match.
 fn rank<'a>(terms: &[String], entry: &'a Entry, abbreviations: &Abbreviations) -> Option<Hit<'a>> {
+    if let Some(found) = joint_key_match(terms, &entry.key, abbreviations) {
+        return Some(Hit {
+            entry,
+            tier: found.tier,
+            highlights: found.highlights,
+            penalty: found.penalty,
+        });
+    }
     let mut hit = Hit {
         entry,
         tier: Tier::Exact,
@@ -157,7 +173,56 @@ fn rank<'a>(terms: &[String], entry: &'a Entry, abbreviations: &Abbreviations) -
             all.dedup();
         }
     }
+    // Words that only match one by one may share a key segment
+    // (`postgres pw` in `postgres_pw_dir`) or match outside the key, so they
+    // rank below every match that fits the key together.
+    if terms.len() > 1 {
+        hit.tier = hit.tier.max(Tier::Subsequence);
+    }
     Some(hit)
+}
+
+/// Several words matched as one dotted query in the order that fits the key
+/// best (the best tier, then the smallest penalty), so each word takes its
+/// own key segment: `pw postgres` matches `postgres.local.password` as
+/// `postgres.pw` does. `None` for a single term or when no order fits.
+fn joint_key_match(terms: &[String], key: &Key, abbreviations: &Abbreviations) -> Option<KeyMatch> {
+    if terms.len() < 2 || terms.len() > MAX_JOINT_WORDS {
+        return None;
+    }
+    let mut best: Option<KeyMatch> = None;
+    for order in orders(terms.len()) {
+        let joined = order
+            .iter()
+            .map(|&index| terms[index].as_str())
+            .collect::<Vec<_>>()
+            .join(".");
+        if let Some(found) = match_key(&joined, key, abbreviations) {
+            let better = best.as_ref().is_none_or(|current| {
+                (found.tier, found.penalty) < (current.tier, current.penalty)
+            });
+            if better {
+                best = Some(found);
+            }
+        }
+    }
+    best
+}
+
+/// Every order of the numbers `0..count`.
+fn orders(count: usize) -> Vec<Vec<usize>> {
+    if count == 0 {
+        return vec![Vec::new()];
+    }
+    let mut all = Vec::new();
+    for shorter in orders(count - 1) {
+        for at in 0..=shorter.len() {
+            let mut order = shorter.clone();
+            order.insert(at, count - 1);
+            all.push(order);
+        }
+    }
+    all
 }
 
 /// The best way `term` matches `entry`: in the key first, then aliases,
@@ -628,6 +693,47 @@ mod tests {
             ranked("stripe.sec", &entries),
             ["stripe.live.secret_key", "stripe.test.secret_key"]
         );
+    }
+
+    #[test]
+    fn words_match_in_any_order() {
+        let entries = [text("stripe.test.secret_key"), text("github.work.token")];
+        assert_eq!(ranked("stripe sec", &entries), ["stripe.test.secret_key"]);
+        assert_eq!(ranked("sec stripe", &entries), ["stripe.test.secret_key"]);
+        // Dots keep their order: the field cannot come before the topic.
+        assert!(ranked("sec.stripe", &entries).is_empty());
+    }
+
+    #[test]
+    fn words_rank_like_segments() {
+        // Spaces are the way the popup teaches, so they must rank as dots do.
+        let entries = [
+            text("postgres.local.password"),
+            text("postgres.password"),
+            text("acme.postgres_pw_dir.notes"),
+        ];
+        // Both words inside one segment (`postgres_pw_dir`) still match with
+        // spaces, but after every item where they fit the key together.
+        assert_eq!(
+            ranked("postgres pw", &entries),
+            [
+                "postgres.password",
+                "postgres.local.password",
+                "acme.postgres_pw_dir.notes"
+            ]
+        );
+        assert_eq!(
+            ranked("postgres.pw", &entries),
+            ["postgres.password", "postgres.local.password"]
+        );
+        // Wherever the dotted form matches, the words match at the same tier.
+        for (words, dotted) in [("stripe sec", "stripe.sec"), ("pw postgres", "postgres.pw")] {
+            for item in &entries {
+                if let Some(expected) = tier(dotted, item) {
+                    assert_eq!(tier(words, item), Some(expected), "{words} on {}", item.key);
+                }
+            }
+        }
     }
 
     #[test]

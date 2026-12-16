@@ -20,14 +20,14 @@ Stop messaging yourself passwords.
 
 The API key is in a chat with yourself. The server IP is in a text file. The SSH command is somewhere in your note-taking app. When you need one, you search four apps, and every new one starts with "where do I save this?"
 
-tuck is the one place for all of it, a hotkey away. Copy something, press Ctrl+Alt+J and give it a name like stripe.test.secret_key. Weeks later, press Ctrl+Alt+K, type a few letters (str.sec), and it's on your clipboard, or pasted straight into the app you were in.
+tuck is the one place for all of it, a hotkey away. Copy something, press Ctrl+Alt+J and give it a name like stripe.test.secret_key. Weeks later, press Ctrl+Alt+K, type a few letters (str sec), and it's on your clipboard, or pasted straight into the app you were in.
 
 SAVE IN TWO SECONDS
 • One hotkey and a name. tuck recognises tokens, passwords, connection strings, URLs, IP addresses, emails and commands, and marks secrets for you.
 • Add an expiry when you save: @2h, @30d or a date.
 
 FIND IN THREE
-• Type a few letters of each part of the name: postgres.pw finds postgres.local.password.
+• Type a few letters of each part of the name, in any order: pw postgres finds postgres.local.password.
 • Filter by type (ip:, url:), by secrets (*) or by what expires (@).
 
 NOTES FOR THE ROUGH STUFF

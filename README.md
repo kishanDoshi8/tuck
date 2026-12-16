@@ -37,12 +37,13 @@ acme.staging.access_token @2h    @ makes it expire, in 2 hours or on a date
 stripe.test.secret_key #billing  # adds another name to find it by
 ```
 
-**Find.** Press **Ctrl+Alt+K** and type a few letters of each part. Enter copies,
-Shift+Enter pastes straight into the app you were in (Settings can swap the two).
+**Find.** Press **Ctrl+Alt+K** and type a few letters of each part, in any order.
+Enter copies, Shift+Enter pastes straight into the app you were in (Settings can
+swap the two).
 
 ```
-stripe.sec       -> stripe.test.secret_key, stripe.live.secret_key
-postgres.pw      -> postgres.local.password
+stripe sec       -> stripe.test.secret_key, stripe.live.secret_key
+pw postgres      -> postgres.local.password
 ip:postgres      -> only IP addresses under postgres
 ```
 
