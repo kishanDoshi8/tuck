@@ -45,10 +45,14 @@ swap the two).
 stripe sec       -> stripe.test.secret_key, stripe.live.secret_key
 pw postgres      -> postgres.local.password
 ip:postgres      -> only IP addresses under postgres
+postgers pw      -> close match: postgres.local.password
 ```
 
 You don't need to remember your own names: search also matches abbreviations
-(`pw`, `tok`, `cid`), types and comments.
+(`pw`, `tok`, `cid`), types and comments. When it finds little, a **Close
+matches** section lists items that are one typo away, or that use a shorter
+word (`production` finds `stripe.prod.secret_key`), so a search is never a dead
+end.
 
 **Notes.** Press **Ctrl+Alt+N** for a scratchpad: rough steps, a half-finished
 command, a list of hosts. It saves as you type, as plain Markdown files. Paste a

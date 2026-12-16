@@ -26,7 +26,7 @@ const stub = () => {
         case "copy_text": window.__copied = args.text; return null;
         case "search":
           return { items: keys.filter((key) => key.includes(args.query))
-            .map((key) => ({ key, highlights: [], kind: "text", secret: false, expired: false, preview: null })), filters: [] };
+            .map((key) => ({ key, highlights: [], kind: "text", secret: false, expired: false, preview: null })), close: [], filters: [] };
         default: return null;
       }
     },

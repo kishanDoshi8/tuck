@@ -7,6 +7,7 @@
 //! - [`detect`]: guess what a value is (JWT, connection string, IP, URL, ...)
 //! - [`query`]: the search box input, free-text terms plus filters (`ip:`, `*`, `@`)
 //! - [`search`]: per-segment fuzzy matching and ranking (`pw postgres` finds `postgres.local.password`)
+//! - [`close`]: close matches, looser rules when search finds little (typos, `production` for `prod`)
 //! - [`picks`]: learning from the items picked for each query
 //! - [`abbrev`]: the user-editable abbreviation table and the secret-by-name rule
 //! - [`notes`]: note file names, titles and line endings (notes are plain files outside the vault)
@@ -21,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 pub mod abbrev;
+pub mod close;
 pub mod detect;
 pub mod key;
 pub mod notes;

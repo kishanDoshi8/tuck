@@ -9,7 +9,8 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 use tuck_core::key::Key;
 use tuck_core::query::{Query, parse_query};
-use tuck_core::search;
+use tuck_core::store::Entry;
+use tuck_core::{close, search};
 use zeroize::Zeroizing;
 
 use crate::clipboard;
@@ -37,12 +38,38 @@ pub struct ItemSummary {
     /// The query this item was picked for before, when that put it on top
     /// (docs/decisions/0009): "picked for … before".
     picked_for: Option<String>,
+    /// Close matches only: per key segment, the positions a looser rule
+    /// matched (underlined), so the reason is visible (docs/decisions/0010).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    loose: Vec<Vec<usize>>,
+    /// Close matches only: the word that matched nothing ("no match for …").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unmatched: Option<String>,
+}
+
+impl ItemSummary {
+    fn new(entry: &Entry, highlights: Vec<Vec<usize>>, now: SystemTime) -> Self {
+        Self {
+            key: entry.key.to_string(),
+            highlights,
+            kind: entry.kind.filter_name(),
+            secret: entry.secret,
+            expired: entry.is_expired(now),
+            preview: (!entry.secret).then(|| preview(&entry.value)),
+            picked_for: None,
+            loose: Vec::new(),
+            unmatched: None,
+        }
+    }
 }
 
 /// Results for one search box input.
 #[derive(Serialize)]
 pub struct SearchResults {
     items: Vec<ItemSummary>,
+    /// Close matches, when the main results are few (docs/SPEC.md,
+    /// "Close matches"); shown below them in their own section.
+    close: Vec<ItemSummary>,
     /// Filters the query turned on, for chips in the search bar: type filter
     /// names, then `secret` for `*` and `expiring` for `@`.
     filters: Vec<&'static str>,
@@ -61,21 +88,26 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
     let entries = vault.entries();
 
     let now = SystemTime::now();
-    let items = search::search(&query, &entries, &abbreviations, &picks, now)
+    let hits = search::search(&query, &entries, &abbreviations, &picks, now);
+    let close = close::close_matches(&query, &entries, &abbreviations, &hits, now)
+        .into_iter()
+        .map(|found| ItemSummary {
+            loose: found.loose,
+            unmatched: found.left_over,
+            ..ItemSummary::new(found.entry, found.highlights, now)
+        })
+        .collect();
+    let items = hits
         .into_iter()
         .take(MAX_RESULTS)
         .map(|hit| ItemSummary {
-            key: hit.entry.key.to_string(),
-            highlights: hit.highlights,
-            kind: hit.entry.kind.filter_name(),
-            secret: hit.entry.secret,
-            expired: hit.entry.is_expired(now),
-            preview: (!hit.entry.secret).then(|| preview(&hit.entry.value)),
             picked_for: hit.picked_for,
+            ..ItemSummary::new(hit.entry, hit.highlights, now)
         })
         .collect();
     Ok(SearchResults {
         items,
+        close,
         filters: filter_names(&query),
     })
 }

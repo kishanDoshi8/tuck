@@ -22,7 +22,7 @@ const stub = (enterPastes) => {
             notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: "find", showKeyTips: false,
             notesFormatting: true, enterPastes, quickUnlock: false };
         case "plugin:event|listen": return args.handler;
-        case "search": return { items, filters: [] };
+        case "search": return { items, close: [], filters: [] };
         default: return null;
       }
     },

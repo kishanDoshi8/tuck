@@ -37,10 +37,17 @@ export interface ItemSummary {
   preview: string | null;
   /** The query this item was picked for before, when that put it on top. */
   pickedFor?: string | null;
+  /** Close matches only: per segment, the positions a looser rule matched
+   * (underlined, docs/decisions/0010). */
+  loose?: number[][];
+  /** Close matches only: the word that matched nothing. */
+  unmatched?: string | null;
 }
 
 interface SearchResults {
   items: ItemSummary[];
+  /** Close matches, when the main results are few; shown below them. */
+  close: ItemSummary[];
   /** Filters the query turned on: type names, then "secret" and "expiring". */
   filters: string[];
 }

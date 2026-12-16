@@ -32,7 +32,7 @@ const stub = () => {
           const words = args.query.toLowerCase().split(".");
           const items = keys.filter((key) => words.every((word) => key.includes(word)))
             .map((key) => ({ key, highlights: [], kind: "text", secret: key.includes("password"), expired: false, preview: null }));
-          return { items, filters: [] };
+          return { items, close: [], filters: [] };
         }
         case "copy":
           if (window.__locked) locked();

@@ -41,6 +41,7 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/query.rs        search box input -> terms + filters
   src/search.rs       per-segment fuzzy matching and ranking
   src/picks.rs        learning from picks: which item was used for which query
+  src/close.rs        close matches: looser rules when search finds little (typos, ...)
   src/suggest.rs      key suggestions while saving (close segments, parents, fields)
   src/abbrev.rs       user-editable abbreviation table + secret-by-name rule
   src/notes.rs        note file names, titles, line endings (no file access)

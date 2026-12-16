@@ -173,6 +173,18 @@ With an empty query the popup shows a short hint (words in any order, and the fi
 - **Ranking:** an exact key match first; typing a whole key always wins. Next come items with picks that apply, strongest first, each marked "picked for *pg*" (the query of its strongest pick). Then the rest, ordered as above. With `@`, the expiry order comes before picks. A pick can bring in an item its text no longer matches (an alias since removed); it shows among the learned items, unhighlighted, and filters still apply. Learning only reorders: every match still shows, with its full key, and the first row is selected as always.
 - **Storage:** in the vault (see "Security model"), named by the KDBX entry UUID, so renaming an item keeps its picks; deleting an item drops them (undo brings them back). Picks are written with the uses (see "Retrieval and clipboard hygiene"). Settings, **Search history**, **Forget** drops them all. The management window's filter does not use picks: the tree shows what the text matches.
 
+**Close matches** ([ADR 0010](decisions/0010-close-matches.md)). When the main results are few, a section headed **Close matches** ("might not be what you meant") lists items found by looser rules, so a typo or a different word for the same thing is not a dead end.
+- **When it shows:** at least three characters of text terms typed, fewer than three main results (learned items included), and at least one close match that is not already a main result. With no main results it replaces "No matches". Filters (`ip:`, `*`, `@`, `#alias`) apply as strictly as to the main results.
+- **Rules:** an item is a close match when every word matches, under the rules above or a looser one, and at least one word needs a looser one. The looser rules, mildest first:
+  1. **Dots in any order:** a dotted term that does not match as a whole is tried as separate words (`pw.postgres` finds `postgres.local.password`).
+  2. **Shorter key word:** the word starts with a key word of at least three letters (`production` finds `stripe.prod.secret_key`), or both are in one row of the abbreviation table, either way round (`password` finds `mysql.local.pass`).
+  3. **One typo:** the word is one edit (insert, delete or change a letter) from a key word or its start, two edits for words longer than five letters (`postgers` finds `postgres`).
+  4. **One word left over:** with three or more words, all but one match; the row says "no match for *prod*".
+  Words under three letters are never loosened. Looser rules look at key words (segments split at `_` and `-`) and aliases only; values and comments only match under the main rules, and secret values never.
+- **Ranking:** at most five, by the number of words that needed a looser rule (fewer first), then the strongest rule needed (in the order above), then frecency, then alphabetically. Picks do not reorder close matches. (ADR 0010 also ranked by skipped key segments; among at most five rows found by loose rules it rarely decides anything, so it was left out.)
+- **Display:** rows are dimmer than main results until selected; matched letters are bold as usual, and the letters a looser rule matched are underlined, so the reason is visible.
+- **Selection:** with main results, the first is selected as always and ↓ moves on into the close matches. With only close matches, nothing is selected: Enter does nothing and the legend says "↓ to pick a close match". A click uses the row. Using a close match records a pick like any result (see "Learning from picks"), so next time it can rank as a main result. The management window's filter does not show close matches.
+
 **Abbreviation table (v1 defaults, user-editable)**
 
 | Short | Expands to | Secret by default |
@@ -259,7 +271,7 @@ The popup has views, one per hotkey: **Search** (Ctrl+Alt+K), **Save** (Ctrl+Alt
 
 | View | Legend |
 | --- | --- |
-| Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected) · Ctrl+/ Shortcuts |
+| Search | ↵ Copy · ⇧↵ Paste (an item selected) · Ctrl+R Reveal (a hidden secret selected), or ↓ to pick a close match (only close matches, nothing selected) · Ctrl+/ Shortcuts |
 | Save | ↵ Save and Ctrl+⇧↵ Save and add another, or only Ctrl+↵ Replace when the key exists · Ctrl+R Show old value (replacing a secret not shown yet), → Complete while suggestions show, otherwise Tab Edit value / Back to key · Ctrl+/ Shortcuts |
 | Notes | Ctrl+N New note · Ctrl+L All notes · Ctrl+P Pin · Ctrl+/ Shortcuts; in the list: ↵ Open (↵ Go to its window on a pinned note) · Del Delete (a note selected, not pinned) · Esc Back to the note, or while asking: ↵ Delete · Esc Keep; with a pasted secret: Ctrl+↵ Move to the vault · Esc Keep in the note; in a note window: Ctrl+P Unpin and close |
 

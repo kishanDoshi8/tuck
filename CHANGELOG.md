@@ -9,6 +9,13 @@ things).
 
 ### Added
 
+- Search: close matches. When a search finds little, a "Close matches"
+  section lists items one typo away (`postgers` finds postgres), that use a
+  shorter word (`production` finds stripe.prod), that have the dotted words
+  in another order, or that match all but one of three or more words. The
+  letters that matched loosely are underlined. With only close matches,
+  nothing is selected, so Enter never uses a guess; ↓ picks one
+  (docs/decisions/0010).
 - Save: key suggestions follow the words your vault already uses. A new
   segment close to one in use gets a correction ("stripe.prod. · instead
   of production · 12 items"), and after a parent and `.` the box suggests

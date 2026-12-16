@@ -1,6 +1,6 @@
 # 0010. Close matches: never a dead end in search
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16
 
 ## Context
