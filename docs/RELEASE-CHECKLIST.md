@@ -101,6 +101,10 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Select a branch: its items are listed with secrets masked; Copy on a row
       copies it; **Add item here** opens Quick add with the branch typed in.
 - [ ] Settings: change a hotkey; Shift plus a letter is refused.
+- [ ] Settings, Abbreviations, Edit…: add `stg` for `staging`, Ctrl+S. In the
+      popup, `demo stg` finds an item under `demo.staging`. Adding `pw` again
+      is refused with the reason on the row. Lock and unlock: the row is
+      still there.
 - [ ] Settings, Master password: a wrong current password is refused. Change it to
       `fake-password-456`: only `vault.backup-1` is left next to the vault, lock
       (tray) and unlock with the new password; the old one is refused.

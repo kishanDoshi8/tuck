@@ -59,7 +59,7 @@ pub fn list_items(state: State<'_, AppState>, query: &str) -> CommandResult<Tree
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
     let query = parse_query(query)?;
-    let abbreviations = vault.abbreviations()?;
+    let abbreviations = vault.abbreviations();
     let entries = vault.entries();
     let now = SystemTime::now();
     // The tree shows what the filter text matches; picks only reorder the

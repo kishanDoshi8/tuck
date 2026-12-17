@@ -981,3 +981,107 @@
 .rename-field .key-input {
   font-size: 15px !important;
 }
+
+/* The abbreviation table editor (docs/decisions/0011). */
+.back-link {
+  margin-bottom: 10px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.abbrev-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.abbrev-field .field-name {
+  font-size: 12px;
+}
+
+.own-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
+  gap: 6px 12px;
+  align-items: end;
+  padding: 12px 16px;
+}
+
+.own-row.invalid {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.own-row .button {
+  margin-bottom: 1px;
+}
+
+.own-secret .switch {
+  margin-bottom: 6px !important;
+}
+
+.row-problem {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.row-problem.status-error {
+  color: var(--error);
+}
+
+.own-add {
+  padding: 10px 16px;
+}
+
+.built-in-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 24px;
+  align-items: center;
+  padding: 10px 16px;
+}
+
+.built-in-row.off .abbrev-words {
+  opacity: 0.5;
+}
+
+.built-in-row .setting-control {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.abbrev-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.abbrev-words code {
+  font-family: var(--mono);
+}
+
+.abbrev-arrow {
+  color: var(--faint);
+}
+
+.badge-new {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.try-word {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: end;
+}
+
+.try-result {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}

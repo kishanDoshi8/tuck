@@ -149,7 +149,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
         VaultCommand::List { path, query } => {
             let query = parse_query(query.as_deref().unwrap_or(""))?;
             let vault = open(&path)?;
-            let abbreviations = vault.abbreviations()?;
+            let abbreviations = vault.abbreviations();
             let entries = vault.entries();
             let now = SystemTime::now();
             for hit in search(&query, &entries, &abbreviations, &vault.picks(), now) {
@@ -170,7 +170,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
         VaultCommand::Add { path, input, value } => {
             let request = parse_save_input(&input)?;
             let mut vault = open(&path)?;
-            let abbreviations = vault.abbreviations()?;
+            let abbreviations = vault.abbreviations();
             let kind = detect(&value);
             let secret = request.is_secret(&value, kind, &abbreviations);
             let mut entry = Entry::new(request.key, &value, kind, secret);
@@ -215,7 +215,7 @@ fn run_vault(command: VaultCommand) -> Result<()> {
                 bail!("the master password must not be empty");
             }
             let mut vault = Vault::create(&path, &password)?;
-            let abbreviations = vault.abbreviations()?;
+            let abbreviations = vault.abbreviations();
             let now = SystemTime::now();
             for entry in fake_entries(count, now, &abbreviations)? {
                 vault.insert(&entry)?;

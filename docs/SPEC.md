@@ -185,7 +185,7 @@ With an empty query the popup shows a short hint (words in any order, and the fi
 - **Display:** rows are dimmer than main results until selected; matched letters are bold as usual, and the letters a looser rule matched are underlined, so the reason is visible.
 - **Selection:** with main results, the first is selected as always and ↓ moves on into the close matches. With only close matches, nothing is selected: Enter does nothing and the legend says "↓ to pick a close match". A click uses the row. Using a close match records a pick like any result (see "Learning from picks"), so next time it can rank as a main result. The management window's filter does not show close matches.
 
-**Abbreviation table (v1 defaults, user-editable)**
+**Abbreviation table (built-in rows, user-editable)**
 
 | Short | Expands to | Secret by default |
 | --- | --- | --- |
@@ -200,7 +200,17 @@ With an empty query the popup shows a short hint (words in any order, and the fi
 | `url`, `link` | url, link | No |
 | `env` | environment | No |
 
-Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Users will be able to edit the whole table (v1.x); the built-in rows are the defaults.
+Names match whole words inside a key segment, with words separated by `_` or `-`: `sec` finds `secret_key` because `secret` is a word in it, while `key` does not match `keyboard`. Matching ignores case. Most short forms also match by subsequence (`pw` in `password`); the table adds matches that subsequence misses (`link` finds `url`), a higher ranking tier, and the secret-by-name rule. Close matches, save suggestions and the notes nudge use it too.
+
+**Editing the table** ([ADR 0011](decisions/0011-editable-abbreviation-table.md)). Settings, Search, **Abbreviations** opens the table in place of the settings page:
+- **Your rows:** short forms, the words they stand for, and a **Secret** switch, edited in place; several words in a field are separated by commas or spaces. **Add row**, **Delete**. Enter moves to the next field.
+- **Built in:** each row can be turned off, or copied with **Copy to my rows**, which turns the built-in row off and adds an editable copy. Built-in rows cannot be edited in place. A built-in row added in a version newer than the table's last save is marked **new**.
+- **Reset to built-in…** (after a confirmation) deletes your rows and turns every built-in row back on in the editor; Save keeps it.
+- **Try a word** shows which row a word belongs to in the table as edited, and what it also finds.
+- **Save** (Ctrl+S) checks every row and saves only if all follow the rules; otherwise each row that does not says why, and nothing is saved. Esc goes back to Settings, asking first when there are unsaved changes, and so does leaving the page another way. The table in use changes at once: search, close matches, suggestions, the secret-by-name rule and the notes nudge.
+- **Rules for your rows:** at least one short form and one word; words are lowercase ASCII letters, digits, `_` and `-` (typed capitals are lowered), at most 32 characters; a short form may be in one row only, across your rows and the built-in rows that are on (a duplicate says which row has it); at most 200 rows of your own. One-letter short forms are allowed, with a note that they match a lot. Blank rows are dropped when saving.
+- **Secret switch:** it decides what new saves are marked as, never items already saved, whose secret flag is changed only on the item. Turning off a secret built-in row asks first, because new items named that way are then saved unmasked unless marked with `*`.
+- **Stored form:** only the changes, as JSON in KDBX custom data (`tuck.abbreviations`): `{"version":1, "off":[ids], "known":[ids], "rows":[...]}`. `off` names built-in rows turned off by a stable id (the row's first expansion, never changed once released); `known` lists the built-in rows there were at the last save, so later ones are marked new (this field is not in ADR 0011's example; it is how "new until the table is next saved" is known); `rows` are your rows. The table in use is the built-in rows not turned off, in their order, then your rows. Unknown ids are kept and ignored. A stored table that cannot be read (a newer version, edited by hand) is ignored: the built-in table is used, the editor says so, and saving replaces it; it is never an error for search or save. Saving the table is a full vault save, with a rolling backup.
 
 **Dropdown rows.** Each row shows the key as the title and the value underneath, with a type badge. Secret values are shown as dots only, with no characters of the value. Expired items are dimmed. When results tie closely between environments, such as `stripe.test.secret_key` and `stripe.live.secret_key`, both are shown; the app never auto-selects one silently.
 
@@ -287,12 +297,12 @@ A normal desktop window for everything that doesn't belong in the popups: organi
 - **Delete:** Delete… (or the Delete key outside text fields) asks first, then removes the item. A bar at the top of the window then says what was deleted, with **Undo** (Ctrl+Z outside text fields, where Ctrl+Z undoes typing): it puts the vault back exactly as it was before the delete, item history included, and opens the item. Only the last delete can be undone, and only until anything else is saved, from this window or the popup, or the vault locks; uses recorded since (copies) are dropped with it. The vault before the delete is kept in memory for this, like the open vault itself. There is no trash; the vault's rolling backups still hold a deleted item until they rotate out.
 - **Settings:** the fields of config.json, in sections: **Hotkeys**, **Search**, **Save box**, **Notes**, **Security** and **App**. Each setting is a row with its name, a sentence on what it does, and its control (a switch, a hotkey, a path box or a button); clicking a switch's text flips it too. Everything applies at once, except the vault path, which applies after a restart that the page offers; a preset without quick unlock also forgets the kept password. Problems found at startup are shown at the top of the page.
 - **Hotkeys:** Search, Save and Notes, set by clicking one and pressing the combination (the current hotkeys are off while recording). It needs Ctrl, Alt or Win, unless the key is a function key, since a Shift-only hotkey would swallow typed capitals; the new one is registered before the old one is released, so a hotkey that Windows or another app owns is reported at once and the old one keeps working. Under the hotkeys a tip suggests one-handed hotkeys, such as Ctrl+` (the key under Esc) or a function key, and warns that a hotkey takes the combination away from apps that use it (code editors toggle their terminal with Ctrl+`). The defaults stay Ctrl+Alt+letter.
-- **Search:** Enter pastes (`enter_pastes`; see "Retrieval and clipboard hygiene"), and **Search history** with **Forget**, which drops every pick at once (see "Learning from picks"). It saves without rotating the backups, so backups made earlier keep the old history until they rotate out.
+- **Search:** Enter pastes (`enter_pastes`; see "Retrieval and clipboard hygiene"), **Abbreviations** with **Edit…** (see "Editing the table"), and **Search history** with **Forget**, which drops every pick at once (see "Learning from picks"). It saves without rotating the backups, so backups made earlier keep the old history until they rotate out.
 - **Save box:** use selected text (`read_selection`) and key tips (`show_key_tips`).
 - **Notes:** formatting (`notes_formatting`) and the notes folder (`notes_path`), under a reminder that notes are not encrypted.
 - **Security:** the unlock preset (see "Unlock policy" under "Security model"), and the master password row, whose **Change…** button opens the form: current password, new password twice, **Change password**. The current password must open the vault file as it is on disk, so someone at a PC left unlocked cannot take the vault over. The vault is saved under the new password with its key derivation settings unchanged. The rolling backups are encrypted with the old password, which may be why it is being changed, so they are deleted and replaced by one backup of the new file; a backup that cannot be deleted (a file held by sync) is listed for the user to delete. The password kept for Windows Hello is replaced by the new one. Like the old one, the new password cannot be recovered.
 - **App:** "Start with Windows" (on by default) runs tuck in the tray at sign-in, once a vault exists; the vault file path; "Open log folder" shows the error log (see "Running in the background").
-- **Later:** clipboard clear time and the abbreviation table, which live in the vault; drag-and-drop reorganizing.
+- **Later:** clipboard clear time, which lives in the vault; drag-and-drop reorganizing.
 
 ## Notes
 
@@ -375,7 +385,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | JSON and `.env` values split into child items | v2 | May be dropped if it adds more complexity than it saves |
 | Dotted keys and per-segment fuzzy search | v1 |  |
 | Abbreviation table with secret-by-default names | v1 | Built-in defaults |
-| Editing the abbreviation table | v1.x | In the management window |
+| Editing the abbreviation table | 0.6.0 | Settings, Search, Abbreviations ([ADR 0011](decisions/0011-editable-abbreviation-table.md)) |
 | Deterministic type detection and `type:` filter | v1 | Including IP with port |
 | `*`, `!` and `@` modifiers; JWT auto-expiry; expired items dimmed | v1 |  |
 | Masked secrets in the dropdown | v1 |  |

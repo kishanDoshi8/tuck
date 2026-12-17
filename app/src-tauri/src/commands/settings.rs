@@ -1,6 +1,7 @@
-//! The settings page: the fields of config.json. Each change is checked,
-//! applied to the running app where it can be, and written to the file with
-//! `config::set_setting`, which keeps the rest of the file as it is.
+//! The settings page. Fields of config.json are checked, applied to the
+//! running app where they can be, and written with `config::set_setting`,
+//! which keeps the rest of the file as it is. The abbreviation table and the
+//! search history are about the data, so they live in the vault.
 
 // Tauri passes `State` and `AppHandle` to commands by value.
 #![allow(clippy::needless_pass_by_value)]
@@ -8,8 +9,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
+use tuck_core::abbrev::{Abbreviation, AbbreviationSettings, RowProblem};
+use tuck_core::tables;
 
 use crate::config::set_setting;
 use crate::error::{CommandError, CommandResult, ErrorCode};
@@ -172,6 +175,89 @@ pub async fn forget_search_history(state: State<'_, AppState>) -> CommandResult<
     vault.forget_picks();
     vault.save_usage()?;
     Ok(())
+}
+
+/// A built-in row of the abbreviation table, as Settings shows it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltInRow {
+    id: &'static str,
+    shorts: Vec<&'static str>,
+    expansions: Vec<&'static str>,
+    secret: bool,
+    on: bool,
+    /// Added in a version newer than the table's last save.
+    new: bool,
+}
+
+/// The abbreviation table for Settings (docs/decisions/0011): the built-in
+/// rows with their on/off state, then the user's own.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AbbreviationTable {
+    built_in: Vec<BuiltInRow>,
+    rows: Vec<Abbreviation>,
+    /// The stored table could not be read, so the built-in one is in use;
+    /// saving replaces it.
+    unreadable: bool,
+}
+
+/// The abbreviation table as stored, for editing.
+#[tauri::command]
+pub fn abbreviation_table(state: State<'_, AppState>) -> CommandResult<AbbreviationTable> {
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    let (settings, unreadable) = match vault.abbreviation_settings() {
+        Ok(stored) => (stored.unwrap_or_default(), false),
+        Err(_) => (AbbreviationSettings::default(), true),
+    };
+    let built_in = tables::ABBREVIATIONS
+        .iter()
+        .map(|row| BuiltInRow {
+            id: row.id,
+            shorts: row.shorts.to_vec(),
+            expansions: row.expansions.to_vec(),
+            secret: row.secret,
+            on: !settings.is_off(row.id),
+            new: settings.is_new(row.id),
+        })
+        .collect();
+    Ok(AbbreviationTable {
+        built_in,
+        rows: settings.rows,
+        unreadable,
+    })
+}
+
+/// The table as edited in Settings.
+#[derive(Deserialize)]
+pub struct AbbreviationEdit {
+    /// Built-in rows turned off, by id.
+    off: Vec<String>,
+    rows: Vec<Abbreviation>,
+}
+
+/// Saves the abbreviation table if every row follows the rules, and returns
+/// the problems otherwise (nothing is saved then). A full save with a
+/// backup, like any edit: the table is part of the vault's data. Search,
+/// close matches, suggestions and the secret-by-name rule use it at once.
+#[tauri::command]
+pub async fn save_abbreviations(
+    state: State<'_, AppState>,
+    table: AbbreviationEdit,
+) -> CommandResult<Vec<RowProblem>> {
+    let settings = AbbreviationSettings::saved(table.off, table.rows);
+    let problems = settings.problems();
+    if !problems.is_empty() {
+        return Ok(problems);
+    }
+    let mut guard = state.vault()?;
+    let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+    vault.change_and_save(|vault| -> CommandResult<()> {
+        vault.set_abbreviation_settings(&settings)?;
+        Ok(())
+    })?;
+    Ok(Vec::new())
 }
 
 /// Turns starting with Windows on or off at once. If Windows refuses (the

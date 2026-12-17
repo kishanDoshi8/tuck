@@ -313,7 +313,7 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
         )}
 
         {pane.kind === "settings" ? (
-          <SettingsPage />
+          <SettingsPage onDirty={onDirty} />
         ) : pane.kind === "add" ? (
           <AddItems
             prefix={pane.prefix}

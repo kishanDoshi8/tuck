@@ -13,6 +13,9 @@
 /// One row of the abbreviation table (docs/SPEC.md, "Abbreviation table").
 #[derive(Debug, Clone, Copy)]
 pub struct AbbreviationRow {
+    /// Stable name for the row, stored when the user turns it off
+    /// (docs/decisions/0011). Never change it once released.
+    pub id: &'static str,
     /// What the user types, e.g. `pw`.
     pub shorts: &'static [&'static str],
     /// The words it stands for in keys, e.g. `password`.
@@ -24,51 +27,61 @@ pub struct AbbreviationRow {
 /// v1 defaults for the abbreviation table.
 pub const ABBREVIATIONS: &[AbbreviationRow] = &[
     AbbreviationRow {
+        id: "password",
         shorts: &["pw", "pwd", "pass"],
         expansions: &["password"],
         secret: true,
     },
     AbbreviationRow {
+        id: "secret",
         shorts: &["sec"],
         expansions: &["secret"],
         secret: true,
     },
     AbbreviationRow {
+        id: "token",
         shorts: &["tok"],
         expansions: &["token"],
         secret: true,
     },
     AbbreviationRow {
+        id: "key",
         shorts: &["key"],
         expansions: &["key", "api_key"],
         secret: true,
     },
     AbbreviationRow {
+        id: "email",
         shorts: &["em"],
         expansions: &["email"],
         secret: false,
     },
     AbbreviationRow {
+        id: "user",
         shorts: &["usr", "u"],
         expansions: &["user", "username"],
         secret: false,
     },
     AbbreviationRow {
+        id: "database",
         shorts: &["db"],
         expansions: &["database"],
         secret: false,
     },
     AbbreviationRow {
+        id: "client_id",
         shorts: &["cid"],
         expansions: &["client_id"],
         secret: false,
     },
     AbbreviationRow {
+        id: "url",
         shorts: &["url", "link"],
         expansions: &["url", "link"],
         secret: false,
     },
     AbbreviationRow {
+        id: "environment",
         shorts: &["env"],
         expansions: &["environment"],
         secret: false,
@@ -251,6 +264,14 @@ mod tests {
         for row in ABBREVIATIONS {
             assert!(all_lowercase(row.shorts), "{row:?}");
             assert!(all_lowercase(row.expansions), "{row:?}");
+        }
+    }
+
+    #[test]
+    fn abbreviation_ids_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for row in ABBREVIATIONS {
+            assert!(seen.insert(row.id), "duplicate id {:?}", row.id);
         }
     }
 
