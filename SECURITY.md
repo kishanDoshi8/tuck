@@ -71,7 +71,7 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 | Clipboard history | Win+V history, clipboard managers | `ExcludeClipboardContentFromMonitorProcessing` on every copy |
 | Cloud clipboard sync | Windows "sync across devices" | the same format, which also covers cloud sync |
 | Value captured on quick save | you copied it before pressing the save hotkey | after saving: clear the clipboard (removing the Win+V history item is planned for v2); or type short values into the popup |
-| Values left on the clipboard | pasting into the wrong window later | auto-clear after 30 s, only if the clipboard still holds our value; auto-paste is a copy too, cleared the same way |
+| Values left on the clipboard | pasting into the wrong window later | auto-clear after 30 s by default (10 s to 5 min in Settings, never off), only if the clipboard still holds our value; auto-paste is a copy too, cleared the same way |
 | Shoulder surfing / screen sharing | popup shows the value | secrets masked; reveal is explicit and lasts 10 s |
 | Wrong environment | `stripe.test` vs `stripe.live` | close matches are both shown; the fully resolved key is always visible before copying |
 | Leaks through our own code | logs, crash dumps, `Debug` output, error messages | redacted `Debug`, no logging of values, review rule in CONTRIBUTING |
@@ -114,7 +114,7 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
   process with `CryptProtectMemory`) while the app runs. Hello is a consent check: code
   running as the user could decrypt it without passing Hello.
 - Auto-paste can paste into the wrong window if focus changes. Like a copy, it
-  leaves the value on the clipboard for up to 30 seconds, where another program
+  leaves the value on the clipboard for up to the clear time (30 seconds by default), where another program
   reading the clipboard could read it.
 - Can a Tauri app call `GetHistoryItemsAsync` / `DeleteItemFromHistory` reliably, and
   must the popup be in the foreground? (spike in the spec)

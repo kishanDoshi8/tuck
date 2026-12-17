@@ -2,7 +2,7 @@
 // what is under it at a glance, adding an item there, and renaming all of
 // them at once (docs/SPEC.md, "Management window").
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { branchItems, copy, errorCode, errorText, renameBranch, typeLabel, type BranchItem } from "../shared/api";
+import { branchItems, clearTime, copy, errorCode, errorText, renameBranch, typeLabel, type BranchItem } from "../shared/api";
 import { fromNow } from "../shared/format";
 import { CheckIcon, CopyIcon } from "../shared/icons";
 
@@ -91,9 +91,9 @@ export function BranchDetails(props: Props) {
 
   async function onCopy(key: string) {
     try {
-      await copy(key, false);
+      const seconds = await copy(key, false);
       setError("");
-      setNotice(`Copied ${key} · clears in 30 s`);
+      setNotice(`Copied ${key} · clears in ${clearTime(seconds)}`);
       setCopied(key);
     } catch (e) {
       if (errorCode(e) === "locked") onLocked();

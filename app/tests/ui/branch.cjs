@@ -15,6 +15,7 @@ const stub = (label) => {
     invoke: async (cmd, args) => {
       window.__args.push([cmd, args]);
       switch (cmd) {
+        case "copy": return 30;
         case "status":
           return { state: "unlocked", vaultPath: "C:\\fake\\vault-file", hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J",
             notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: "search", showKeyTips: false, quickUnlock: false };

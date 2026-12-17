@@ -7,7 +7,7 @@ const stub = () => {
   const settings = { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null,
     warnings: [], unlockPreset: "balanced", showKeyTips: true, startWithWindows: true, readSelection: true,
     enterPastes: false, notesFormatting: true, vaultPath: "C:\\fake\\vault-file", notesPath: "C:\\fake\\notes",
-    runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true };
+    runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300] };
   let id = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "manage" }, currentWebview: { windowLabel: "manage", label: "manage" } },
@@ -24,6 +24,7 @@ const stub = () => {
         case "get_settings": return { ...settings };
         case "set_enter_pastes": settings.enterPastes = args.on; return null;
         case "set_vault_path": settings.vaultPath = args.path; return null;
+        case "set_clipboard_clear": settings.clipboardClearSeconds = args.seconds; return null;
         default: return null;
       }
     },
@@ -60,6 +61,14 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   const forgot = await page.evaluate(() => window.__calls.filter(([c]) => c === "forget_search_history").length);
   check("Forget drops the search history once", forgot === 1);
   check("and says so", (await history.innerText()).includes("Forgotten"));
+
+  const clear = page.getByLabel("Clear the clipboard after");
+  check("the clipboard clear time shows the vault's", (await clear.inputValue()) === "30"
+    && (await clear.locator("option").allInnerTexts()).join() === "10 s,15 s,30 s,1 min,2 min,5 min");
+  await clear.selectOption("120");
+  await page.waitForTimeout(100);
+  const cleared = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_clipboard_clear").map(([, a]) => a.seconds));
+  check("choosing a time saves it", cleared.join() === "120" && (await clear.inputValue()) === "120");
 
   const vault = page.getByLabel("Vault file", { exact: true });
   const save = page.locator(".setting", { hasText: "Vault file" }).getByRole("button", { name: "Save" });

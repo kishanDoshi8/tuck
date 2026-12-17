@@ -8,7 +8,9 @@ import {
   errorText,
   forgetSearchHistory,
   getSettings,
+  clearTime,
   restartApp,
+  setClipboardClear,
   setHotkey,
   setEnterPastes,
   setNotesFormatting,
@@ -216,6 +218,25 @@ export function SettingsPage({ onDirty }: Props) {
               </p>
             )}
           </div>
+          {settings.clipboardClearSeconds !== null && (
+            <SettingRow
+              label="Clear the clipboard after"
+              help="A value you copy or paste is removed from the clipboard after this long, unless you copied something else meanwhile. Kept in the vault."
+              control={
+                <select
+                  aria-label="Clear the clipboard after"
+                  value={settings.clipboardClearSeconds}
+                  onChange={(e) => void apply(() => setClipboardClear(Number(e.target.value)))}
+                >
+                  {settings.clipboardClearChoices.map((seconds) => (
+                    <option key={seconds} value={seconds}>
+                      {clearTime(seconds)}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+          )}
           <PasswordRow />
         </SettingsSection>
 

@@ -3,7 +3,7 @@
 // Tauri passes `State` and `AppHandle` to commands by value.
 #![allow(clippy::needless_pass_by_value)]
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -128,7 +128,8 @@ pub(super) fn filter_names(query: &Query) -> Vec<&'static str> {
 /// the vault to the clipboard without passing through the frontend. Async,
 /// like every command that saves the vault (recording the use encrypts it).
 /// `query` is the search box text when the item was picked from the results,
-/// so search learns from it; `None` from anywhere else.
+/// so search learns from it; `None` from anywhere else. Returns how many
+/// seconds the value stays on the clipboard.
 #[tauri::command]
 pub async fn copy(
     app: AppHandle,
@@ -136,20 +137,19 @@ pub async fn copy(
     key: String,
     close: bool,
     query: Option<String>,
-) -> CommandResult<()> {
+) -> CommandResult<u32> {
     let key = Key::parse(&key)?;
-    let value = value_of(&state, &key)?;
-    clipboard::copy_and_clear_later(value)?;
+    let seconds = copy_value(&state, &key)?;
     if close {
         crate::popup::hide(&app);
     }
     record_use(&state, &key, query.as_deref());
-    Ok(())
+    Ok(seconds)
 }
 
 /// Pastes the value into the window the popup was opened from. The value is
 /// copied first, as Enter copies it (out of clipboard history, cleared after
-/// 30 seconds), and stays there: some apps take the focus back but not into
+/// the clear time), and stays there: some apps take the focus back but not into
 /// the field that had it, and then the value is one Ctrl+V away. Opened from
 /// the tray, there is no window to paste into, so it is only copied. Async
 /// because it waits for the user to let go of Shift.
@@ -169,8 +169,7 @@ pub async fn paste_value(
         .previous_window
         .lock()
         .map_err(|_| CommandError::internal("window lock poisoned"))?;
-    let value = value_of(&state, &key)?;
-    clipboard::copy_and_clear_later(value)?;
+    copy_value(&state, &key)?;
     record_use(&state, &key, query.as_deref());
     let Some(target) = target else {
         crate::popup::hide(&app);
@@ -210,6 +209,19 @@ fn value_of(state: &AppState, key: &Key) -> CommandResult<Zeroizing<String>> {
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
     let entry = vault.get(key).ok_or_else(|| CommandError::not_found(key))?;
     Ok(entry.value.clone())
+}
+
+/// Puts the item's value on the clipboard, cleared after the vault's clear
+/// time (Settings, Security). Returns that time in seconds, for "clears in …".
+fn copy_value(state: &AppState, key: &Key) -> CommandResult<u32> {
+    let (value, seconds) = {
+        let guard = state.vault()?;
+        let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+        let entry = vault.get(key).ok_or_else(|| CommandError::not_found(key))?;
+        (entry.value.clone(), vault.clipboard_clear_seconds())
+    };
+    clipboard::copy_and_clear_later(value, Duration::from_secs(seconds.into()))?;
+    Ok(seconds)
 }
 
 /// Counts a copy or paste for ranking, and with the search `query` it came

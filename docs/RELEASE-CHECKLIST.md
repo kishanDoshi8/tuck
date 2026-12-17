@@ -101,6 +101,9 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Select a branch: its items are listed with secrets masked; Copy on a row
       copies it; **Add item here** opens Quick add with the branch typed in.
 - [ ] Settings: change a hotkey; Shift plus a letter is refused.
+- [ ] Settings, Security, Clear the clipboard after: choose 10 s. Copy an
+      item: the notice says "clears in 10 s" and the clipboard is empty 10
+      seconds later. Set it back to 30 s.
 - [ ] Settings, Abbreviations, Edit…: add `stg` for `staging`, Ctrl+S. In the
       popup, `demo stg` finds an item under `demo.staging`. Adding `pw` again
       is refused with the reason on the row. Lock and unlock: the row is

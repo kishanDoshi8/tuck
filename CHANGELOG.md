@@ -17,6 +17,9 @@ things).
   what it finds. Search, close matches, save suggestions and the secrets
   nudge use the table at once. Built-in rows added in later versions still
   arrive, marked new (docs/decisions/0011).
+- Settings, Security: choose how long a copied value stays on the
+  clipboard: 10 seconds to 5 minutes (30 seconds by default). It is kept in
+  the vault, and copy confirmations say the time ("clears in 2 min").
 
 ### Fixed
 

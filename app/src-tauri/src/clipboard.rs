@@ -12,10 +12,6 @@ use zeroize::Zeroizing;
 use crate::platform::autotype;
 use crate::platform::selection;
 
-/// How long a copied value stays on the clipboard. A setting for it is
-/// planned (docs/SPEC.md, Later).
-pub const CLEAR_AFTER: Duration = Duration::from_secs(30);
-
 /// Values tuck put on the clipboard that may still be there, by fingerprint
 /// only (the values themselves stay with the threads that clear them). Used
 /// to clear the clipboard when tuck quits.
@@ -75,16 +71,16 @@ pub fn clear_on_exit() {
 }
 
 /// Copies `value` so Windows keeps it out of Win+V history, cloud clipboard
-/// sync and clipboard managers, then clears it after [`CLEAR_AFTER`] unless
-/// the user has copied something else in the meantime.
-pub fn copy_and_clear_later(value: Zeroizing<String>) -> Result<()> {
+/// sync and clipboard managers, then clears it after `clear_after` (the
+/// vault's clear time) unless the user has copied something else meanwhile.
+pub fn copy_and_clear_later(value: Zeroizing<String>, clear_after: Duration) -> Result<()> {
     let mut clipboard = Clipboard::new()?;
     set_excluded(&mut clipboard, &value)?;
     let placed = Placed::new(&value);
     placed.add();
 
     thread::spawn(move || {
-        thread::sleep(CLEAR_AFTER);
+        thread::sleep(clear_after);
         if let Ok(mut clipboard) = Clipboard::new() {
             let current = clipboard.get_text().map(Zeroizing::new);
             if current.is_ok_and(|text| *text == *value) {

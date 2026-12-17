@@ -20,7 +20,7 @@ const stub = () => {
         case "get_settings":
           return { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [],
             unlockPreset: "balanced", showKeyTips: true, startWithWindows: true, vaultPath: "C:\\fake\\vault-file",
-            notesPath: "C:\\fake\\notes", runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true };
+            notesPath: "C:\\fake\\notes", runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300] };
         case "change_password":
           window.__changes.push(args);
           await new Promise((resolve) => setTimeout(resolve, 150));
