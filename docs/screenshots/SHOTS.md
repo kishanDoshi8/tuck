@@ -86,25 +86,20 @@ Notes (Ctrl+Alt+N, Ctrl+N for each new one). The first line is the title:
 
 ## Shots
 
-In this order. The first two matter most: the Store shows them first.
+In this order, ten in all (the Store maximum). The first two matter most: the Store shows them first.
 
 | # | File | Headline | Subtitle | On screen |
 |---|---|---|---|---|
 | 1 | `01-search.png` | Stop messaging yourself passwords. | Press Ctrl+Alt+K anywhere and type a few letters: `pg` finds every `postgres.*` item. | Ctrl+Alt+K, type `pg`. The first row (`postgres.local.password`) is selected, so the legend shows Copy, Paste, Reveal and Shortcuts. The view strip shows Search. |
 | 2 | `02-save.png` | Save it in two seconds | Copy a value, press Ctrl+Alt+J and give it a name. tuck detects the type; `@30d` makes it expire. | Copy `kubectl rollout restart deployment/api -n prod`, press Ctrl+Alt+J, type `k8s.prod.restart_api @30d`. Don't press Enter. The type shows as command, with the expiry date. |
-| 3 | `03-notes.png` | Notes for the rough stuff | Ctrl+Alt+N opens a scratchpad that saves as you type, as plain Markdown files. | The Deploy staging note, with the cursor at the end, the "Not encrypted" badge and the note icon (not the ring). The view strip shows Notes. |
-| 4 | `04-secret-in-note.png` | Secrets don't stay in notes | Paste a password into a note and tuck offers to move it into the encrypted vault. | In Deploy staging, add a line and paste `DB_PASSWORD=fake-password-789`. Type `4. ` first. The bar shows, with Ctrl+Enter Move to the vault in the legend. |
-| 5 | `05-pinned-note.png` | Pin a note beside your work | Ctrl+P opens a note in its own window, in Alt+Tab and the taskbar. It reopens where you left it. | The Hosts note pinned. Capture the window alone, at about 480×360, with its title bar. |
-| 6 | `06-filter.png` | Filter by type | `ip:` shows only IP addresses; `*` only secrets, `@` what expires. | Ctrl+Alt+K, type `ip:`. It lists the six IP addresses. |
-| 7 | `07-manage.png` | Organize everything in one window | Browse the tree, edit values, add comments, set expiry. One encrypted KeePass file on your PC. | Manage (Ctrl+O on a result), with `acme.staging` expanded and `client_id` selected. The expired `access_token` shows its badge. The labels now say Comment, not Note. |
-| 8 | `08-shortcuts.png` | Keyboard first | Ctrl+Tab switches between Search, Save and Notes. Ctrl+/ lists every shortcut. | Ctrl+Alt+K, then Ctrl+/: the shortcut list for Search. |
-
-Two optional shots, if you want 10:
-
-| # | File | Headline | Subtitle | On screen |
-|---|---|---|---|---|
-| 9 | `09-notes-list.png` | Every note, one keystroke away | Ctrl+L lists your notes, newest first, and filters by title and text. | In Notes, press Ctrl+L: all three notes, Deploy staging marked open and Hosts pinned. |
-| 10 | `10-quick-add.png` | Several values in a row | Quick add keeps the parent, so `acme.staging.` is already typed for the next one. | Manage, with `client_id` selected, then Add: type `db_host`, Tab, `203.0.113.20:5432`. |
+| 3 | `03-close-matches.png` | Typos still find it | `postgers pw` finds nothing exact, so tuck lists close matches, marked as a guess. | Ctrl+Alt+K, type `postgers pw`. The Close matches heading lists both postgres passwords, with the "↓ to pick a close match" legend. |
+| 4 | `04-notes.png` | Notes for the rough stuff | Ctrl+Alt+N opens a scratchpad that saves as you type, as plain Markdown files. | The Deploy staging note, with the cursor at the end, the "Not encrypted" badge and the note icon (not the ring). The view strip shows Notes. |
+| 5 | `05-secret-in-note.png` | Secrets don't stay in notes | Paste a password into a note and tuck offers to move it into the encrypted vault. | In Deploy staging, add a line and paste `DB_PASSWORD=fake-password-789`. Type `4. ` first. The bar shows, with Ctrl+Enter Move to the vault in the legend. |
+| 6 | `06-pinned-note.png` | Pin a note beside your work | Ctrl+P opens a note in its own window, in Alt+Tab and the taskbar. It reopens where you left it. | The Hosts note pinned. Capture the window alone, at about 480×360, with its title bar. |
+| 7 | `07-filter.png` | Filter by type | `ip:` shows only IP addresses; `*` only secrets, `@` what expires. | Ctrl+Alt+K, type `ip:`. It lists the six IP addresses. |
+| 8 | `08-manage.png` | Organize everything in one window | Browse the tree, edit values, add comments, set expiry. One encrypted KeePass file on your PC. | Manage (Ctrl+O on a result), with `acme.staging` expanded and `client_id` selected. The expired `access_token` shows its badge. |
+| 9 | `09-suggestions.png` | Names that fit the rest | Type `acme.prod.` and tuck suggests the fields `acme.staging` already has. | Copy `https://prod.example.com/api`, press Ctrl+Alt+J, type `acme.prod.`. The suggestions list the `acme.staging` fields and `acme.prod.url` ("fits this value"). |
+| 10 | `10-shortcuts.png` | Keyboard first | Ctrl+Tab switches between Search, Save and Notes. Ctrl+/ lists every shortcut. | Ctrl+Alt+K, then Ctrl+/: the shortcut list for Search. |
 
 The subtitles fit on one line at the current size; shorten one if it wraps.
 
@@ -113,5 +108,6 @@ The subtitles fit on one line at the current size; shorten one if it wraps.
 - Replace the files in `docs/screenshots/`. The two-digit numbers keep them in
   order when listed.
 - Update the README image links and alt texts. The top image stays
-  `01-search.png`, and the Screenshots section lists the rest in order.
+  `01-search.png`, and the Screenshots section lists the rest in order (all but
+  `10-shortcuts.png`).
 - Upload them in Partner Center in the same order.
