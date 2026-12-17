@@ -41,6 +41,7 @@ use crate::detect::{ValueKind, detect};
 use crate::key::Key;
 use crate::parse::LATEST_TIME_SECONDS;
 use crate::picks::Picks;
+use crate::tables;
 
 /// Name of the KDBX group that holds tuck's items.
 pub const GROUP_NAME: &str = "tuck";
@@ -53,6 +54,7 @@ const FIELD_SECRET: &str = "tuck.secret";
 const FIELD_ALIASES: &str = "tuck.aliases";
 const SETTING_ABBREVIATIONS: &str = "tuck.abbreviations";
 const SETTING_PICKS: &str = "tuck.picks";
+const SETTING_CLIPBOARD_CLEAR: &str = "tuck.clipboard_clear_seconds";
 
 /// Argon2id cost for new vaults.
 #[derive(Debug, Clone, Copy)]
@@ -591,6 +593,46 @@ impl Vault {
             },
         );
         Ok(())
+    }
+
+    /// Seconds a copied value stays on the clipboard: one of
+    /// [`tables::CLIPBOARD_CLEAR_CHOICES`]. Kept in the vault with the other
+    /// settings about the data (docs/SPEC.md, "Where settings live"). The
+    /// default when none is stored, or when what is stored is not a choice
+    /// (edited by hand), so a bad value can never keep a secret on the
+    /// clipboard longer.
+    pub fn clipboard_clear_seconds(&self) -> u32 {
+        let stored = self
+            .db
+            .meta
+            .custom_data
+            .get(SETTING_CLIPBOARD_CLEAR)
+            .and_then(|item| item.value.as_ref());
+        match stored {
+            Some(CustomDataValue::String(text)) => text
+                .parse()
+                .ok()
+                .filter(|seconds| tables::CLIPBOARD_CLEAR_CHOICES.contains(seconds))
+                .unwrap_or(tables::DEFAULT_CLIPBOARD_CLEAR),
+            _ => tables::DEFAULT_CLIPBOARD_CLEAR,
+        }
+    }
+
+    /// Sets the clipboard clear time (saved with the next [`Vault::save`]).
+    /// Returns `false`, changing nothing, if `seconds` is not one of
+    /// [`tables::CLIPBOARD_CLEAR_CHOICES`].
+    pub fn set_clipboard_clear_seconds(&mut self, seconds: u32) -> bool {
+        if !tables::CLIPBOARD_CLEAR_CHOICES.contains(&seconds) {
+            return false;
+        }
+        self.db.meta.custom_data.insert(
+            SETTING_CLIPBOARD_CLEAR.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(seconds.to_string())),
+                last_modification_time: Some(Times::now()),
+            },
+        );
+        true
     }
 
     /// The search history (docs/decisions/0009): which items were picked for
@@ -1822,6 +1864,27 @@ mod tests {
             reopened.abbreviations(),
             Abbreviations::from_settings(&settings)
         );
+    }
+
+    #[test]
+    fn the_clipboard_clear_time_is_stored_in_the_vault() {
+        let dir = TestDir::new("clipboard-clear");
+        let mut vault = create(&dir);
+        assert_eq!(vault.clipboard_clear_seconds(), 30);
+        assert!(!vault.set_clipboard_clear_seconds(7));
+        assert!(vault.set_clipboard_clear_seconds(120));
+        vault.save().unwrap();
+        let mut reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(reopened.clipboard_clear_seconds(), 120);
+        // A value that is not a choice (edited by hand) reads as the default.
+        reopened.db.meta.custom_data.insert(
+            SETTING_CLIPBOARD_CLEAR.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String("86400".into())),
+                last_modification_time: None,
+            },
+        );
+        assert_eq!(reopened.clipboard_clear_seconds(), 30);
     }
 
     #[test]

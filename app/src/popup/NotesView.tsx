@@ -4,6 +4,7 @@ import {
   checkPaste,
   copyText,
   checkSave,
+  clearTime,
   copy,
   errorCode,
   errorText,
@@ -435,8 +436,8 @@ export function NotesView(props: Props) {
   async function openChip(key: string) {
     setError("");
     try {
-      await copy(key, false);
-      if (mounted.current) setMessage(`Copied the value of ${key}.`);
+      const seconds = await copy(key, false);
+      if (mounted.current) setMessage(`Copied the value of ${key} · clears in ${clearTime(seconds)}.`);
     } catch (e) {
       if (!mounted.current) return;
       const code = errorCode(e);

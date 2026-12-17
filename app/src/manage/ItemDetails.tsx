@@ -4,6 +4,7 @@
 // or edit it, and is dropped when this pane goes away.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
+  clearTime,
   copy,
   deleteItem,
   errorCode,
@@ -168,8 +169,8 @@ export function ItemDetails(props: Props) {
   async function onCopy() {
     if (!details) return;
     try {
-      await copy(details.key, false);
-      setNotice("Copied · clears in 30 s");
+      const seconds = await copy(details.key, false);
+      setNotice(`Copied · clears in ${clearTime(seconds)}`);
     } catch (e) {
       fail(e);
     }

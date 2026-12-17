@@ -96,7 +96,7 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 - Unlock presets lock on Windows lock, sleep or idle time; Windows Hello can unlock
   again quickly.
 - Copied values stay out of Windows clipboard history and cloud clipboard, and are cleared
-  after 30 seconds. Auto-paste copies too, so a paste that misses is one Ctrl+V
+  after 30 seconds (10 seconds to 5 minutes in Settings). Auto-paste copies too, so a paste that misses is one Ctrl+V
   away.
 
 ### Notes

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
+  clearTime,
   copy,
   errorCode,
   errorText,
@@ -160,7 +161,10 @@ export function SearchView({ active, focusKey, onLocked, onShowShortcuts, hotkey
     } else if (event.key === "Enter" && item) {
       event.preventDefault();
       if (event.ctrlKey) {
-        void run(() => copy(item.key, false, query), `Copied ${item.key} · clears in 30 s`);
+        void run(async () => {
+          const seconds = await copy(item.key, false, query);
+          setNotice(`Copied ${item.key} · clears in ${clearTime(seconds)}`);
+        });
       } else if (event.shiftKey !== enterPastes) {
         void run(() => pasteValue(item.key, query));
       } else {

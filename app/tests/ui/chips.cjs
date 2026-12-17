@@ -38,7 +38,7 @@ const stub = () => {
           if (window.__locked) locked();
           if (!keys.includes(args.key)) throw { code: "notFound", message: "no such item" };
           window.__copied.push(args.key);
-          return null;
+          return 30;
         default: return null;
       }
     },
@@ -114,7 +114,7 @@ const noteText = (page) => page.evaluate(() => [...document.querySelectorAll(".c
   await page.locator(".key-chip", { hasText: "acme.prod.host" }).click();
   await page.waitForTimeout(100);
   check("clicking a chip copies its value", (await page.evaluate(() => window.__copied)).join() === "acme.prod.host" &&
-    (await page.locator(".notes-view .status").innerText()) === "Copied the value of acme.prod.host.");
+    (await page.locator(".notes-view .status").innerText()) === "Copied the value of acme.prod.host · clears in 30 s.");
 
   await page.waitForTimeout(700);
   const saved = await page.evaluate(() => window.__writes.at(-1) ?? "");

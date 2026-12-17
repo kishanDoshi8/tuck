@@ -38,7 +38,7 @@ const stub = (label) => {
         case "get_settings":
           return { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [],
             unlockPreset: "balanced", showKeyTips: true, startWithWindows: true, vaultPath: "C:\\fake\\vault-file",
-            notesPath: "C:\\fake\\notes", runningVaultPath: "C:\\fake\\vault-file", helloAvailable: false };
+            notesPath: "C:\\fake\\notes", runningVaultPath: "C:\\fake\\vault-file", helloAvailable: false, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300] };
         case "list_items": return { filters: [], items: [] };
         default: return null;
       }

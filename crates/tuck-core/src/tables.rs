@@ -88,6 +88,14 @@ pub const ABBREVIATIONS: &[AbbreviationRow] = &[
     },
 ];
 
+/// Choices for how long a copied value stays on the clipboard, in seconds
+/// (docs/SPEC.md, "Retrieval and clipboard hygiene"). There is no "never":
+/// clearing is part of clipboard hygiene, so a value always leaves.
+pub const CLIPBOARD_CLEAR_CHOICES: &[u32] = &[10, 15, 30, 60, 120, 300];
+
+/// The clear time when none is set, or the one set is not a choice.
+pub const DEFAULT_CLIPBOARD_CLEAR: u32 = 30;
+
 /// Field names typical for a value's type, suggested after a parent and a
 /// `.` when saving (docs/decisions/0009). `kind` is the type's filter name
 /// (`url` for `url:`); `secret_only` rows apply only to secret values.

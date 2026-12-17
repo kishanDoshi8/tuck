@@ -62,8 +62,13 @@ export const lock = () => invoke<void>("lock");
 export const search = (query: string) => invoke<SearchResults>("search", { query });
 /** Enter (close = true) or Ctrl+Enter (close = false). `query`, from the
  * search results only, records a pick so the item ranks higher next time. */
+/** Resolves to the seconds the value stays on the clipboard. */
 export const copy = (key: string, close: boolean, query?: string) =>
-  invoke<void>("copy", { key, close, query: query ?? null });
+  invoke<number>("copy", { key, close, query: query ?? null });
+
+/** "30 s", "2 min": the clipboard clear time, for "clears in …". */
+export const clearTime = (seconds: number) =>
+  seconds < 60 ? `${seconds} s` : `${seconds / 60} min`;
 export const unlockWithHello = () => invoke<boolean>("unlock_with_hello");
 /** Shift+Enter: copies, then pastes into the previous window. `query` records
  * a pick, as for `copy`. */
@@ -275,6 +280,9 @@ export interface Settings {
   /** The vault open now. */
   runningVaultPath: string;
   helloAvailable: boolean;
+  /** From the vault; null while it is locked. */
+  clipboardClearSeconds: number | null;
+  clipboardClearChoices: number[];
 }
 
 export const getSettings = () => invoke<Settings>("get_settings");
@@ -289,6 +297,7 @@ export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips
 export const setReadSelection = (on: boolean) => invoke<void>("set_read_selection", { on });
 export const setEnterPastes = (on: boolean) => invoke<void>("set_enter_pastes", { on });
 export const forgetSearchHistory = () => invoke<void>("forget_search_history");
+export const setClipboardClear = (seconds: number) => invoke<void>("set_clipboard_clear", { seconds });
 
 /** One row of the abbreviation table (docs/decisions/0011). */
 export interface AbbreviationRow {

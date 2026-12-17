@@ -40,7 +40,7 @@ NOTES FOR THE ROUGH STUFF
 
 SECRETS STAY SECRET
 • Everything you save goes into one encrypted file on your PC, in the open KeePass (KDBX 4) format, with rolling backups.
-• Values you copy stay out of Windows clipboard history and cloud clipboard, and are cleared after 30 seconds.
+• Values you copy stay out of Windows clipboard history and cloud clipboard, and are cleared after 30 seconds, or the time you choose.
 • By default it locks when Windows locks or sleeps, and Windows Hello can unlock it again.
 • No account, no cloud, no telemetry. tuck has no network code at all.
 

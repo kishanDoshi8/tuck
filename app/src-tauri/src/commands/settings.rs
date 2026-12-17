@@ -43,6 +43,11 @@ pub struct Settings {
     running_vault_path: String,
     /// Windows Hello is set up, so presets with quick unlock can use it.
     hello_available: bool,
+    /// Seconds a copied value stays on the clipboard, from the vault; `None`
+    /// while it is locked.
+    clipboard_clear_seconds: Option<u32>,
+    /// The choices for it.
+    clipboard_clear_choices: &'static [u32],
 }
 
 /// Everything the settings page shows, as in use now.
@@ -73,6 +78,11 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         notes_path: state.notes_path()?.display().to_string(),
         running_vault_path: state.vault_path.display().to_string(),
         hello_available: state.hello_available,
+        clipboard_clear_seconds: state
+            .vault()?
+            .as_ref()
+            .map(tuck_core::store::Vault::clipboard_clear_seconds),
+        clipboard_clear_choices: tables::CLIPBOARD_CLEAR_CHOICES,
     })
 }
 
@@ -175,6 +185,25 @@ pub async fn forget_search_history(state: State<'_, AppState>) -> CommandResult<
     vault.forget_picks();
     vault.save_usage()?;
     Ok(())
+}
+
+/// Sets how long a copied value stays on the clipboard. Stored in the vault
+/// (it is about the data, so it travels with the file), with a full save.
+/// Copies already made keep the time they were made with.
+#[tauri::command]
+pub async fn set_clipboard_clear(state: State<'_, AppState>, seconds: u32) -> CommandResult<()> {
+    let mut guard = state.vault()?;
+    let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+    vault.change_and_save(|vault| {
+        if vault.set_clipboard_clear_seconds(seconds) {
+            Ok(())
+        } else {
+            Err(CommandError::new(
+                ErrorCode::InvalidInput,
+                format!("{seconds} seconds is not one of the choices"),
+            ))
+        }
+    })
 }
 
 /// A built-in row of the abbreviation table, as Settings shows it.
