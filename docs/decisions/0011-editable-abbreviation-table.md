@@ -1,6 +1,6 @@
 # 0011. Editing the abbreviation table
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16
 
 ## Context

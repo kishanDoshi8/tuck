@@ -289,6 +289,41 @@ export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips
 export const setReadSelection = (on: boolean) => invoke<void>("set_read_selection", { on });
 export const setEnterPastes = (on: boolean) => invoke<void>("set_enter_pastes", { on });
 export const forgetSearchHistory = () => invoke<void>("forget_search_history");
+
+/** One row of the abbreviation table (docs/decisions/0011). */
+export interface AbbreviationRow {
+  /** What you type, such as `pw`. */
+  shorts: string[];
+  /** The words it stands for in keys, such as `password`. */
+  expansions: string[];
+  /** Key words from this row make new items secret. */
+  secret: boolean;
+}
+
+export interface BuiltInAbbreviation extends AbbreviationRow {
+  id: string;
+  on: boolean;
+  /** Added in a version newer than the table's last save. */
+  new: boolean;
+}
+
+export interface AbbreviationTable {
+  builtIn: BuiltInAbbreviation[];
+  rows: AbbreviationRow[];
+  /** The stored table could not be read; the built-in one is in use. */
+  unreadable: boolean;
+}
+
+/** Why one of your rows cannot be saved; `row` indexes the rows sent. */
+export interface RowProblem {
+  row: number;
+  message: string;
+}
+
+export const abbreviationTable = () => invoke<AbbreviationTable>("abbreviation_table");
+/** Saves the table, or returns what is wrong with it (nothing saved then). */
+export const saveAbbreviations = (off: string[], rows: AbbreviationRow[]) =>
+  invoke<RowProblem[]>("save_abbreviations", { table: { off, rows } });
 export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });

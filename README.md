@@ -49,10 +49,10 @@ postgers pw      -> close match: postgres.local.password
 ```
 
 You don't need to remember your own names: search also matches abbreviations
-(`pw`, `tok`, `cid`), types and comments. When it finds little, a **Close
-matches** section lists items that are one typo away, or that use a shorter
-word (`production` finds `stripe.prod.secret_key`), so a search is never a dead
-end.
+(`pw`, `tok`, `cid`; add your own, such as `stg` for staging, in Settings), types
+and comments. When it finds little, a **Close matches** section lists items
+that are one typo away, or that use a shorter word (`production` finds
+`stripe.prod.secret_key`), so a search is never a dead end.
 
 **Notes.** Press **Ctrl+Alt+N** for a scratchpad: rough steps, a half-finished
 command, a list of hosts. It saves as you type, as plain Markdown files. Paste a
@@ -84,7 +84,7 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 
 ### Finding
 
-- Per-segment fuzzy search with a built-in abbreviation table.
+- Per-segment fuzzy search with an abbreviation table you can extend.
 - Filters by type (`ip:`, `url:`), secrets (`*`), expiry (`@`) and alias (`#billing`).
 - Secrets are masked in results; Ctrl+R reveals one for 10 seconds.
 - Expired items are dimmed, never deleted automatically.
@@ -221,8 +221,7 @@ close matches when you mistype (`postgers`) or use another word (`production` fo
 `prod`), and the save box suggests the names your vault already uses. The save
 hotkey also takes the selected text, without copying it first.
 
-Next, if people want it: splitting JSON and `.env` values into items, an editable
-abbreviation table, templates, import and export (`.env`, CSV), a `tuck find` CLI,
+Next, if people want it: splitting JSON and `.env` values into items, templates, import and export (`.env`, CSV), a `tuck find` CLI,
 macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or comment
 on the [issues](https://github.com/kishanDoshi8/tuck/issues).
 

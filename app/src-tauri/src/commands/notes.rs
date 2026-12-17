@@ -138,7 +138,7 @@ pub fn check_paste(state: State<'_, AppState>, text: &str) -> Option<PastedSecre
         .vault
         .lock()
         .ok()
-        .and_then(|vault| vault.as_ref().and_then(|vault| vault.abbreviations().ok()));
+        .and_then(|vault| vault.as_ref().map(tuck_core::store::Vault::abbreviations));
     let abbreviations = from_vault.unwrap_or_default();
     secret_in_paste(text, &abbreviations).map(|found| PastedSecret {
         value: found.value.to_string(),

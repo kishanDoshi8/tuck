@@ -83,7 +83,7 @@ pub fn search(state: State<'_, AppState>, query: &str) -> CommandResult<SearchRe
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
     let query = parse_query(query)?;
-    let abbreviations = vault.abbreviations()?;
+    let abbreviations = vault.abbreviations();
     let picks = vault.picks();
     let entries = vault.entries();
 

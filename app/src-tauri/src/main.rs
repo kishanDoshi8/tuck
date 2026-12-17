@@ -140,6 +140,8 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_notes_formatting,
             commands::settings::set_enter_pastes,
             commands::settings::forget_search_history,
+            commands::settings::abbreviation_table,
+            commands::settings::save_abbreviations,
             commands::settings::set_vault_path,
             commands::settings::set_notes_path,
             commands::settings::set_start_with_windows,

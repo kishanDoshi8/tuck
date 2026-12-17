@@ -7,6 +7,22 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Settings: edit the abbreviation table. Search, Abbreviations, Edit…
+  lists the built-in rows (pw for password, db for database, ...) and
+  your own. Add the words your vault uses (stg for staging, prod for
+  production), mark a word secret so keys with it are saved as secrets,
+  turn a built-in row off or copy it to change it, and try a word to see
+  what it finds. Search, close matches, save suggestions and the secrets
+  nudge use the table at once. Built-in rows added in later versions still
+  arrive, marked new (docs/decisions/0011).
+
+### Fixed
+
+- A damaged abbreviation table in the vault no longer stops search and
+  saving: the built-in table is used instead.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

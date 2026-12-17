@@ -146,7 +146,7 @@ pub fn check_save(
 ) -> CommandResult<SaveCheck> {
     let guard = state.vault()?;
     let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
-    let abbreviations = vault.abbreviations()?;
+    let abbreviations = vault.abbreviations();
     let kind = detect(value);
 
     let mut check = SaveCheck {
@@ -234,7 +234,7 @@ pub async fn save_item(
     {
         let mut guard = state.vault()?;
         let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-        let abbreviations = vault.abbreviations()?;
+        let abbreviations = vault.abbreviations();
         let kind = detect(&value);
         let mut entry = Entry::new(
             request.key.clone(),

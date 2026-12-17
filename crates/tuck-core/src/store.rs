@@ -36,7 +36,7 @@ use keepass::error::DatabaseKeyError;
 use keepass::{Database, DatabaseKey, DatabaseVersion};
 use zeroize::Zeroizing;
 
-use crate::abbrev::Abbreviations;
+use crate::abbrev::{AbbreviationSettings, Abbreviations};
 use crate::detect::{ValueKind, detect};
 use crate::key::Key;
 use crate::parse::LATEST_TIME_SECONDS;
@@ -540,13 +540,15 @@ impl Vault {
         self.unsaved_usage
     }
 
-    /// The abbreviation table stored in the vault, or the built-in defaults
-    /// if none has been saved.
+    /// The user's changes to the abbreviation table (docs/decisions/0011):
+    /// `Ok(None)` if none were ever saved.
     ///
     /// # Errors
     ///
-    /// [`StoreError::Settings`] if the stored table is not valid.
-    pub fn abbreviations(&self) -> Result<Abbreviations, StoreError> {
+    /// [`StoreError::Settings`] if the stored table cannot be read (written
+    /// by a newer version, or edited by hand). Search and save use
+    /// [`Vault::abbreviations`], which falls back to the built-in table.
+    pub fn abbreviation_settings(&self) -> Result<Option<AbbreviationSettings>, StoreError> {
         let stored = self
             .db
             .meta
@@ -554,20 +556,33 @@ impl Vault {
             .get(SETTING_ABBREVIATIONS)
             .and_then(|item| item.value.as_ref());
         match stored {
-            Some(CustomDataValue::String(json)) => {
-                Ok(Abbreviations::new(serde_json::from_str(json)?))
-            }
-            _ => Ok(Abbreviations::default()),
+            Some(CustomDataValue::String(json)) => Ok(Some(AbbreviationSettings::from_json(json)?)),
+            _ => Ok(None),
         }
     }
 
-    /// Stores `table` in the vault (saved with the next [`Vault::save`]).
+    /// The abbreviation table in use: the built-in rows with the user's
+    /// changes. A stored table that cannot be read is ignored, never an
+    /// error: it must not stop search or save (Settings says so instead).
+    pub fn abbreviations(&self) -> Abbreviations {
+        match self.abbreviation_settings() {
+            Ok(Some(settings)) => Abbreviations::from_settings(&settings),
+            _ => Abbreviations::default(),
+        }
+    }
+
+    /// Stores the user's changes to the abbreviation table (saved with the
+    /// next [`Vault::save`]). Check them with
+    /// [`AbbreviationSettings::problems`] first.
     ///
     /// # Errors
     ///
     /// [`StoreError::Settings`] if the table cannot be serialized.
-    pub fn set_abbreviations(&mut self, table: &Abbreviations) -> Result<(), StoreError> {
-        let json = serde_json::to_string(table.rows())?;
+    pub fn set_abbreviation_settings(
+        &mut self,
+        settings: &AbbreviationSettings,
+    ) -> Result<(), StoreError> {
+        let json = settings.to_json()?;
         self.db.meta.custom_data.insert(
             SETTING_ABBREVIATIONS.to_string(),
             CustomDataItem {
@@ -1784,18 +1799,44 @@ mod tests {
     fn abbreviations_are_stored_in_the_vault() {
         let dir = TestDir::new("abbreviations");
         let mut vault = create(&dir);
-        assert_eq!(vault.abbreviations().unwrap(), Abbreviations::default());
+        assert_eq!(vault.abbreviations(), Abbreviations::default());
+        assert_eq!(vault.abbreviation_settings().unwrap(), None);
 
-        let table = Abbreviations::new(vec![Abbreviation {
-            shorts: vec![String::from("pg")],
-            expansions: vec![String::from("postgres")],
-            secret: false,
-        }]);
-        vault.set_abbreviations(&table).unwrap();
+        let settings = AbbreviationSettings::saved(
+            vec![String::from("email")],
+            vec![Abbreviation {
+                shorts: vec![String::from("pg")],
+                expansions: vec![String::from("postgres")],
+                secret: false,
+            }],
+        );
+        vault.set_abbreviation_settings(&settings).unwrap();
         vault.save().unwrap();
 
         let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
-        assert_eq!(reopened.abbreviations().unwrap(), table);
+        assert_eq!(
+            reopened.abbreviation_settings().unwrap(),
+            Some(settings.clone())
+        );
+        assert_eq!(
+            reopened.abbreviations(),
+            Abbreviations::from_settings(&settings)
+        );
+    }
+
+    #[test]
+    fn an_unreadable_abbreviation_table_falls_back_to_the_built_in_one() {
+        let dir = TestDir::new("abbreviations-unreadable");
+        let mut vault = create(&dir);
+        vault.db.meta.custom_data.insert(
+            SETTING_ABBREVIATIONS.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(r#"{"version":9}"#.into())),
+                last_modification_time: None,
+            },
+        );
+        assert!(vault.abbreviation_settings().is_err());
+        assert_eq!(vault.abbreviations(), Abbreviations::default());
     }
 
     #[test]

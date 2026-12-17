@@ -24,6 +24,7 @@ import {
   type Settings,
   type UnlockPreset,
 } from "../shared/api";
+import { AbbreviationsEditor } from "./AbbreviationsEditor";
 
 const PRESETS: { id: UnlockPreset; name: string; text: string }[] = [
   {
@@ -43,14 +44,25 @@ const PRESETS: { id: UnlockPreset; name: string; text: string }[] = [
   },
 ];
 
-export function SettingsPage() {
+interface Props {
+  /** Unsaved edits in the abbreviation table, for the window's guard. */
+  onDirty: (dirty: boolean) => void;
+}
+
+export function SettingsPage({ onDirty }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState("");
+  // The abbreviation table opens in place of the page.
+  const [editingAbbreviations, setEditingAbbreviations] = useState(false);
 
   const reload = () => getSettings().then(setSettings, (e) => setError(errorText(e)));
   useEffect(() => {
     void reload();
   }, []);
+
+  if (editingAbbreviations) {
+    return <AbbreviationsEditor onClose={() => setEditingAbbreviations(false)} onDirty={onDirty} />;
+  }
 
   if (!settings) {
     return <section className="details settings">{error && <p className="status-error">{error}</p>}</section>;
@@ -122,6 +134,20 @@ export function SettingsPage() {
             Enter pastes into the app you came from and Shift+Enter copies. Off: the other way
             round. Pasting also copies, so if a paste misses, Ctrl+V still works.
           </Toggle>
+          <SettingRow
+            label="Abbreviations"
+            help={
+              <>
+                Short forms search understands, like <code>pw</code> for password. Add your own,
+                such as <code>stg</code> for staging.
+              </>
+            }
+            control={
+              <button type="button" className="button" onClick={() => setEditingAbbreviations(true)}>
+                Edit…
+              </button>
+            }
+          />
           <SearchHistoryRow />
         </SettingsSection>
 
