@@ -149,15 +149,19 @@ All values shown are fake.
 
 ![Save: a kubectl command from the clipboard named k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/02-save.png)
 
-![Notes: a "Deploy staging" note with numbered steps, marked Not encrypted](docs/screenshots/03-notes.png)
+![Close matches: the typo "postgers pw" lists both postgres passwords under a Close matches heading](docs/screenshots/03-close-matches.png)
 
-![A password pasted into a note: a bar says it looks like a secret and offers to move it to the vault](docs/screenshots/04-secret-in-note.png)
+![Notes: a "Deploy staging" note with numbered steps, marked Not encrypted](docs/screenshots/04-notes.png)
 
-![A pinned note in its own window, listing host IP addresses](docs/screenshots/05-pinned-note.png)
+![A password pasted into a note: a bar says it looks like a secret and offers to move it to the vault](docs/screenshots/05-secret-in-note.png)
 
-![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/06-filter.png)
+![A pinned note in its own window, listing host IP addresses](docs/screenshots/06-pinned-note.png)
 
-![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and dates on the right](docs/screenshots/07-manage.png)
+![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/07-filter.png)
+
+![The management window: a tree of keys on the left, the selected item's value, type, aliases, comment and dates on the right](docs/screenshots/08-manage.png)
+
+![Key suggestions while saving: typing acme.prod. suggests the fields acme.staging already has, and acme.prod.url for a URL value](docs/screenshots/09-suggestions.png)
 
 ## Install
 
