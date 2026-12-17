@@ -29,6 +29,7 @@ SAVE IN TWO SECONDS
 FIND IN THREE
 • Type a few letters of each part of the name, in any order: pw postgres finds postgres.local.password.
 • It learns which item you pick, and a typo still finds it.
+• Teach it your own short words: stg for staging, prod for production.
 • Filter by type (ip:, url:), by secrets (*) or by what expires (@).
 
 NOTES FOR THE ROUGH STUFF
@@ -94,15 +95,12 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.5.0:
+Draft for 0.6.0:
 
 ```
-Search learns what you pick: the item you chose for the same words comes first next time.
-Typos and other words still find things: a Close matches section shows items one letter off, or saved under a shorter word (prod for production).
-Words in any order (pw postgres) now rank as well as the full name.
-The save box suggests the names your vault already uses, and the fields related items have.
-The save hotkey takes the selected text, without copying it first.
-Settings are regrouped, with a plain sentence for each, and Enter can paste instead of copy.
+Edit the abbreviation table in Settings: add your own short words (stg for staging), mark a word secret, turn a built-in row off, and try a word to see what it finds.
+Choose how long a copied value stays on the clipboard, from 10 seconds to 5 minutes. Copy messages say the time.
+A damaged abbreviation table no longer stops search or saving.
 ```
 
 ## GitHub repository "About"

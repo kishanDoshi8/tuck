@@ -220,21 +220,18 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-0.5.0 made search smarter: it learns which item you pick for which words, lists
-close matches when you mistype (`postgers`) or use another word (`production` for
-`prod`), and the save box suggests the names your vault already uses. The save
-hotkey also takes the selected text, without copying it first.
+0.6.0 lets you edit the abbreviation table: add the words your vault uses
+(`stg` for staging), mark a word secret, or turn a built-in row off. You also
+choose how long copied values stay on the clipboard (10 seconds to 5 minutes).
 
 Next (tentative):
 
-- **0.6.0:** edit the abbreviation table (`stg` for staging); choose how long
-  copied values stay on the clipboard.
-- **0.7.0:** export a branch as `.env` lines, JSON or CSV, and import them; pick
-  or move the vault file and notes folder with a file picker.
+- **0.7.0:** pick or move the vault file and notes folder with a file picker.
 - **0.8.0:** remove saved values from Win+V history; opt-in auto-delete of
   expired items.
-- **Later:** drag and drop and bulk edits; macOS. Further off: templates,
-  splitting JSON and `.env` values into items.
+- **Later:** export a branch as `.env` lines, JSON or CSV, and import them; drag
+  and drop and bulk edits; macOS. Further off: templates, splitting JSON and
+  `.env` values into items.
 
 Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or comment on the
 [issues](https://github.com/kishanDoshi8/tuck/issues).
