@@ -153,7 +153,7 @@ The search hotkey opens a single search box. A query is a few letters of each pa
 | `billing` | Items whose key, alias or comment contains "billing" |
 | `#billing` | Only items with an alias starting with "billing" |
 
-In the search box, `type:` is the only use of `:`. The `*`, `@` and `#` symbols act as filters, mirroring their meaning when saving. `#name` keeps items with an alias that starts with `name`, ignoring case, so the list narrows while it is typed; several `#` filters must all match. A `#` alone does nothing, and `#` before text that cannot be an alias (`#a,b`) is an ordinary term. Plain `billing` still finds aliases too, so the filter is only for narrowing. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `env:` is reserved for a later environment filter, which is why `.env` values filter as `dotenv:`.
+In the search box, `type:` is the only use of `:`. The `*`, `@` and `#` symbols act as filters, mirroring their meaning when saving. `#name` keeps items with an alias that starts with `name`, ignoring case, so the list narrows while it is typed; several `#` filters must all match. A `#` alone does nothing, and `#` before text that cannot be an alias (`#a,b`) is an ordinary term. Plain `billing` still finds aliases too, so the filter is only for narrowing. Several terms must all match; several type filters mean any of those types. A word followed by `:` that is not a type filter (`foo:`) is reported as an unknown filter instead of matching nothing; other text with `:`, such as `203.0.113.10:5432` or a pasted URL (`https://example.com/login`, anything with `://`), is an ordinary term. `.env` values filter as `dotenv:`; an `env:` environment filter was planned and dropped (environments are key segments, so `prod` finds them), and `dotenv:` stays as it is.
 
 With an empty query the popup shows a short hint (words in any order, and the filters), and filters in the query show as chips in the search bar.
 
@@ -377,40 +377,47 @@ The code will not be independently audited at launch; `SECURITY.md` says so plai
 
 ## Scope: v1 vs later
 
-v1 is the smallest version that replaces the user's current files and notes for these values. Everything else waits.
+v1 is the smallest version that replaces the user's current files and notes for these values. Everything else waits. Versions after the latest release are tentative: they say what comes next and in which order, not a date. Issue numbers refer to the GitHub issues.
 
 | Feature | Version | Notes |
 | --- | --- | --- |
 | Quick save (select or copy, hotkey, key, Enter) | v1 | Selection through UI Automation since 0.5.0 |
-| JSON and `.env` values split into child items | v2 | May be dropped if it adds more complexity than it saves |
+| JSON and `.env` values split into child items (#10) | Far future | Not planned soon; may be dropped if it adds more complexity than it saves |
 | Dotted keys and per-segment fuzzy search | v1 |  |
 | Abbreviation table with secret-by-default names | v1 | Built-in defaults |
-| Editing the abbreviation table | 0.6.0 | Settings, Search, Abbreviations ([ADR 0011](decisions/0011-editable-abbreviation-table.md)) |
+| Editing the abbreviation table (#9) | 0.6.0 | Settings, Search, Abbreviations ([ADR 0011](decisions/0011-editable-abbreviation-table.md)) |
+| Setting for the clipboard clear time (#21) | 0.6.0 | Settings, Security: 10 s to 5 min, 30 s by default |
+| Import and export (#17) | 0.7.0 | Export a branch as `.env` lines, JSON or CSV; import the same and KeePass-style CSV ([ADR 0012](decisions/0012-import-and-export.md)) |
+| Choose or move the vault file and the notes folder with a file or folder picker (#8) | 0.7.0 | Instead of typing a path. Moving the vault also moves its backups. The Windows dialog through the `windows` crate (already a dependency), or `tauri-plugin-dialog` if approved |
 | Deterministic type detection and `type:` filter | v1 | Including IP with port |
 | `*`, `!` and `@` modifiers; JWT auto-expiry; expired items dimmed | v1 |  |
 | Masked secrets in the dropdown | v1 |  |
 | Encrypted KDBX vault, master password, auto-lock | v1 |  |
 | Clipboard history exclusion, auto-clear, auto-paste | v1 |  |
-| Remove quick-saved values from Win+V history | v2 | Needs an STA thread; see "Clipboard history on save" |
+| Remove quick-saved values from Win+V history (#11) | 0.8.0 | A time-boxed spike first: needs an STA thread; see "Clipboard history on save" |
+| Delete expired items automatically, opt-in per item (#24) | 0.8.0 | Off by default: expired items are kept, as "Expiry behavior" explains |
 | Edit and delete (Ctrl+O from the popup opens the management window on the item); management window (tree, edit, settings, hotkeys) | v1 |  |
 | Start with Windows, single running copy, error log | v1 | See "Running in the background" |
-| In-app updates | Later | Needs network access; comes with sync, if ever. Until then, new versions come from GitHub Releases or a package manager |
-| Templates with Tab-through blanks | Later | Explicit template type at save time; placeholders written as `{{name}}` |
-| Inline `;` template filling | Later | Positional and named (`;database=x`) |
-| Templates that reference vault fields | Later | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
+| In-app updates (#12) | Parked | Needs network access; comes with sync, if ever. Until then, new versions come from the Microsoft Store, GitHub Releases or a package manager |
+| Templates with Tab-through blanks (#14) | Far future | Explicit template type at save time; placeholders written as `{{name}}` |
+| Inline `;` template filling | Far future | Positional and named (`;database=x`) |
+| Templates that reference vault fields | Far future | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
 | `#` aliases when saving and the `#` alias filter | 0.4.0 | No separate tags ([ADR 0006](decisions/0006-aliases-not-tags.md)) |
-| `env:` (environment, e.g. `env:prod`) filter | Later | `.env`-style values use `dotenv:` so `env:` stays free |
-| Drag-and-drop reorganizing and bulk edits | Later | Built on dotted keys |
-| Export to Postman environment and `.env` | Later | Good first contributor issue |
-| Import from CSV and `.env` files | Later |  |
-| Optional local AI categorization | Later | Opt-in, never cloud |
-| CLI (`tuck find stripe.sec`) | Later |  |
-| macOS | Later | After Windows v1 |
+| Drag-and-drop reorganizing and bulk edits (#16) | Later | Built on dotted keys |
+| Optional local AI key suggestions (#18) | Parked | Opt-in, never cloud; a large dependency |
+| macOS (#20) | Later | A whole platform layer (hotkeys, clipboard, auto-paste, unlock); after Windows 1.0 |
+| Signed installer (#13) | Store now | The Microsoft Store signs its builds; the GitHub installer gets signed through SignPath once the project is eligible. No paid certificate |
 | Popup views: Search and Save, Ctrl+Tab, short legends with a Ctrl+/ shortcut list, save and add another | 0.3.0 | See "Popup views" |
 | Notes: plain `.md` files, autosave, list, secrets nudge, Ctrl+Alt+N | 0.3.0 | See "Notes"; ADR 0005 |
 | Pinned notes: a note in its own window, in Alt+Tab and the taskbar, reopened at start where it was | 0.3.0 | See "Notes", Pinning |
 | Markdown formatting in notes (marks hidden), list, checkbox and code block helpers | 0.4.0 | Line by line, no Markdown parser |
 | Vault keys in notes shown as chips | 0.4.0 | A key written in a note stands out and can be copied from there |
+
+**Dropped** (reopen if a real need shows up):
+
+- **A `tuck find` command-line tool (#19):** no use case the popup does not cover, and it would need a way to unlock from a terminal.
+- **Install for all users (#25):** per-user install is enough until someone needs a machine-wide one.
+- **An `env:` filter (`env:prod`):** environments are key segments, so `prod` on its own already finds them.
 
 ## Decisions and open questions
 

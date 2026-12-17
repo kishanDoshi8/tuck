@@ -221,9 +221,19 @@ close matches when you mistype (`postgers`) or use another word (`production` fo
 `prod`), and the save box suggests the names your vault already uses. The save
 hotkey also takes the selected text, without copying it first.
 
-Next, if people want it: splitting JSON and `.env` values into items, templates, import and export (`.env`, CSV), a `tuck find` CLI,
-macOS. Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or comment
-on the [issues](https://github.com/kishanDoshi8/tuck/issues).
+Next (tentative):
+
+- **0.6.0:** edit the abbreviation table (`stg` for staging); choose how long
+  copied values stay on the clipboard.
+- **0.7.0:** export a branch as `.env` lines, JSON or CSV, and import them; pick
+  or move the vault file and notes folder with a file picker.
+- **0.8.0:** remove saved values from Win+V history; opt-in auto-delete of
+  expired items.
+- **Later:** drag and drop and bulk edits; macOS. Further off: templates,
+  splitting JSON and `.env` values into items.
+
+Full list in [docs/SPEC.md](docs/SPEC.md#scope-v1-vs-later); vote or comment on the
+[issues](https://github.com/kishanDoshi8/tuck/issues).
 
 ## How it's built
 
