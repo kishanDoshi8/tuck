@@ -387,8 +387,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Abbreviation table with secret-by-default names | v1 | Built-in defaults |
 | Editing the abbreviation table (#9) | 0.6.0 | Settings, Search, Abbreviations ([ADR 0011](decisions/0011-editable-abbreviation-table.md)) |
 | Setting for the clipboard clear time (#21) | 0.6.0 | Settings, Security: 10 s to 5 min, 30 s by default |
-| Import and export (#17) | 0.7.0 | Export a branch as `.env` lines, JSON or CSV; import the same and KeePass-style CSV ([ADR 0012](decisions/0012-import-and-export.md)) |
-| Choose or move the vault file and the notes folder with a file or folder picker (#8) | 0.7.0 | Instead of typing a path. Moving the vault also moves its backups. The Windows dialog through the `windows` crate (already a dependency), or `tauri-plugin-dialog` if approved |
+| Choose or move the vault file and the notes folder with a file or folder picker (#8) | 0.7.0 | Instead of typing a path. Moving the vault also moves its backups. The Windows dialog through the `windows` crate (already a dependency), or `tauri-plugin-dialog` if approved; import and export will reuse it |
 | Deterministic type detection and `type:` filter | v1 | Including IP with port |
 | `*`, `!` and `@` modifiers; JWT auto-expiry; expired items dimmed | v1 |  |
 | Masked secrets in the dropdown | v1 |  |
@@ -404,6 +403,7 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Templates that reference vault fields | Far future | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
 | `#` aliases when saving and the `#` alias filter | 0.4.0 | No separate tags ([ADR 0006](decisions/0006-aliases-not-tags.md)) |
 | Drag-and-drop reorganizing and bulk edits (#16) | Later | Built on dotted keys |
+| Import and export (#17) | Later | Export a branch as `.env` lines, JSON or CSV; import the same and KeePass-style CSV ([ADR 0012](decisions/0012-import-and-export.md)) |
 | Optional local AI key suggestions (#18) | Parked | Opt-in, never cloud; a large dependency |
 | macOS (#20) | Later | A whole platform layer (hotkeys, clipboard, auto-paste, unlock); after Windows 1.0 |
 | Signed installer (#13) | Store now | The Microsoft Store signs its builds; the GitHub installer gets signed through SignPath once the project is eligible. No paid certificate |
