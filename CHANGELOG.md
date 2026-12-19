@@ -7,6 +7,16 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Settings: **Choose…** next to the vault file and the notes folder opens
+  the Windows file or folder dialog, instead of typing a path. A vault file
+  picked or typed is checked to be a KDBX 4 vault before it is used.
+- Settings: **Move…** moves the vault and its backups to another folder
+  (a synced one, say), and tuck keeps using it there at once. Every file is
+  copied and checked before the old ones are deleted, so a failed move
+  changes nothing.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

@@ -226,7 +226,8 @@ choose how long copied values stay on the clipboard (10 seconds to 5 minutes).
 
 Next (tentative):
 
-- **0.7.0:** pick or move the vault file and notes folder with a file picker.
+- **0.7.0:** pick the vault file and notes folder with a file picker, and move the
+  vault and its backups to another folder.
 - **0.8.0:** remove saved values from Win+V history; opt-in auto-delete of
   expired items.
 - **Later:** export a branch as `.env` lines, JSON or CSV, and import them; drag

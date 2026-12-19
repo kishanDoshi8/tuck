@@ -23,7 +23,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -775,6 +775,88 @@ impl Vault {
         Ok(left)
     }
 
+    /// The vault file this vault reads and writes.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Checks that `path` holds a vault tuck can use, from its header only
+    /// (no password needed): for choosing an existing vault file.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Open`] if the file is not a KDBX database;
+    /// [`StoreError::UnsupportedFormat`] for KDBX 3.1 and older; I/O errors.
+    pub fn check_file(path: &Path) -> Result<(), StoreError> {
+        // The version is in the first 12 bytes; reading only a little keeps a
+        // large file picked by mistake from being read whole.
+        let mut header = Vec::new();
+        fs::File::open(path)?.take(64).read_to_end(&mut header)?;
+        match Database::get_version(&mut header.as_slice())? {
+            DatabaseVersion::KDB4(_) => Ok(()),
+            DatabaseVersion::KDB3(_) | DatabaseVersion::KDB2(_) | DatabaseVersion::KDB(_) => {
+                Err(StoreError::UnsupportedFormat)
+            }
+        }
+    }
+
+    /// Moves the vault file and its rolling backups into `folder`, keeping
+    /// their names, and saves there from now on. Every file is copied and
+    /// read back before any original is deleted, so a failed move leaves the
+    /// vault where it was. Returns the originals that could not be deleted
+    /// (a file held by sync or antivirus), for the user to delete.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::AlreadyExists`] if a file with one of the names is in
+    /// `folder` (including the vault's own folder);
+    /// [`StoreError::ChangedOnDisk`] if the vault file changed since it was
+    /// opened or saved; I/O errors. The originals are untouched on error.
+    pub fn move_to(&mut self, folder: &Path) -> Result<Vec<PathBuf>, StoreError> {
+        self.check_unchanged_on_disk()?;
+        let mut sources = vec![self.path.clone()];
+        for number in 1..=BACKUP_COUNT {
+            let backup = backup_path(&self.path, number);
+            if backup.exists() {
+                sources.push(backup);
+            }
+        }
+        let mut moves = Vec::new();
+        for source in sources {
+            let target = folder.join(source.file_name().unwrap_or_default());
+            if target.exists() {
+                return Err(StoreError::AlreadyExists(target));
+            }
+            moves.push((source, target));
+        }
+
+        let mut copied: Vec<PathBuf> = Vec::new();
+        for (index, (source, target)) in moves.iter().enumerate() {
+            match copy_checked(source, target) {
+                // Read again here: the check above was a moment ago.
+                Ok(bytes) if index == 0 && Some(fingerprint(&bytes)) != self.file_fingerprint => {
+                    copied.push(target.clone());
+                    remove_all(&copied);
+                    return Err(StoreError::ChangedOnDisk);
+                }
+                Ok(_) => copied.push(target.clone()),
+                Err(error) => {
+                    remove_all(&copied);
+                    return Err(error.into());
+                }
+            }
+        }
+
+        self.path.clone_from(&moves[0].1);
+        let mut left = Vec::new();
+        for (source, _) in moves {
+            if fs::remove_file(&source).is_err() {
+                left.push(source);
+            }
+        }
+        Ok(left)
+    }
+
     /// Like [`Vault::save`], but keeps the backups as they are. For changes
     /// that only record use (last used, usage count): copying an item many
     /// times must not push real edits out of the rolling backups.
@@ -1093,6 +1175,33 @@ fn rotate_backups(vault: &Path) -> io::Result<()> {
     }
     fs::copy(vault, backup_path(vault, 1))?;
     Ok(())
+}
+
+/// Copies `source` to `target` through a temp file next to it, and reads the
+/// copy back to compare. Returns the bytes copied.
+fn copy_checked(source: &Path, target: &Path) -> io::Result<Vec<u8>> {
+    let bytes = fs::read(source)?;
+    let temp = temp_path(target);
+    let written = write_synced(&temp, &bytes).and_then(|()| fs::rename(&temp, target));
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    if fs::read(target)? != bytes {
+        let _ = fs::remove_file(target);
+        return Err(io::Error::other(format!(
+            "the copy at {} does not match the original",
+            target.display()
+        )));
+    }
+    Ok(bytes)
+}
+
+/// Best effort: undoes the copies of a failed move.
+fn remove_all(paths: &[PathBuf]) {
+    for path in paths {
+        let _ = fs::remove_file(path);
+    }
 }
 
 fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -1780,6 +1889,91 @@ mod tests {
             matches!(result, Err(StoreError::UnsupportedFormat)),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn check_file_accepts_only_kdbx4() {
+        let dir = TestDir::new("check-file");
+        create(&dir);
+        Vault::check_file(&dir.vault_path()).unwrap();
+
+        let kdbx3 = dir.0.join("old.kdbx");
+        let mut header = vec![0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5];
+        header.extend_from_slice(&[0x01, 0x00, 0x03, 0x00]);
+        fs::write(&kdbx3, header).unwrap();
+        assert!(matches!(
+            Vault::check_file(&kdbx3),
+            Err(StoreError::UnsupportedFormat)
+        ));
+
+        let text = dir.0.join("notes.kdbx");
+        fs::write(&text, "not a vault, just text").unwrap();
+        assert!(Vault::check_file(&text).is_err());
+        assert!(Vault::check_file(&dir.0.join("missing.kdbx")).is_err());
+    }
+
+    #[test]
+    fn move_to_moves_the_vault_and_its_backups() {
+        let dir = TestDir::new("move");
+        let mut vault = create(&dir);
+        for _ in 0..2 {
+            vault.save().unwrap();
+        }
+        let target = dir.0.join("moved");
+        fs::create_dir(&target).unwrap();
+
+        let left = vault.move_to(&target).unwrap();
+        assert!(left.is_empty());
+        let moved = target.join("vault.kdbx");
+        assert_eq!(vault.path(), moved);
+        assert!(!dir.vault_path().exists());
+        assert!(backup_path(&moved, 2).exists());
+        assert!(!backup_path(&dir.vault_path(), 1).exists());
+        Vault::open(&moved, PASSWORD).unwrap();
+        Vault::open(&backup_path(&moved, 1), PASSWORD).unwrap();
+
+        // Saves go to the new place, and the file is not seen as changed.
+        vault.save().unwrap();
+        assert!(!dir.vault_path().exists());
+        assert!(backup_path(&moved, 3).exists());
+    }
+
+    #[test]
+    fn move_to_refuses_names_in_use_and_leaves_everything_in_place() {
+        let dir = TestDir::new("move-clash");
+        let mut vault = create(&dir);
+        vault.save().unwrap();
+        let target = dir.0.join("moved");
+        fs::create_dir(&target).unwrap();
+        // Only a backup's name is taken: the vault copy must be undone too.
+        fs::write(backup_path(&target.join("vault.kdbx"), 1), "other file").unwrap();
+
+        assert!(matches!(
+            vault.move_to(&target),
+            Err(StoreError::AlreadyExists(_))
+        ));
+        assert!(matches!(
+            vault.move_to(&dir.0),
+            Err(StoreError::AlreadyExists(_))
+        ));
+        assert_eq!(vault.path(), dir.vault_path());
+        assert!(!target.join("vault.kdbx").exists());
+        vault.save().unwrap();
+    }
+
+    #[test]
+    fn move_to_refuses_a_vault_changed_on_disk() {
+        let dir = TestDir::new("move-changed");
+        let mut vault = create(&dir);
+        fs::write(dir.vault_path(), "changed by another app").unwrap();
+        let target = dir.0.join("moved");
+        fs::create_dir(&target).unwrap();
+        assert!(matches!(
+            vault.move_to(&target),
+            Err(StoreError::ChangedOnDisk)
+        ));
+        assert!(!target.join("vault.kdbx").exists());
+        assert!(dir.vault_path().exists());
     }
 
     #[test]

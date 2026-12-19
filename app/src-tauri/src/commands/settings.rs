@@ -10,14 +10,16 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, Window};
 use tuck_core::abbrev::{Abbreviation, AbbreviationSettings, RowProblem};
+use tuck_core::store::{StoreError, Vault};
 use tuck_core::tables;
 
 use crate::config::set_setting;
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::hotkeys;
 use crate::lock::Preset;
+use crate::platform::dialog::{self, Pick};
 use crate::state::{AppState, Mode};
 
 #[derive(Serialize)]
@@ -76,7 +78,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
         notes_path: state.notes_path()?.display().to_string(),
-        running_vault_path: state.vault_path.display().to_string(),
+        running_vault_path: state.vault_path()?.display().to_string(),
         hello_available: state.hello_available,
         clipboard_clear_seconds: state
             .vault()?
@@ -349,6 +351,147 @@ pub fn set_vault_path(state: State<'_, AppState>, path: &str) -> CommandResult<(
     Ok(())
 }
 
+/// Shows the Windows dialog for an existing vault file, opened in the folder
+/// of the vault in use. Returns the file picked, or `None` when canceled. It
+/// changes nothing: the page then calls `set_vault_path`, which checks it.
+#[tauri::command]
+pub async fn pick_vault_file(
+    window: Window,
+    state: State<'_, AppState>,
+) -> CommandResult<Option<String>> {
+    let start = state.vault_path()?.parent().map(Path::to_path_buf);
+    let kind = Pick::File {
+        filter_name: "KeePass vault (*.kdbx)",
+        pattern: "*.kdbx",
+    };
+    show_dialog(&window, kind, "Choose the vault file", start).await
+}
+
+/// What a folder is picked for, which sets the dialog's title and the folder
+/// it opens in.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderPurpose {
+    /// The notes folder: opens in the one in use.
+    Notes,
+    /// Where to move the vault: opens in the vault's folder.
+    MoveVault,
+}
+
+/// Shows the Windows folder dialog. Returns the folder picked, or `None`
+/// when canceled. It changes nothing by itself.
+#[tauri::command]
+pub async fn pick_folder(
+    window: Window,
+    state: State<'_, AppState>,
+    purpose: FolderPurpose,
+) -> CommandResult<Option<String>> {
+    let (title, start) = match purpose {
+        FolderPurpose::Notes => ("Choose the notes folder", Some(state.notes_path()?)),
+        FolderPurpose::MoveVault => (
+            "Move the vault to this folder",
+            state.vault_path()?.parent().map(Path::to_path_buf),
+        ),
+    };
+    show_dialog(&window, Pick::Folder, title, start).await
+}
+
+/// Runs the dialog off the async workers: it blocks until the user closes it.
+async fn show_dialog(
+    window: &Window,
+    kind: Pick,
+    title: &'static str,
+    start: Option<PathBuf>,
+) -> CommandResult<Option<String>> {
+    let owner = crate::platform::raw_handle(window);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        dialog::pick(owner, kind, title, start.as_deref())
+    })
+    .await
+    .map_err(|e| CommandError::internal(format!("the file dialog failed: {e}")))?
+    .map_err(|e| CommandError::new(ErrorCode::Unavailable, format!("{e:#}")))?;
+    Ok(picked.map(|path| path.display().to_string()))
+}
+
+/// Where the vault is after `move_vault`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedVault {
+    path: String,
+    /// Old files that could not be deleted (held by sync or antivirus),
+    /// for the user to delete.
+    left: Vec<String>,
+}
+
+/// Moves the open vault and its backups into `folder` and uses it there at
+/// once (docs/SPEC.md, "Settings"). Nothing is deleted until every file is
+/// copied and checked; config.json then points to the new place.
+#[tauri::command]
+pub async fn move_vault(state: State<'_, AppState>, folder: String) -> CommandResult<MovedVault> {
+    let invalid = |message: &str| CommandError::new(ErrorCode::InvalidInput, message);
+    let folder = PathBuf::from(folder.trim());
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err(invalid("pick a folder that exists"));
+    }
+    let running = state.vault_path()?;
+    let next = state
+        .next_vault_path
+        .lock()
+        .map_err(|_| CommandError::internal("settings lock poisoned"))?
+        .clone();
+    if next != running {
+        return Err(invalid(
+            "another vault file is chosen for the next start; restart tuck or choose this one again first",
+        ));
+    }
+    let old_folder = running
+        .parent()
+        .ok_or_else(|| CommandError::internal("the vault path has no folder"))?
+        .to_path_buf();
+    if same_folder(&old_folder, &folder) {
+        return Err(invalid("the vault is already in that folder"));
+    }
+
+    let mut guard = state.vault()?;
+    let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+    let left = vault.move_to(&folder)?;
+    let moved = vault.path().to_path_buf();
+    if let Err(error) = set_setting(
+        &state.config_path,
+        "vault_path",
+        moved.display().to_string().into(),
+    ) {
+        // The next start would look in the old folder: put the files back.
+        return Err(match vault.move_to(&old_folder) {
+            Ok(_) => error.into(),
+            Err(_) => CommandError::internal(format!(
+                "the vault was moved to {}, but the settings file could not be updated ({error:#}); choose that file in Settings",
+                moved.display(),
+            )),
+        });
+    }
+    drop(guard);
+    for slot in [&state.vault_path, &state.next_vault_path] {
+        *slot
+            .lock()
+            .map_err(|_| CommandError::internal("settings lock poisoned"))? = moved.clone();
+    }
+    crate::log::info("vault moved");
+    Ok(MovedVault {
+        path: moved.display().to_string(),
+        left: left.iter().map(|path| path.display().to_string()).collect(),
+    })
+}
+
+/// Compares the folders as Windows resolves them (case, `..`, links), and
+/// as typed when one cannot be resolved.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
 /// Changes the notes folder at once (docs/SPEC.md, "Notes"). Notes already
 /// written stay where they are; the page says so. The folder itself is
 /// created at the first save, but its parent must exist, so a typo is caught.
@@ -404,7 +547,9 @@ pub fn restart(app: AppHandle) -> CommandResult<()> {
 }
 
 /// A full path to a `.kdbx` file in a folder that exists. The file itself
-/// may be missing: tuck then offers to create a vault there.
+/// may be missing: tuck then offers to create a vault there. A file that is
+/// there must be a KDBX 4 vault, so a wrong pick is caught now, not at the
+/// next start.
 fn check_vault_path(text: &str) -> CommandResult<PathBuf> {
     let invalid = |message: &str| CommandError::new(ErrorCode::InvalidInput, message);
     let path = PathBuf::from(text);
@@ -419,6 +564,18 @@ fn check_vault_path(text: &str) -> CommandResult<PathBuf> {
     }
     if !path.parent().is_some_and(Path::is_dir) {
         return Err(invalid("that folder does not exist"));
+    }
+    if path.exists() {
+        match Vault::check_file(&path) {
+            Ok(()) => {}
+            Err(error @ StoreError::UnsupportedFormat) => return Err(error.into()),
+            Err(StoreError::Io(error)) => {
+                return Err(CommandError::internal(format!(
+                    "cannot read that file: {error}"
+                )));
+            }
+            Err(_) => return Err(invalid("that file is not a KeePass vault")),
+        }
     }
     Ok(path)
 }
@@ -436,5 +593,30 @@ mod tests {
         assert!(check_vault_path(&dir.join("vault.txt").display().to_string()).is_err());
         let missing = dir.join("tuck-no-such-folder").join("vault.kdbx");
         assert!(check_vault_path(&missing.display().to_string()).is_err());
+    }
+
+    #[test]
+    fn an_existing_vault_path_must_be_a_vault() {
+        let dir = std::env::temp_dir().join(format!("tuck-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = dir.join("not-a-vault.kdbx");
+        std::fs::write(&text, "just text").unwrap();
+        let error = check_vault_path(&text.display().to_string()).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+        assert!(
+            error.message.contains("not a KeePass vault"),
+            "{}",
+            error.message
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn same_folder_sees_through_dots() {
+        let dir = std::env::temp_dir().join(format!("tuck-same-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        assert!(same_folder(&dir, &dir.join("sub").join("..")));
+        assert!(!same_folder(&dir, &dir.join("sub")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

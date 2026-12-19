@@ -1,6 +1,6 @@
 // Settings: the fields of config.json, grouped by what they change (hotkeys,
 // Search, the save box, notes, security, the app). Everything applies at once
-// except the vault path, which applies after a restart.
+// except choosing another vault file, which applies after a restart.
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   changePassword,
@@ -19,12 +19,16 @@ import {
   setStartWithWindows,
   openLogFolder,
   setUnlockPreset,
+  pickFolder,
+  pickVaultFile,
+  moveVault,
   setNotesPath,
   setVaultPath,
   suspendHotkeys,
   type Mode,
   type Settings,
   type UnlockPreset,
+  type MovedVault,
 } from "../shared/api";
 import { AbbreviationsEditor } from "./AbbreviationsEditor";
 
@@ -191,6 +195,12 @@ export function SettingsPage({ onDirty }: Props) {
               label="Notes folder"
               value={settings.notesPath}
               onSave={(path) => apply(() => setNotesPath(path))}
+              onChoose={() =>
+                apply(async () => {
+                  const folder = await pickFolder("notes");
+                  if (folder) await setNotesPath(folder);
+                })
+              }
             />
           </SettingRow>
         </SettingsSection>
@@ -250,13 +260,20 @@ export function SettingsPage({ onDirty }: Props) {
           </Toggle>
           <SettingRow
             label="Vault file"
-            help="The encrypted file that holds your items. A new path is used after a restart."
+            help="The encrypted file that holds your items. Another file is used after a restart; a moved vault at once."
           >
             <PathField
               label="Vault file"
               value={settings.vaultPath}
               onSave={(path) => apply(() => setVaultPath(path))}
+              onChoose={() =>
+                apply(async () => {
+                  const file = await pickVaultFile();
+                  if (file) await setVaultPath(file);
+                })
+              }
             />
+            <MoveVault blocked={restartNeeded} onMoved={() => void reload()} />
             {restartNeeded && (
               <p className="restart">
                 tuck uses <code>{settings.runningVaultPath}</code> until it restarts.
@@ -462,9 +479,12 @@ interface PathFieldProps {
   label: string;
   value: string;
   onSave: (path: string) => Promise<void>;
+  /** Opens the Windows dialog and saves what was picked. */
+  onChoose: () => Promise<void>;
 }
 
-function PathField({ label, value, onSave }: PathFieldProps) {
+/** A path to type or paste, or to pick with Choose…. */
+function PathField({ label, value, onSave, onChoose }: PathFieldProps) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const changed = text.trim() !== value;
@@ -485,7 +505,101 @@ function PathField({ label, value, onSave }: PathFieldProps) {
       <button type="submit" className="button" disabled={!changed}>
         Save
       </button>
+      <button type="button" className="button" aria-label={`Choose the ${label.toLowerCase()}`} onClick={() => void onChoose()}>
+        Choose…
+      </button>
     </form>
+  );
+}
+
+interface MoveVaultProps {
+  /** Another vault is chosen for the next start: moving would mix them up. */
+  blocked: boolean;
+  onMoved: () => void;
+}
+
+/**
+ * Moves the vault and its backups to a folder picked in the Windows dialog,
+ * after a confirmation that names the folder.
+ */
+function MoveVault({ blocked, onMoved }: MoveVaultProps) {
+  const [folder, setFolder] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [moved, setMoved] = useState<MovedVault | null>(null);
+
+  async function pick() {
+    setError("");
+    setMoved(null);
+    try {
+      setFolder(await pickFolder("moveVault"));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function move(target: string) {
+    setError("");
+    setBusy(true);
+    try {
+      setMoved(await moveVault(target));
+      setFolder(null);
+      onMoved();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="move-vault">
+      {folder === null ? (
+        <p className="move-vault-row">
+          <button type="button" className="button" disabled={blocked} onClick={() => void pick()}>
+            Move…
+          </button>
+          <span>
+            {blocked
+              ? "Restart first: another vault file is chosen."
+              : "Move the vault and its backups to another folder, such as a synced one."}
+          </span>
+        </p>
+      ) : (
+        <p className="move-vault-row">
+          <span>
+            Move the vault and its backups to <code>{folder}</code>?
+          </span>
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => void move(folder)}>
+            {busy ? "Moving…" : "Move"}
+          </button>
+          <button type="button" className="button" disabled={busy} onClick={() => setFolder(null)}>
+            Cancel
+          </button>
+        </p>
+      )}
+      {error && <p className="status-error">{error}</p>}
+      {moved && moved.left.length === 0 && (
+        <p className="move-vault-done">
+          Moved to <code>{moved.path}</code>.
+        </p>
+      )}
+      {moved && moved.left.length > 0 && (
+        <div className="status-error">
+          <p>
+            Moved to <code>{moved.path}</code>, but these old files could not be deleted. They are
+            copies of your vault, so delete them yourself:
+          </p>
+          <ul>
+            {moved.left.map((path) => (
+              <li key={path}>
+                <code>{path}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 

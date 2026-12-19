@@ -1085,3 +1085,27 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+.move-vault {
+  margin-top: 10px;
+}
+
+.move-vault-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.move-vault-row code,
+.move-vault-done code {
+  font-family: var(--mono);
+  color: var(--fg);
+}
+
+.move-vault-done {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
