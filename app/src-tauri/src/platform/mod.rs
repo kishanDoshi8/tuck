@@ -1,4 +1,4 @@
-//! Operating system integration: auto-paste key presses, the text selected
+//! Operating system integration: auto-paste key presses, file dialogs, the text selected
 //! in other apps, session lock notifications, Windows Hello, start with
 //! Windows, how tuck was started, the single-instance check, MSIX package
 //! detection and the web view's memory level. All `unsafe` code in the app
@@ -10,6 +10,7 @@
 
 pub mod autostart;
 pub mod autotype;
+pub mod dialog;
 pub mod hello;
 pub mod instance;
 pub mod launch;

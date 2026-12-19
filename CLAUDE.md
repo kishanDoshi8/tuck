@@ -67,7 +67,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     popup.rs, manager.rs, note_window.rs (windows), tray.rs, hotkeys.rs, clipboard.rs,
     lock.rs (unlock policy), config.rs, log.rs (error log), notes.rs (note
     files: plain Markdown outside the vault, ADR 0005)
-    platform/         OS integration (auto-paste, selected text, session lock, Windows
+    platform/         OS integration (auto-paste, selected text, file dialogs, session lock, Windows
                       Hello, start with Windows, single instance); all unsafe code
 docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md
 .claude/              settings, hooks, skills for Claude Code

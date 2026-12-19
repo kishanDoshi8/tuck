@@ -1,6 +1,6 @@
 //! What the app keeps between commands: settings, the open vault, lock
 //! timing and the quick-unlock password. Lock order: `vault` before
-//! `activity`.
+//! `activity` and before `vault_path`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,10 +21,11 @@ use crate::platform::{autostart, selection};
 
 /// Shared state for all commands, managed by Tauri.
 pub struct AppState {
-    /// The vault in use, from config.json at startup. Changing the vault in
-    /// Settings takes effect at the next start (`next_vault_path`). The other
-    /// settings are kept in the fields below, which Settings updates.
-    pub vault_path: PathBuf,
+    /// The vault in use, from config.json at startup. Choosing another vault
+    /// in Settings takes effect at the next start (`next_vault_path`);
+    /// moving the vault changes this at once. The other settings are kept in
+    /// the fields below, which Settings updates.
+    pub vault_path: Mutex<PathBuf>,
     /// Where config.json is, for settings changed while tuck runs.
     pub config_path: PathBuf,
     /// Whether Windows Hello was set up when the app started.
@@ -173,7 +174,7 @@ impl AppState {
             reading_selection: AtomicBool::new(false),
             hello_available: hello::is_available().unwrap_or(false),
             quick_unlock: Mutex::new(None),
-            vault_path: config.vault_path,
+            vault_path: Mutex::new(config.vault_path),
             config_path,
             vault: Mutex::new(None),
             activity: Mutex::new(None),
@@ -212,7 +213,8 @@ impl AppState {
     /// # Errors
     /// When Windows refuses the change (see `autostart::set`).
     pub fn sync_start_with_windows(&self) -> anyhow::Result<()> {
-        let wanted = self.start_with_windows.load(Ordering::Relaxed) && self.vault_path.exists();
+        let wanted = self.start_with_windows.load(Ordering::Relaxed)
+            && self.vault_path().is_ok_and(|path| path.exists());
         autostart::set(wanted).inspect_err(|error| log::error(&format!("{error:#}")))
     }
 
@@ -236,6 +238,14 @@ impl AppState {
     /// second answer would be the clipboard. Hiding the popup drops it.
     pub fn selection(&self) -> Option<Zeroizing<String>> {
         self.selection.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    /// The vault file in use.
+    pub fn vault_path(&self) -> CommandResult<PathBuf> {
+        self.vault_path
+            .lock()
+            .map(|path| path.clone())
+            .map_err(|_| CommandError::internal("settings lock poisoned"))
     }
 
     /// The notes folder in use.

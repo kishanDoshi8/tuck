@@ -104,6 +104,17 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Settings, Security, Clear the clipboard after: choose 10 s. Copy an
       item: the notice says "clears in 10 s" and the clipboard is empty 10
       seconds later. Set it back to 30 s.
+- [ ] Settings, Notes folder, Choose…: the folder dialog opens in the notes
+      folder; pick another: the path changes and a new note is written there.
+      Set it back.
+- [ ] Settings, Vault file, Move…: pick an empty folder, confirm. The vault
+      and its backups are there and gone from the old folder; tuck stays
+      unlocked, saving works, and after a restart it opens from the new place.
+      Move… again to a folder that has a `vault.kdbx`: refused, nothing moved.
+      Move it back.
+- [ ] Settings, Vault file, Choose…: picking a text file renamed to `.kdbx` is
+      refused; picking another vault offers the restart. Choose the old one
+      again.
 - [ ] Settings, Abbreviations, Edit…: add `stg` for `staging`, Ctrl+S. In the
       popup, `demo stg` finds an item under `demo.staging`. Adding `pw` again
       is refused with the reason on the row. Lock and unlock: the row is

@@ -43,16 +43,17 @@ pub fn status(state: State<'_, AppState>) -> CommandResult<Status> {
         .map_err(|_| CommandError::internal("vault lock poisoned"))?
         .is_some();
     let hotkeys = state.hotkeys()?.clone();
+    let vault_path = state.vault_path()?;
     let state_name = if unlocked {
         "unlocked"
-    } else if state.vault_path.exists() {
+    } else if vault_path.exists() {
         "locked"
     } else {
         "noVault"
     };
     Ok(Status {
         state: state_name,
-        vault_path: state.vault_path.display().to_string(),
+        vault_path: vault_path.display().to_string(),
         hotkey_error: hotkeys.error(),
         hotkey: hotkeys.find,
         save_hotkey: hotkeys.save,

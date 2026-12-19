@@ -112,7 +112,8 @@ branch the user types) reads `.env` lines, JSON or tuck's CSV:
 
 Export to file, import from file and issue #8 (choosing or moving the vault
 file and notes folder) all need the Windows file dialogs. They are built once,
-for all three, before this lands.
+for all three: #8 added them (`platform/dialog.rs`, open dialogs for a file or
+a folder); export adds a save dialog next to them.
 
 ## Alternatives considered
 
@@ -155,11 +156,9 @@ for all three, before this lands.
 
 ## Open questions
 
-- **File dialogs:** the Windows dialogs through the `windows` crate (already a
-  dependency; COM calls in `platform/`, more `unsafe` code), or
-  `tauri-plugin-dialog` (the official Tauri plugin; a new dependency to approve,
-  no new `unsafe`). The plugin is less code to own; the decision is the
-  maintainer's.
+- **File dialogs:** settled by #8: the Windows dialogs through the `windows`
+  crate (already a dependency; COM calls in `platform/`), so no new dependency.
+  `tauri-plugin-dialog` stays the alternative if they grow hard to maintain.
 - **API client environment files** (issue #17): a known JSON shape with
   `secret` marked per value. Worth adding as a fourth format once the first
   three exist, if people ask. User-facing text would describe it by kind, not

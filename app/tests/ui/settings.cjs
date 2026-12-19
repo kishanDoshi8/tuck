@@ -24,6 +24,12 @@ const stub = () => {
         case "get_settings": return { ...settings };
         case "set_enter_pastes": settings.enterPastes = args.on; return null;
         case "set_vault_path": settings.vaultPath = args.path; return null;
+        case "set_notes_path": settings.notesPath = args.path; return null;
+        case "pick_vault_file": return "C:\\fake\\picked\\vault-file";
+        case "pick_folder": return args.purpose === "notes" ? "C:\\fake\\picked-notes" : "D:\\fake\\synced";
+        case "move_vault":
+          settings.vaultPath = settings.runningVaultPath = `${args.folder}\\vault-file`;
+          return { path: settings.vaultPath, left: [] };
         case "set_clipboard_clear": settings.clipboardClearSeconds = args.seconds; return null;
         default: return null;
       }
@@ -70,6 +76,22 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   const cleared = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_clipboard_clear").map(([, a]) => a.seconds));
   check("choosing a time saves it", cleared.join() === "120" && (await clear.inputValue()) === "120");
 
+  const notes = page.getByLabel("Notes folder", { exact: true });
+  await page.getByRole("button", { name: "Choose the notes folder" }).click();
+  await page.waitForTimeout(100);
+  check("Choose… sets the notes folder picked", (await notes.inputValue()) === "C:\\fake\\picked-notes");
+
+  const vaultRow = page.locator(".setting", { hasText: "Vault file" });
+  await vaultRow.getByRole("button", { name: "Move…" }).click();
+  check("Move… asks first, naming the folder", (await vaultRow.innerText()).includes("D:\\fake\\synced?"));
+  const movedBefore = await page.evaluate(() => window.__calls.filter(([c]) => c === "move_vault").length);
+  check("nothing moves before Move", movedBefore === 0);
+  await vaultRow.getByRole("button", { name: "Move", exact: true }).click();
+  await page.waitForTimeout(100);
+  check("Move moves it there and says so", (await vaultRow.innerText()).includes("Moved to D:\\fake\\synced\\vault-file")
+    && (await page.getByLabel("Vault file", { exact: true }).inputValue()) === "D:\\fake\\synced\\vault-file"
+    && (await page.locator(".restart").count()) === 0);
+
   const vault = page.getByLabel("Vault file", { exact: true });
   const save = page.locator(".setting", { hasText: "Vault file" }).getByRole("button", { name: "Save" });
   check("Save is off until the path changes", await save.isDisabled());
@@ -77,6 +99,13 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await save.click();
   await page.waitForTimeout(100);
   check("a new vault path offers a restart", (await page.locator(".restart").innerText()).includes("until it restarts"));
+  check("and Move… waits for the restart", await vaultRow.getByRole("button", { name: "Move…" }).isDisabled());
+
+  await page.getByRole("button", { name: "Choose the vault file" }).click();
+  await page.waitForTimeout(100);
+  const chosen = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_vault_path").map(([, a]) => a.path));
+  check("Choose… sets the vault file picked", chosen.at(-1) === "C:\\fake\\picked\\vault-file"
+    && (await vault.inputValue()) === "C:\\fake\\picked\\vault-file");
 
   if (shots) await page.screenshot({ path: `${shots}/settings-dark.png`, fullPage: true });
   await browser.close();

@@ -336,6 +336,18 @@ export const saveAbbreviations = (off: string[], rows: AbbreviationRow[]) =>
 export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });
+/** The Windows file dialog for a vault file; `null` when canceled. Changes nothing. */
+export const pickVaultFile = () => invoke<string | null>("pick_vault_file");
+/** The Windows folder dialog; `null` when canceled. Changes nothing. */
+export const pickFolder = (purpose: "notes" | "moveVault") =>
+  invoke<string | null>("pick_folder", { purpose });
+export interface MovedVault {
+  path: string;
+  /** Old files that could not be deleted, for the user to delete. */
+  left: string[];
+}
+/** Moves the open vault and its backups into `folder`, used there at once. */
+export const moveVault = (folder: string) => invoke<MovedVault>("move_vault", { folder });
 export const setStartWithWindows = (enabled: boolean) =>
   invoke<void>("set_start_with_windows", { enabled });
 export const openLogFolder = () => invoke<void>("open_log_folder");
