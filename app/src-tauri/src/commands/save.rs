@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 use super::items::preview;
 use crate::clipboard;
 use crate::error::{CommandError, CommandResult, ErrorCode};
+use crate::platform::history::{self, Removed};
 use crate::state::AppState;
 
 /// The save box's first value and where it came from.
@@ -211,8 +212,11 @@ pub struct SaveOutcome {
 /// Saves `value` under the key and modifiers in `input`. `overwrite` must be
 /// set to replace an existing item (its aliases and comment are kept, and
 /// `#` aliases are added to them).
-/// `from_clipboard` clears the clipboard after saving. Async: encrypting the vault takes about half a second. The
-/// frontend closes the popup after showing the outcome.
+/// `from_clipboard` clears the clipboard after saving. A value that came from
+/// the clipboard or a selection is also removed from Win+V history (#11).
+/// Async: encrypting the vault takes about half a second. The frontend
+/// closes the popup after showing the outcome, so the history is changed
+/// while the popup is still in front.
 #[tauri::command]
 pub async fn save_item(
     app: AppHandle,
@@ -266,12 +270,47 @@ pub async fn save_item(
     }
 
     super::notify_changed(&app);
-    let clipboard_note =
-        (from_clipboard && clipboard::forget(&value)).then(|| String::from("clipboard cleared"));
+    let mut notes = Vec::new();
+    if from_clipboard && clipboard::forget(&value) {
+        notes.push("clipboard cleared");
+    }
+    // A selection read with Ctrl+Insert went through the clipboard too; one
+    // read through UI Automation did not, and then nothing matches.
+    let from_selection = state.selection().is_some_and(|text| *text == *value);
+    if (from_clipboard || from_selection) && remove_from_history(value).await {
+        notes.push("removed from clipboard history");
+    }
+    let clipboard_note = (!notes.is_empty()).then(|| notes.join(", "));
     Ok(SaveOutcome {
         key: request.key.to_string(),
         clipboard_note,
     })
+}
+
+/// Removes the saved value from Win+V history, off the async workers (it
+/// waits for Windows). Failures are logged, never the value, and do not
+/// fail the save: the value is in the vault either way.
+async fn remove_from_history(value: Zeroizing<String>) -> bool {
+    let removed = tauri::async_runtime::spawn_blocking(move || history::remove(&value)).await;
+    match removed {
+        Ok(Ok(Removed::Entries(count))) => {
+            crate::log::info(&format!("clipboard history: removed {count} entries"));
+            count > 0
+        }
+        Ok(Ok(Removed::HistoryOff)) => false,
+        Ok(Ok(Removed::AccessDenied)) => {
+            crate::log::info("clipboard history: Windows denied access");
+            false
+        }
+        Ok(Err(error)) => {
+            crate::log::error(&format!("clipboard history: {error:#}"));
+            false
+        }
+        Err(error) => {
+            crate::log::error(&format!("clipboard history: {error}"));
+            false
+        }
+    }
 }
 
 /// The key part of save box input: without `*`/`!` and anything from `@`

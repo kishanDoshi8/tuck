@@ -34,6 +34,7 @@ thiserror = "2"
 windows = { version = "0.62", features = [
     "ApplicationModel",
     "ApplicationModel_Activation",
+    "ApplicationModel_DataTransfer",
     "Foundation",
     "Security_Credentials_UI",
     "Win32_Foundation",
