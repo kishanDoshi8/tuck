@@ -172,5 +172,6 @@ export function NoteEditor(props: Props) {
     [],
   );
 
-  return <div ref={parent} className="note-editor" />;
+  // Formatted notes are set in the UI font (styles.css); plain Markdown stays mono.
+  return <div ref={parent} className={formatting ? "note-editor note-formatted" : "note-editor"} />;
 }

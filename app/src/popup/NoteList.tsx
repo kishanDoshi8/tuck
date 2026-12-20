@@ -194,7 +194,9 @@ export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onN
               onClick={() => open(note)}
             >
               <div className="row-main">
-                <span className="note-row-title">{note.title || "Untitled note"}</span>
+                <span className={note.title ? "note-row-title" : "note-row-title untitled"}>
+                  {note.title || "Untitled note"}
+                </span>
                 <span className="preview">{note.snippet || note.name}</span>
               </div>
               <div className="row-meta">
