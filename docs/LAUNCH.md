@@ -74,8 +74,7 @@ Short answers to the questions every thread will ask. Say them in your own words
   clipboard history and cloud clipboard, and cleared after a time you choose.
   Saving from a selection reads it without the clipboard in most apps. A value
   you copied yourself before saving it (or a selection in the few apps where
-  tuck has to copy it) can still be in Win+V history; removing that entry is
-  planned for 0.8.0.
+  tuck has to copy it) is removed from Win+V history when you save it.
 - **Sync? Mobile?** No: everything stays on your PC. You can move the vault into
   a folder you sync yourself (Settings, Vault file, Move…).
 - **Mac? Linux?** Windows first. macOS is on the roadmap (a whole platform layer:

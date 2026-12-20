@@ -221,14 +221,12 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-0.7.0 picks the vault file and the notes folder with the Windows file dialogs
-instead of a typed path, and moves the vault and its backups to another folder
-(a synced one, say) in one step.
+0.8.0 removes a value you copied from Win+V history once you save it, and can
+delete expired items a few days after they expire (off by default, with Undo).
+Notes get a cleaner look.
 
 Next (tentative):
 
-- **0.8.0:** remove saved values from Win+V history; opt-in deleting of
-  expired items.
 - **Later:** export a branch as `.env` lines, JSON or CSV, and import them; drag
   and drop and bulk edits; macOS. Further off: templates, splitting JSON and
   `.env` values into items.

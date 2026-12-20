@@ -70,7 +70,7 @@ Summary of [docs/SPEC.md](docs/SPEC.md#security-model); the spec wins if they di
 | Someone reading the vault file | stolen disk, backup, synced folder | KDBX 4 (Argon2id + ChaCha20) |
 | Clipboard history | Win+V history, clipboard managers | `ExcludeClipboardContentFromMonitorProcessing` on every copy |
 | Cloud clipboard sync | Windows "sync across devices" | the same format, which also covers cloud sync |
-| Value captured on quick save | you copied it before pressing the save hotkey | after saving: clear the clipboard and delete the Win+V history entries with the same text (from 0.8.0); or type short values into the popup |
+| Value captured on quick save | you copied it before pressing the save hotkey | after saving: clear the clipboard and delete the Win+V history entries with the same text; or type short values into the popup |
 | Values left on the clipboard | pasting into the wrong window later | auto-clear after 30 s by default (10 s to 5 min in Settings, never off), only if the clipboard still holds our value; auto-paste is a copy too, cleared the same way |
 | Shoulder surfing / screen sharing | popup shows the value | secrets masked; reveal is explicit and lasts 10 s |
 | Wrong environment | `stripe.test` vs `stripe.live` | close matches are both shown; the fully resolved key is always visible before copying |
