@@ -104,6 +104,11 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Settings, Security, Clear the clipboard after: choose 10 s. Copy an
       item: the notice says "clears in 10 s" and the clipboard is empty 10
       seconds later. Set it back to 30 s.
+- [ ] Copy `fake-history-value-123` in Notepad, press Ctrl+Alt+J, save it as
+      `demo.local.history`: the confirmation says "removed from clipboard
+      history", and Win+V no longer lists it. Repeat by selecting it instead
+      of copying. With clipboard history off, saving works and says nothing
+      about history.
 - [ ] Settings, Notes folder, Choose…: the folder dialog opens in the notes
       folder; pick another: the path changes and a new note is written there.
       Set it back.

@@ -155,8 +155,8 @@ pub fn copy_selection() -> Option<Zeroizing<String>> {
 }
 
 /// After saving a value that came from the clipboard: clears the clipboard
-/// if it still holds the value. Win+V history may keep its own copy;
-/// removing it is planned for v2 (docs/SPEC.md, "Clipboard history on save").
+/// if it still holds the value. Win+V history keeps its own copy, which
+/// `platform::history` removes (docs/SPEC.md, "Clipboard history on save").
 /// Returns whether the clipboard was cleared.
 pub fn forget(value: &str) -> bool {
     let Ok(mut clipboard) = Clipboard::new() else {

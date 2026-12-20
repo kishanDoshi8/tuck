@@ -12,6 +12,7 @@ pub mod autostart;
 pub mod autotype;
 pub mod dialog;
 pub mod hello;
+pub mod history;
 pub mod instance;
 pub mod launch;
 pub mod package;

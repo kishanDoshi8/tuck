@@ -7,6 +7,12 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Saving a value you copied (or selected) also removes it from Windows
+  clipboard history (Win+V), so the plain copy does not stay there once the
+  value is in the vault. The save confirmation says so (#11).
+
 ## [0.7.0] - 2026-12-20
 
 ### Added
