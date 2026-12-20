@@ -867,9 +867,9 @@ body,
 .note-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  height: 52px;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  height: 48px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -877,9 +877,18 @@ body,
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* "Not encrypted": a soft tint rather than an outline, so it informs
+   without shouting over the note. */
+.note-bar .badge-warn {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  font-weight: 500;
 }
 
 /* The note icon, or a grey ring while changes wait to be saved (see NotesView). */
@@ -954,14 +963,34 @@ body,
 .note-editor .cm-scroller {
   font-family: var(--mono);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+
+/* Formatted notes read as prose, like a note app: the UI font, a little
+   larger, with room around the text. Code, inline code and key chips stay
+   in the mono font; plain Markdown (formatting off) stays mono too, so its
+   marks line up as in a text editor. */
+.note-editor.note-formatted .cm-scroller {
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
 }
 
 .note-editor .cm-content {
-  padding: 12px 14px;
+  padding: 16px 22px 28px;
   tab-size: 4;
-  caret-color: var(--fg);
+  caret-color: var(--accent);
   user-select: text;
+}
+
+/* A tab in proportional type is narrow (four spaces); a fixed width keeps
+   nested lists stepping in clearly. A wide pinned window keeps lines short
+   enough to read. */
+.note-editor.note-formatted .cm-content {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  tab-size: 1.75em;
 }
 
 .note-editor .cm-line {
@@ -975,11 +1004,13 @@ body,
 /* A vault key in a note: a brass chip the cursor steps over as one
    character. The text in the file stays [[key]]. */
 .note-editor .key-chip {
-  padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  border-radius: var(--radius-small);
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 6px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-family: var(--mono);
+  font-size: 0.88em;
   cursor: pointer;
 }
 
@@ -1045,30 +1076,37 @@ body,
 
 /* Markdown formatting in notes (markdown.ts). The text stays the file's
    text: the marks are hidden while formatting is on, and inline ones show
-   (dimmed) while the cursor is next to them. */
+   (dimmed) while the cursor is next to them. Brass stays for state (ticked
+   boxes, the caret, key chips); list marks and quotes are drawn in greys. */
 .note-editor .md-mark {
   color: var(--faint);
 }
 
 .note-editor .md-h {
-  font-family: system-ui, "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
 }
 
+/* Room above a heading separates sections without a blank line. */
 .note-editor .md-h1 {
-  padding-top: 4px;
-  font-size: 1.45em;
+  padding-top: 10px;
+  padding-bottom: 2px;
+  font-size: 1.65em;
+  font-weight: 700;
 }
 
 .note-editor .md-h2 {
-  padding-top: 2px;
-  font-size: 1.22em;
+  padding-top: 10px;
+  padding-bottom: 1px;
+  font-size: 1.3em;
 }
 
 .note-editor .md-h3 {
-  font-size: 1.06em;
-  color: color-mix(in srgb, var(--fg) 88%, var(--accent));
+  padding-top: 6px;
+  font-size: 1.08em;
+  color: color-mix(in srgb, var(--fg) 80%, var(--muted));
 }
 
 /* List markers sit in a fixed slot, so text lines up whatever the marker. */
@@ -1082,9 +1120,9 @@ body,
 
 .note-editor .md-bullet {
   position: relative;
-  width: 2ch;
+  width: 1.5em;
   height: 1em;
-  margin-right: 0.5ch;
+  margin-right: 0.4em;
   vertical-align: -0.12em;
 }
 
@@ -1102,13 +1140,13 @@ body,
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--muted);
 }
 
 .note-editor .md-bullet-1::before {
   width: 6px;
   height: 6px;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid var(--muted);
   border-radius: 50%;
 }
 
@@ -1116,35 +1154,42 @@ body,
   width: 5px;
   height: 5px;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--accent) 75%, var(--fg));
+  background: var(--faint);
 }
 
 .note-editor .md-number {
-  min-width: 2ch;
-  margin-right: 1ch;
-  color: var(--accent);
+  min-width: 1.5em;
+  margin-right: 0.4em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   text-align: right;
   vertical-align: baseline;
 }
 
+/* A rounded box; ticked, brass with a drawn tick that pops in. */
 .note-editor .md-checkbox {
   position: relative;
-  width: 14px;
-  height: 14px;
-  margin: 0 calc(2.5ch - 15px) 0 1px;
-  border: 1.5px solid color-mix(in srgb, var(--muted) 80%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 3%, transparent);
-  vertical-align: -0.2em;
+  width: 16px;
+  height: 16px;
+  margin: 0 9px 0 2px;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 75%, transparent);
+  border-radius: 5px;
+  background: transparent;
+  vertical-align: -0.22em;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
 }
 
 .note-editor .md-checkbox:hover {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.note-editor .md-checkbox:active {
+  transform: scale(0.9);
 }
 
 .note-editor .md-checkbox.checked {
@@ -1156,19 +1201,33 @@ body,
 .note-editor .md-checkbox.checked::after {
   content: "";
   position: absolute;
-  top: 1px;
-  left: 3.5px;
-  width: 3.5px;
-  height: 7px;
-  border: solid var(--on-accent);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  inset: -1.5px;
+  background: var(--on-accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.4l2.6 2.6L12 5.4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+  animation: md-tick 180ms ease-out;
+}
+
+@keyframes md-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-editor .md-checkbox,
+  .note-editor .md-checkbox.checked::after {
+    transition: none;
+    animation: none;
+  }
 }
 
 .note-editor .md-done {
   color: var(--faint);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--faint) 70%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--faint) 60%, transparent);
+  transition: color 140ms ease;
 }
 
 /* "Heading 1" or "Quote" on an empty line whose mark is hidden. */
@@ -1180,7 +1239,7 @@ body,
 }
 
 .note-editor .md-bold {
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .note-editor .md-italic {
@@ -1188,47 +1247,55 @@ body,
 }
 
 .note-editor .md-code-inline {
-  padding: 1px 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--bg-sunken);
-  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-family: var(--mono);
+  font-size: 0.86em;
 }
 
+/* A quote: a soft panel with a grey bar, like a callout. */
 .note-editor .md-quote {
-  padding-left: 12px;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  padding-left: 14px;
+  border-left: 3px solid color-mix(in srgb, var(--fg) 22%, transparent);
   color: var(--muted);
-  font-style: italic;
+  background: color-mix(in srgb, var(--fg) 3.5%, transparent);
 }
 
-/* `---`: a hairline across the note. */
+/* `---`: a hairline across the note, with room around it. */
 .note-editor .md-rule {
+  padding: 6px 0;
   background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
 }
 
 /* A code block: a card, its first line the bar with the language and the
    copy button, its closing fence a slim bottom edge. */
 .note-editor .md-code {
-  padding: 0 10px;
+  padding: 0 14px;
   border-right: 1px solid var(--border);
   border-left: 1px solid var(--border);
   background: var(--bg-sunken);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 .note-editor .md-code-open {
+  padding-top: 4px;
   border-top: 1px solid var(--border);
-  border-radius: var(--radius) var(--radius) 0 0;
+  border-radius: 10px 10px 0 0;
 }
 
 .note-editor .md-code-close,
 .note-editor .md-code-end {
+  padding-bottom: 4px;
   border-bottom: 1px solid var(--border);
-  border-radius: 0 0 var(--radius) var(--radius);
+  border-radius: 0 0 10px 10px;
 }
 
 .note-editor .md-code-slim {
-  line-height: 8px;
+  padding-bottom: 0;
+  line-height: 6px;
 }
 
 .note-editor .md-fence-bar {
@@ -1241,38 +1308,62 @@ body,
 
 .note-editor .md-fence-lang {
   color: var(--faint);
-  font-family: system-ui, "Segoe UI", sans-serif;
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .note-editor .md-fence-copy {
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-small);
-  color: var(--faint);
-  background: transparent;
-  font: 11px system-ui, "Segoe UI", sans-serif;
-  line-height: 16px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--bg);
+  font: 11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  line-height: 18px;
   cursor: pointer;
+  transition:
+    color 100ms ease,
+    border-color 100ms ease;
 }
 
 .note-editor .md-fence-copy:hover {
-  border-color: var(--border);
+  border-color: var(--muted);
   color: var(--fg);
-  background: var(--bg-raised);
 }
 
 .note-editor .md-fence-copy.done {
+  border-color: var(--accent);
   color: var(--accent);
+}
+
+/* The notes list: titles first, the snippet in plain text (it is a note,
+   not a value), roomier rows. */
+.note-list li {
+  min-height: 54px;
+  padding: 8px 12px;
 }
 
 .note-row-title {
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.note-row-title.untitled {
+  color: var(--faint);
+  font-weight: 400;
+  font-style: italic;
+}
+
+.note-list .preview {
+  margin-top: 2px;
+  font-family: inherit;
+  font-size: 12.5px;
 }
 
 .note-row-time {
