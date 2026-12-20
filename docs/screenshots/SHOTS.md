@@ -69,19 +69,33 @@ At 200% the popup comes out about 1300 px wide, the same size as now.
 
 Keep `k8s.prod.restart_api` back: shot 2 saves it.
 
-Notes (Ctrl+Alt+N, Ctrl+N for each new one). The first line is the title:
+Notes (Ctrl+Alt+N, Ctrl+N for each new one), with formatting on. The first line
+is the title. Keep the Markdown light: a heading, a few marks, one key chip.
 
 - **Deploy staging**
 
   ```
-  Deploy staging
-  1. ssh deploy@203.0.113.7
-  2. git pull && ./deploy.sh staging
-  3. check https://staging.example.com/health
+  # Deploy staging
+  Ship **v2.4** to staging before the demo.
+
+  - [x] ssh deploy@203.0.113.7
+  - [x] `git pull && ./deploy.sh staging`
+  - [ ] check https://staging.example.com/health
+  - [ ] new token [[acme.staging.access_token]]
+
+  > Ask in the ops channel before restarting the api.
   ```
-- **Hosts**: `Hosts`, then `bastion 203.0.113.7`, `db 203.0.113.20`,
-  `vpn 198.51.100.4`
-- **Ideas**: `Ideas`, then `- rotate the staging token monthly`,
+- **Hosts**
+
+  ```
+  # Hosts
+  - **bastion** `203.0.113.7`
+  - **db** `203.0.113.20`
+  - **vpn** `198.51.100.4`
+
+  Login: [[ssh.bastion.connect]]
+  ```
+- **Ideas**: `# Ideas`, then `- rotate the staging token monthly`,
   `- move smtp to the new relay`
 
 ## Shots
@@ -94,8 +108,8 @@ In this order, ten in all (the Store maximum). The first two matter most: the St
 | 2 | `02-save.png` | Save it in two seconds | Copy a value, press Ctrl+Alt+J and give it a name. tuck detects the type; `@30d` makes it expire. | Copy `kubectl rollout restart deployment/api -n prod`, press Ctrl+Alt+J, type `k8s.prod.restart_api @30d`. Don't press Enter. The type shows as command, with the expiry date. |
 | 3 | `03-close-matches.png` | Typos still find it | `postgers pw` finds nothing exact, so tuck lists close matches, marked as a guess. | Ctrl+Alt+K, type `postgers pw`. The Close matches heading lists both postgres passwords, with the "↓ to pick a close match" legend. |
 | 4 | `04-notes.png` | Notes for the rough stuff | Ctrl+Alt+N opens a scratchpad that saves as you type, as plain Markdown files. | The Deploy staging note, with the cursor at the end, the "Not encrypted" badge and the note icon (not the ring). The view strip shows Notes. |
-| 5 | `05-secret-in-note.png` | Secrets don't stay in notes | Paste a password into a note and tuck offers to move it into the encrypted vault. | In Deploy staging, add a line and paste `DB_PASSWORD=fake-password-789`. Type `4. ` first. The bar shows, with Ctrl+Enter Move to the vault in the legend. |
-| 6 | `06-pinned-note.png` | Pin a note beside your work | Ctrl+P opens a note in its own window, in Alt+Tab and the taskbar. It reopens where you left it. | The Hosts note pinned. Capture the window alone, at about 480×360, with its title bar. |
+| 5 | `05-secret-in-note.png` | Secrets don't stay in notes | Paste a password into a note and tuck offers to move it into the encrypted vault. | In Deploy staging, paste `DB_PASSWORD=fake-password-789` on the empty last line. The bar shows, with Ctrl+Enter Move to the vault in the legend. |
+| 6 | `06-pinned-note.png` | Pin a note beside your work | Ctrl+P opens a note in its own window, in Alt+Tab and the taskbar. It reopens where you left it. | The Hosts note pinned. Capture the window alone, at about 480×360, with its Windows 11 title bar ("Hosts – tuck", minimize, maximize, close). The rendered set draws that bar on. |
 | 7 | `07-filter.png` | Filter by type | `ip:` shows only IP addresses; `*` only secrets, `@` what expires. | Ctrl+Alt+K, type `ip:`. It lists the six IP addresses. |
 | 8 | `08-manage.png` | Organize everything in one window | Browse the tree, edit values, add comments, set expiry. One encrypted KeePass file on your PC. | Manage (Ctrl+O on a result), with `acme.staging` expanded and `client_id` selected. The expired `access_token` shows its badge. |
 | 9 | `09-suggestions.png` | Names that fit the rest | Type `acme.prod.` and tuck suggests the fields `acme.staging` already has. | Copy `https://prod.example.com/api`, press Ctrl+Alt+J, type `acme.prod.`. The suggestions list the `acme.staging` fields and `acme.prod.url` ("fits this value"). |
