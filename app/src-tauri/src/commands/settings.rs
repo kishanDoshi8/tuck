@@ -67,6 +67,19 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         .lock()
         .map_err(|_| CommandError::internal("settings lock poisoned"))?
         .clone();
+    // Read both vault settings under one lock, released before building the
+    // reply: a second `state.vault()` inside the struct expression would wait
+    // on the first guard, still alive as a temporary, and hang forever.
+    let (clipboard_clear_seconds, delete_expired_days) = {
+        let vault = state.vault()?;
+        match vault.as_ref() {
+            Some(vault) => (
+                Some(vault.clipboard_clear_seconds()),
+                vault.delete_expired_after_days(),
+            ),
+            None => (None, None),
+        }
+    };
     Ok(Settings {
         hotkey_error: hotkeys.error(),
         hotkey: hotkeys.find,
@@ -86,15 +99,9 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         notes_path: state.notes_path()?.display().to_string(),
         running_vault_path: state.vault_path()?.display().to_string(),
         hello_available: state.hello_available,
-        clipboard_clear_seconds: state
-            .vault()?
-            .as_ref()
-            .map(tuck_core::store::Vault::clipboard_clear_seconds),
+        clipboard_clear_seconds,
         clipboard_clear_choices: tables::CLIPBOARD_CLEAR_CHOICES,
-        delete_expired_days: state
-            .vault()?
-            .as_ref()
-            .and_then(tuck_core::store::Vault::delete_expired_after_days),
+        delete_expired_days,
         delete_expired_choices: tables::DELETE_EXPIRED_CHOICES,
     })
 }
