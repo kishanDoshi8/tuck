@@ -95,12 +95,12 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.7.0:
+Draft for 0.8.0:
 
 ```
-Choose the vault file and the notes folder in Settings with the Windows file dialogs, instead of typing a path.
-Move the vault and its backups to another folder in one step. Every file is copied and checked before the old ones are deleted.
-A vault file you pick is checked to be a KeePass vault before tuck uses it.
+Saving a value you copied also removes it from Windows clipboard history (Win+V), so the plain copy does not stay there.
+New setting: delete expired items 1 to 90 days after they expire. Off by default; it asks before deleting and you can undo.
+Notes look cleaner: easier-to-read text, clearer headings and new checkboxes.
 ```
 
 ## GitHub repository "About"

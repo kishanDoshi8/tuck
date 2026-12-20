@@ -7,6 +7,8 @@ things).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
 ### Added
 
 - Saving a value you copied (or selected) also removes it from Windows
@@ -17,6 +19,13 @@ things).
   it on says how many items it deletes now and asks first. The management
   window shows what was deleted with **Undo**, and item details say when an
   expired item will go (#24).
+
+### Changed
+
+- Notes look more modern: formatted notes use the UI font with more line
+  spacing (code and key chips stay monospace), headings have a size scale,
+  checkboxes are rounded with a drawn tick, quotes and code blocks are soft
+  cards, and the notes list shows bold titles in roomier rows.
 
 ## [0.7.0] - 2026-12-20
 
@@ -412,7 +421,8 @@ First pre-release, for Windows 10 and 11. Not audited; do not store real secrets
 - Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
   delete, and settings.
 
-[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kishanDoshi8/tuck/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/kishanDoshi8/tuck/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kishanDoshi8/tuck/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kishanDoshi8/tuck/compare/v0.4.0...v0.5.0
