@@ -534,8 +534,19 @@ pub fn set_notes_path(
 /// Restarts tuck, for settings that apply at start (the vault path). The
 /// new copy waits for this one to exit (`platform::instance`); Tauri's own
 /// restart does not, so the new copy found this one still running and quit.
+///
+/// Refused in a dev build (`tauri dev`): the dev command stops the frontend
+/// dev server when this copy exits, so the new copy would show a "can't
+/// reach this page" window, and it keeps the single running slot, so the
+/// next `tauri dev` hands over to it and quits.
 #[tauri::command]
 pub fn restart(app: AppHandle) -> CommandResult<()> {
+    if tauri::is_dev() {
+        return Err(CommandError::new(
+            ErrorCode::Unavailable,
+            "a dev build cannot restart itself: quit tuck from the tray and run npm run tauri dev again",
+        ));
+    }
     let exe = std::env::current_exe()
         .map_err(|e| CommandError::internal(format!("cannot find the tuck executable: {e}")))?;
     std::process::Command::new(exe)
