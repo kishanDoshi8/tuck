@@ -9,7 +9,7 @@ credentials, IDs, commands and links developers need rarely but urgently, plus
 plain notes: save in two seconds, find in three, months later. User-facing
 pitch (README, Store): "Stop messaging yourself passwords." User-facing text
 names no other companies' products; describe them by kind (messaging apps, note
-apps, password managers). See docs/STORE-LISTING.md.
+apps, password managers). See docs/STORE-LISTING.md and docs/LAUNCH.md.
 
 - **Save:** select or copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
   (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
@@ -69,7 +69,8 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     files: plain Markdown outside the vault, ADR 0005)
     platform/         OS integration (auto-paste, selected text, file dialogs, session lock, Windows
                       Hello, start with Windows, single instance); all unsafe code
-docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md
+docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md,
+                      STORE-LISTING.md, LAUNCH.md (announcement drafts)
 .claude/              settings, hooks, skills for Claude Code
 ```
 
