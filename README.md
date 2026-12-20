@@ -220,14 +220,12 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-0.6.0 lets you edit the abbreviation table: add the words your vault uses
-(`stg` for staging), mark a word secret, or turn a built-in row off. You also
-choose how long copied values stay on the clipboard (10 seconds to 5 minutes).
+0.7.0 picks the vault file and the notes folder with the Windows file dialogs
+instead of a typed path, and moves the vault and its backups to another folder
+(a synced one, say) in one step.
 
 Next (tentative):
 
-- **0.7.0:** pick the vault file and notes folder with a file picker, and move the
-  vault and its backups to another folder.
 - **0.8.0:** remove saved values from Win+V history; opt-in auto-delete of
   expired items.
 - **Later:** export a branch as `.env` lines, JSON or CSV, and import them; drag

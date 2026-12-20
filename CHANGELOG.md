@@ -7,6 +7,8 @@ things).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
 ### Added
 
 - Settings: **Choose…** next to the vault file and the notes folder opens
@@ -399,7 +401,8 @@ First pre-release, for Windows 10 and 11. Not audited; do not store real secrets
 - Management window (tray menu or Ctrl+O): tree of keys, edit in place, rename,
   delete, and settings.
 
-[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/kishanDoshi8/tuck/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/kishanDoshi8/tuck/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kishanDoshi8/tuck/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kishanDoshi8/tuck/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kishanDoshi8/tuck/compare/v0.3.4...v0.4.0

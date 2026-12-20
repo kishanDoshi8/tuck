@@ -95,12 +95,12 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.6.0:
+Draft for 0.7.0:
 
 ```
-Edit the abbreviation table in Settings: add your own short words (stg for staging), mark a word secret, turn a built-in row off, and try a word to see what it finds.
-Choose how long a copied value stays on the clipboard, from 10 seconds to 5 minutes. Copy messages say the time.
-A damaged abbreviation table no longer stops search or saving.
+Choose the vault file and the notes folder in Settings with the Windows file dialogs, instead of typing a path.
+Move the vault and its backups to another folder in one step. Every file is copied and checked before the old ones are deleted.
+A vault file you pick is checked to be a KeePass vault before tuck uses it.
 ```
 
 ## GitHub repository "About"
