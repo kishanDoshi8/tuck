@@ -12,6 +12,11 @@ things).
 - Saving a value you copied (or selected) also removes it from Windows
   clipboard history (Win+V), so the plain copy does not stay there once the
   value is in the vault. The save confirmation says so (#11).
+- Settings, Security: **Delete expired items** deletes an item 1, 7, 30 or
+  90 days after it expires, when tuck is unlocked. Off by default; turning
+  it on says how many items it deletes now and asks first. The management
+  window shows what was deleted with **Undo**, and item details say when an
+  expired item will go (#24).
 
 ## [0.7.0] - 2026-12-20
 

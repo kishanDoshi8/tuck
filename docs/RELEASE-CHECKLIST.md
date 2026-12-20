@@ -104,6 +104,12 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Settings, Security, Clear the clipboard after: choose 10 s. Copy an
       item: the notice says "clears in 10 s" and the clipboard is empty 10
       seconds later. Set it back to 30 s.
+- [ ] Save `demo.old.token` with `@1m` and wait two minutes. Settings,
+      Security, Delete expired items: turn it on with 1 day: nothing is
+      asked. Its details say when it will be deleted. Edit its expiry to
+      `2020-01-01`, then lock and unlock: it is gone, and the management
+      window says "Deleted the expired item" with Undo, which brings it
+      back. Turn the setting off.
 - [ ] Copy `fake-history-value-123` in Notepad, press Ctrl+Alt+J, save it as
       `demo.local.history`: the confirmation says "removed from clipboard
       history", and Win+V no longer lists it. Repeat by selecting it instead

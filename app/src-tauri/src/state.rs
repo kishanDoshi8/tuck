@@ -380,6 +380,32 @@ impl AppState {
         }
     }
 
+    /// Deletes the expired items that automatic deletion says are due
+    /// (docs/SPEC.md, "Expiry behavior"), if the vault is unlocked and the
+    /// setting is on. Returns how many were deleted. A failed save is logged
+    /// and tried again at the next check; the items stay until then.
+    pub fn delete_expired(&self, now: SystemTime) -> usize {
+        let Ok(mut vault) = self.vault.lock() else {
+            return 0;
+        };
+        let Some(vault) = vault.as_mut() else {
+            return 0;
+        };
+        match vault.delete_expired_and_save(now) {
+            Ok(keys) => {
+                if !keys.is_empty() {
+                    // The count only: key names are not logged.
+                    log::info(&format!("deleted {} expired items", keys.len()));
+                }
+                keys.len()
+            }
+            Err(error) => {
+                log::error(&format!("cannot delete expired items: {error}"));
+                0
+            }
+        }
+    }
+
     /// When the open vault was unlocked and last used, without counting
     /// this call as use.
     pub fn activity(&self) -> Option<Activity> {

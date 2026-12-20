@@ -96,6 +96,12 @@ pub const CLIPBOARD_CLEAR_CHOICES: &[u32] = &[10, 15, 30, 60, 120, 300];
 /// The clear time when none is set, or the one set is not a choice.
 pub const DEFAULT_CLIPBOARD_CLEAR: u32 = 30;
 
+/// Choices for deleting expired items automatically, in days after each
+/// item's expiry (docs/SPEC.md, "Expiry behavior"). Off unless chosen. Never
+/// at the moment of expiry: tokens expire on their own, and a dated item is
+/// often a reminder that should show as expired for a while.
+pub const DELETE_EXPIRED_CHOICES: &[u32] = &[1, 7, 30, 90];
+
 /// Field names typical for a value's type, suggested after a parent and a
 /// `.` when saving (docs/decisions/0009). `kind` is the type's filter name
 /// (`url` for `url:`); `secret_only` rows apply only to secret values.

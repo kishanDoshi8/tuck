@@ -363,6 +363,7 @@ export function ItemDetails(props: Props) {
             <span className="field-name">Expires</span>
             <ExpiryField
               expiresAt={details.expiresAt}
+              deletesAt={details.deletesAt}
               expiry={form.expiry}
               onChange={(expiry) => set({ expiry })}
               inputRef={expiryRef}
@@ -457,13 +458,15 @@ export function ItemDetails(props: Props) {
 
 interface ExpiryProps {
   expiresAt: number | null;
+  /** When automatic deletion deletes it, if that is on. */
+  deletesAt: number | null;
   expiry: ExpiryChange;
   onChange: (expiry: ExpiryChange) => void;
   inputRef: RefObject<HTMLInputElement | null>;
 }
 
 /** Keep, remove, or set an expiry with the save box grammar. */
-function ExpiryField({ expiresAt, expiry, onChange, inputRef }: ExpiryProps) {
+function ExpiryField({ expiresAt, deletesAt, expiry, onChange, inputRef }: ExpiryProps) {
   if (expiry.change === "set") {
     return (
       <span className="expiry">
@@ -502,6 +505,9 @@ function ExpiryField({ expiresAt, expiry, onChange, inputRef }: ExpiryProps) {
         <button type="button" className="button" onClick={() => onChange({ change: "clear" })}>
           Remove
         </button>
+      )}
+      {deletesAt !== null && (
+        <span className="expiry-deletes">Deleted automatically {fromNow(deletesAt)} (Settings, Security).</span>
       )}
     </span>
   );

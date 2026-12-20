@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Window};
@@ -50,6 +51,11 @@ pub struct Settings {
     clipboard_clear_seconds: Option<u32>,
     /// The choices for it.
     clipboard_clear_choices: &'static [u32],
+    /// Days after expiry when expired items are deleted; `None` when off,
+    /// and while the vault is locked.
+    delete_expired_days: Option<u32>,
+    /// The choices for it.
+    delete_expired_choices: &'static [u32],
 }
 
 /// Everything the settings page shows, as in use now.
@@ -85,6 +91,11 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
             .as_ref()
             .map(tuck_core::store::Vault::clipboard_clear_seconds),
         clipboard_clear_choices: tables::CLIPBOARD_CLEAR_CHOICES,
+        delete_expired_days: state
+            .vault()?
+            .as_ref()
+            .and_then(tuck_core::store::Vault::delete_expired_after_days),
+        delete_expired_choices: tables::DELETE_EXPIRED_CHOICES,
     })
 }
 
@@ -206,6 +217,44 @@ pub async fn set_clipboard_clear(state: State<'_, AppState>, seconds: u32) -> Co
             ))
         }
     })
+}
+
+/// How many items automatic deletion with `days` would delete now, shown
+/// before the setting is turned on.
+#[tauri::command]
+pub fn expired_count(state: State<'_, AppState>, days: u32) -> CommandResult<usize> {
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    Ok(vault.expired_for(days, SystemTime::now()).len())
+}
+
+/// Turns automatic deletion of expired items on (`days` after each item's
+/// expiry) or off (`None`). Turning it on deletes what is due at once, so
+/// the count Settings showed is what goes; it can be undone like a delete.
+/// Returns how many items were deleted.
+#[tauri::command]
+pub async fn set_delete_expired(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    days: Option<u32>,
+) -> CommandResult<usize> {
+    {
+        let mut guard = state.vault()?;
+        let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
+        vault.change_and_save(|vault| {
+            if vault.set_delete_expired_after_days(days) {
+                Ok(())
+            } else {
+                Err(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    "that number of days is not one of the choices",
+                ))
+            }
+        })?;
+    }
+    let deleted = state.delete_expired(SystemTime::now());
+    super::notify_changed(&app);
+    Ok(deleted)
 }
 
 /// A built-in row of the abbreviation table, as Settings shows it.

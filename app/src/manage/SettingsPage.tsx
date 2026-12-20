@@ -22,6 +22,8 @@ import {
   pickFolder,
   pickVaultFile,
   moveVault,
+  expiredCount,
+  setDeleteExpired,
   setNotesPath,
   setVaultPath,
   suspendHotkeys,
@@ -245,6 +247,13 @@ export function SettingsPage({ onDirty }: Props) {
                   ))}
                 </select>
               }
+            />
+          )}
+          {settings.clipboardClearSeconds !== null && (
+            <DeleteExpiredRow
+              days={settings.deleteExpiredDays}
+              choices={settings.deleteExpiredChoices}
+              onChanged={() => void reload()}
             />
           )}
           <PasswordRow />
@@ -600,6 +609,115 @@ function MoveVault({ blocked, onMoved }: MoveVaultProps) {
         </div>
       )}
     </div>
+  );
+}
+
+interface DeleteExpiredProps {
+  /** Days after expiry, or null when off. */
+  days: number | null;
+  choices: number[];
+  onChanged: () => void;
+}
+
+const dayText = (days: number) => (days === 1 ? "1 day" : `${days} days`);
+
+/**
+ * Deleting expired items automatically: a switch and the days after expiry.
+ * Turning it on, or choosing fewer days, first says how many items that
+ * deletes at once, and waits for a confirmation when there are any.
+ */
+function DeleteExpiredRow({ days, choices, onChanged }: DeleteExpiredProps) {
+  // A choice waiting for confirmation, and how many items it deletes now.
+  const [pending, setPending] = useState<{ days: number; count: number } | null>(null);
+  const [error, setError] = useState("");
+  const [deleted, setDeleted] = useState<number | null>(null);
+
+  async function apply(next: number | null) {
+    setError("");
+    try {
+      setDeleted(await setDeleteExpired(next));
+      setPending(null);
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function choose(next: number) {
+    setError("");
+    setDeleted(null);
+    try {
+      const count = await expiredCount(next);
+      if (count === 0) await apply(next);
+      else setPending({ days: next, count });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  const on = pending !== null || days !== null;
+  const shown = pending?.days ?? days ?? 7;
+  return (
+    <SettingRow
+      label="Delete expired items"
+      help={
+        error ? (
+          <span className="status-error">{error}</span>
+        ) : (
+          "Deletes an item this long after it expires, when tuck is unlocked. Includes tokens that expire on their own. Expired items stay listed until then."
+        )
+      }
+      control={
+        <span className="delete-expired-control">
+          {on && (
+            <select
+              aria-label="Days after expiry"
+              value={shown}
+              onChange={(e) => void choose(Number(e.target.value))}
+            >
+              {choices.map((choice) => (
+                <option key={choice} value={choice}>
+                  {dayText(choice)} after
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            type="checkbox"
+            role="switch"
+            className="switch"
+            aria-label="Delete expired items"
+            checked={on}
+            onChange={(e) => {
+              setDeleted(null);
+              if (e.target.checked) void choose(shown);
+              else if (pending !== null && days === null) setPending(null);
+              else void apply(null);
+            }}
+          />
+        </span>
+      }
+    >
+      {pending && (
+        <p className="delete-expired-confirm">
+          <span>
+            {pending.count === 1 ? "1 item" : `${pending.count} items`} expired more than{" "}
+            {dayText(pending.days)} ago and will be deleted now. Undo stays in the window until the next change.
+          </span>
+          <button type="button" className="button button-primary" onClick={() => void apply(pending.days)}>
+            Delete and turn on
+          </button>
+          <button type="button" className="button" onClick={() => setPending(null)}>
+            Cancel
+          </button>
+        </p>
+      )}
+      {deleted !== null && deleted > 0 && (
+        <p className="delete-expired-done">
+          Deleted {deleted === 1 ? "1 expired item" : `${deleted} expired items`}.
+        </p>
+      )}
+    </SettingRow>
   );
 }
 

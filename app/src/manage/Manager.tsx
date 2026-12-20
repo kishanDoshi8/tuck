@@ -15,6 +15,7 @@ import {
   undoableDelete,
   type Status,
   type TreeItem,
+  type UndoableDelete,
 } from "../shared/api";
 import { Kbd } from "../shared/Kbd";
 import { GettingStarted, type Hotkeys } from "../shared/GettingStarted";
@@ -106,7 +107,7 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
   const filterRef = useRef<HTMLInputElement>(null);
   // The item the last delete removed, while the vault can still put it back
   // (until anything else is saved, here or from the popup).
-  const [undoKey, setUndoKey] = useState<string | null>(null);
+  const [undoable, setUndoable] = useState<UndoableDelete | null>(null);
 
   const onDirty = useCallback((value: boolean) => {
     dirty.current = value;
@@ -155,8 +156,8 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
   useEffect(() => {
     let current = true;
     undoableDelete().then(
-      (key) => current && setUndoKey(key),
-      () => current && setUndoKey(null),
+      (deleted) => current && setUndoable(deleted),
+      () => current && setUndoable(null),
     );
     return () => {
       current = false;
@@ -205,7 +206,7 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
         event.preventDefault();
         filterRef.current?.focus();
         filterRef.current?.select();
-      } else if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "z" && undoKey && !inTextField(event)) {
+      } else if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "z" && undoable && !inTextField(event)) {
         // In a text field Ctrl+Z undoes typing, as everywhere.
         event.preventDefault();
         undo();
@@ -213,7 +214,7 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undoKey, undo]);
+  }, [undoable, undo]);
 
   const nodes = useMemo(() => buildTree(items), [items]);
   const selectedPath = pane.kind === "item" || pane.kind === "branch" ? pane.path : null;
@@ -297,11 +298,9 @@ function Workspace({ onLocked, hotkeys }: { onLocked: () => void; hotkeys: Hotke
           </div>
         )}
 
-        {undoKey && (
+        {undoable && (
           <div className="action-bar undo-bar" role="status">
-            <span className="action-text">
-              Deleted <code>{undoKey}</code>.
-            </span>
+            <span className="action-text">{deletedText(undoable)}</span>
             <span className="hint-item">
               <Kbd>Ctrl</Kbd>
               <Kbd>Z</Kbd>
@@ -402,4 +401,23 @@ function inTextField(event: KeyboardEvent): boolean {
     (target instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(target.type)) ||
     (target instanceof HTMLElement && target.isContentEditable)
   );
+}
+
+/** The undo bar's text: one item by name, or how many expired items went. */
+function deletedText({ keys, expired }: UndoableDelete) {
+  if (!expired) {
+    return (
+      <>
+        Deleted <code>{keys[0]}</code>.
+      </>
+    );
+  }
+  if (keys.length === 1) {
+    return (
+      <>
+        Deleted the expired item <code>{keys[0]}</code>.
+      </>
+    );
+  }
+  return <>Deleted {keys.length} expired items, starting with <code>{keys[0]}</code>.</>;
 }

@@ -7,7 +7,8 @@ const stub = () => {
   const settings = { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null,
     warnings: [], unlockPreset: "balanced", showKeyTips: true, startWithWindows: true, readSelection: true,
     enterPastes: false, notesFormatting: true, vaultPath: "C:\\fake\\vault-file", notesPath: "C:\\fake\\notes",
-    runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300] };
+    runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300],
+    deleteExpiredDays: null, deleteExpiredChoices: [1, 7, 30, 90] };
   let id = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "manage" }, currentWebview: { windowLabel: "manage", label: "manage" } },
@@ -31,6 +32,11 @@ const stub = () => {
           settings.vaultPath = settings.runningVaultPath = `${args.folder}\\vault-file`;
           return { path: settings.vaultPath, left: [] };
         case "set_clipboard_clear": settings.clipboardClearSeconds = args.seconds; return null;
+        // Two fake items expired 10 days ago: due with 1 or 7 days, not with 30 or 90.
+        case "expired_count": return args.days <= 10 ? 2 : 0;
+        case "set_delete_expired":
+          settings.deleteExpiredDays = args.days;
+          return args.days !== null && args.days <= 10 ? 2 : 0;
         default: return null;
       }
     },
@@ -75,6 +81,34 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await page.waitForTimeout(100);
   const cleared = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_clipboard_clear").map(([, a]) => a.seconds));
   check("choosing a time saves it", cleared.join() === "120" && (await clear.inputValue()) === "120");
+
+  const deleteRow = page.locator(".setting", { hasText: "Delete expired items" });
+  const deleteSwitch = page.getByRole("switch", { name: "Delete expired items" });
+  const deleteCalls = () => page.evaluate(() => window.__calls.filter(([c]) => c === "set_delete_expired").map(([, a]) => a.days));
+  check("deleting expired items starts off, with no days shown",
+    !(await deleteSwitch.isChecked()) && (await page.getByLabel("Days after expiry").count()) === 0);
+  await deleteSwitch.click();
+  await page.waitForTimeout(100);
+  check("turning it on counts first and asks", (await deleteRow.innerText()).includes("2 items expired more than 7 days ago")
+    && (await deleteCalls()).length === 0);
+  await deleteRow.getByRole("button", { name: "Cancel" }).click();
+  await page.waitForTimeout(100);
+  check("Cancel leaves it off", !(await deleteSwitch.isChecked()) && (await deleteCalls()).length === 0);
+  await deleteSwitch.click();
+  await page.waitForTimeout(100);
+  await deleteRow.getByRole("button", { name: "Delete and turn on" }).click();
+  await page.waitForTimeout(100);
+  check("confirming turns it on and says what it deleted", (await deleteCalls()).join() === "7"
+    && (await deleteSwitch.isChecked()) && (await deleteRow.innerText()).includes("Deleted 2 expired items."));
+  const daysBox = page.getByLabel("Days after expiry");
+  check("the days offered", (await daysBox.locator("option").allInnerTexts()).join() === "1 day after,7 days after,30 days after,90 days after");
+  await daysBox.selectOption("30");
+  await page.waitForTimeout(100);
+  check("a choice with nothing due applies without asking", (await deleteCalls()).join() === "7,30"
+    && (await daysBox.inputValue()) === "30");
+  await deleteSwitch.click();
+  await page.waitForTimeout(100);
+  check("turning it off saves off", (await deleteCalls()).join() === "7,30," && !(await deleteSwitch.isChecked()));
 
   const notes = page.getByLabel("Notes folder", { exact: true });
   await page.getByRole("button", { name: "Choose the notes folder" }).click();
