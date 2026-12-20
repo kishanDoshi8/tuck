@@ -55,6 +55,9 @@ const FIELD_ALIASES: &str = "tuck.aliases";
 const SETTING_ABBREVIATIONS: &str = "tuck.abbreviations";
 const SETTING_PICKS: &str = "tuck.picks";
 const SETTING_CLIPBOARD_CLEAR: &str = "tuck.clipboard_clear_seconds";
+const SETTING_DELETE_EXPIRED: &str = "tuck.delete_expired_after_days";
+
+const DAY_SECONDS: u64 = 24 * 60 * 60;
 
 /// Argon2id cost for new vaults.
 #[derive(Debug, Clone, Copy)]
@@ -229,7 +232,8 @@ pub struct Vault {
     /// Uses recorded by [`Vault::mark_used`] that are not in the file yet.
     unsaved_usage: bool,
     /// The vault as it was before the last delete, kept by
-    /// [`Vault::delete_and_save`] until the next save.
+    /// [`Vault::delete_and_save`] and [`Vault::delete_expired_and_save`]
+    /// until the next save.
     undo: Option<UndoDelete>,
 }
 
@@ -238,8 +242,18 @@ pub struct Vault {
 /// records it as deleted, and putting back a copy of the entry would miss
 /// those. Lives only in memory, like the open vault, and goes with it.
 struct UndoDelete {
-    key: Key,
+    keys: Vec<Key>,
+    expired: bool,
     db: Database,
+}
+
+/// The items [`Vault::undo_delete`] would bring back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Undoable<'a> {
+    /// In the order they were deleted; never empty.
+    pub keys: &'a [Key],
+    /// Deleted automatically because they had expired, rather than by hand.
+    pub expired: bool,
 }
 
 impl fmt::Debug for Vault {
@@ -445,21 +459,121 @@ impl Vault {
         let before = self.db.clone();
         self.change_and_save(|vault| vault.remove(key))?;
         self.undo = Some(UndoDelete {
-            key: key.clone(),
+            keys: vec![key.clone()],
+            expired: false,
             db: before,
         });
         Ok(())
     }
 
-    /// The key of the item [`Vault::undo_delete`] would bring back, if any.
-    pub fn undoable_delete(&self) -> Option<&Key> {
-        self.undo.as_ref().map(|undo| &undo.key)
+    /// The items [`Vault::undo_delete`] would bring back, if any.
+    pub fn undoable_delete(&self) -> Option<Undoable<'_>> {
+        self.undo.as_ref().map(|undo| Undoable {
+            keys: &undo.keys,
+            expired: undo.expired,
+        })
     }
 
-    /// Undoes the last [`Vault::delete_and_save`] and saves: the vault is put
-    /// back exactly as it was before the delete. Only possible while nothing
-    /// was saved since, so nothing else is undone with it; uses recorded since
-    /// (last used, use count) are dropped. Returns the key brought back.
+    /// How many days after its expiry an item is deleted automatically, or
+    /// `None` when that is off (the default). One of
+    /// [`tables::DELETE_EXPIRED_CHOICES`]; anything else stored (edited by
+    /// hand) reads as off, so a bad value never deletes anything.
+    pub fn delete_expired_after_days(&self) -> Option<u32> {
+        let stored = self
+            .db
+            .meta
+            .custom_data
+            .get(SETTING_DELETE_EXPIRED)
+            .and_then(|item| item.value.as_ref());
+        match stored {
+            Some(CustomDataValue::String(text)) => text
+                .parse()
+                .ok()
+                .filter(|days| tables::DELETE_EXPIRED_CHOICES.contains(days)),
+            _ => None,
+        }
+    }
+
+    /// Turns automatic deletion of expired items on (`Some(days)`) or off
+    /// (saved with the next [`Vault::save`]). Returns `false`, changing
+    /// nothing, if `days` is not one of [`tables::DELETE_EXPIRED_CHOICES`].
+    pub fn set_delete_expired_after_days(&mut self, days: Option<u32>) -> bool {
+        match days {
+            None => {
+                self.db.meta.custom_data.remove(SETTING_DELETE_EXPIRED);
+            }
+            Some(days) if tables::DELETE_EXPIRED_CHOICES.contains(&days) => {
+                self.db.meta.custom_data.insert(
+                    SETTING_DELETE_EXPIRED.to_string(),
+                    CustomDataItem {
+                        value: Some(CustomDataValue::String(days.to_string())),
+                        last_modification_time: Some(Times::now()),
+                    },
+                );
+            }
+            Some(_) => return false,
+        }
+        true
+    }
+
+    /// When an item that expires at `expires_at` is deleted automatically,
+    /// with deletion `days` after expiry.
+    pub fn deleted_at(expires_at: SystemTime, days: u32) -> SystemTime {
+        expires_at + Duration::from_secs(u64::from(days) * DAY_SECONDS)
+    }
+
+    /// The items whose expiry is at least `days` days before `now`: what
+    /// automatic deletion with that setting would delete now. For showing
+    /// the count before the setting is turned on.
+    pub fn expired_for(&self, days: u32, now: SystemTime) -> Vec<Key> {
+        self.entries()
+            .into_iter()
+            .filter(|entry| {
+                entry
+                    .expires_at
+                    .is_some_and(|at| Self::deleted_at(at, days) <= now)
+            })
+            .map(|entry| entry.key)
+            .collect()
+    }
+
+    /// Deletes the items [`Vault::expired_for`] finds with the days set in
+    /// [`Vault::delete_expired_after_days`], all in one save, and keeps the
+    /// vault as it was so [`Vault::undo_delete`] can bring them back until
+    /// the next save. Returns the keys deleted: none when the setting is off
+    /// or nothing is due, and then nothing is saved.
+    ///
+    /// # Errors
+    ///
+    /// Save errors; nothing changes then.
+    pub fn delete_expired_and_save(&mut self, now: SystemTime) -> Result<Vec<Key>, StoreError> {
+        let Some(days) = self.delete_expired_after_days() else {
+            return Ok(Vec::new());
+        };
+        let keys = self.expired_for(days, now);
+        if keys.is_empty() {
+            return Ok(keys);
+        }
+        let before = self.db.clone();
+        self.change_and_save(|vault| {
+            for key in &keys {
+                vault.remove(key)?;
+            }
+            Ok::<(), StoreError>(())
+        })?;
+        self.undo = Some(UndoDelete {
+            keys: keys.clone(),
+            expired: true,
+            db: before,
+        });
+        Ok(keys)
+    }
+
+    /// Undoes the last [`Vault::delete_and_save`] or
+    /// [`Vault::delete_expired_and_save`] and saves: the vault is put back
+    /// exactly as it was before the delete. Only possible while nothing was
+    /// saved since, so nothing else is undone with it; uses recorded since
+    /// (last used, use count) are dropped. Returns the first key brought back.
     ///
     /// # Errors
     ///
@@ -470,10 +584,18 @@ impl Vault {
         let current = std::mem::replace(&mut self.db, undo.db);
         if let Err(error) = self.save() {
             let db = std::mem::replace(&mut self.db, current);
-            self.undo = Some(UndoDelete { key: undo.key, db });
+            self.undo = Some(UndoDelete {
+                keys: undo.keys,
+                expired: undo.expired,
+                db,
+            });
             return Err(error);
         }
-        Ok(undo.key)
+        // `keys` is never empty: both deletes make it with at least one key.
+        undo.keys
+            .into_iter()
+            .next()
+            .ok_or(StoreError::NothingToUndo)
     }
 
     /// Renames every item whose key is `from` or starts with it, replacing
@@ -1586,6 +1708,87 @@ mod tests {
         assert!(!temp_path(&path).exists());
     }
 
+    fn expiring(text: &str, expires_at: u64) -> Entry {
+        let mut entry = Entry::new(key(text), "fake-token-123", ValueKind::Text, false);
+        entry.expires_at = Some(UNIX_EPOCH + Duration::from_secs(expires_at));
+        entry
+    }
+
+    #[test]
+    fn delete_expired_setting_is_off_by_default_and_only_takes_choices() {
+        let dir = TestDir::new("delete-expired-setting");
+        let mut vault = create(&dir);
+        assert_eq!(vault.delete_expired_after_days(), None);
+        assert!(vault.set_delete_expired_after_days(Some(7)));
+        vault.save().unwrap();
+        let mut vault = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+        assert_eq!(vault.delete_expired_after_days(), Some(7));
+        assert!(!vault.set_delete_expired_after_days(Some(3)));
+        assert_eq!(vault.delete_expired_after_days(), Some(7));
+        assert!(vault.set_delete_expired_after_days(None));
+        assert_eq!(vault.delete_expired_after_days(), None);
+    }
+
+    #[test]
+    fn delete_expired_deletes_only_items_past_the_days_and_can_be_undone() {
+        let dir = TestDir::new("delete-expired");
+        let mut vault = create(&dir);
+        let day = DAY_SECONDS;
+        let now_secs = 2_000_000_000;
+        let now = UNIX_EPOCH + Duration::from_secs(now_secs);
+        vault
+            .insert(&expiring("acme.otp.old", now_secs - 8 * day))
+            .unwrap();
+        vault
+            .insert(&expiring("acme.otp.recent", now_secs - 2 * day))
+            .unwrap();
+        vault
+            .insert(&expiring("acme.otp.later", now_secs + day))
+            .unwrap();
+        vault.insert(&sample()).unwrap(); // expired long ago too
+        vault
+            .insert(&Entry::new(
+                key("acme.api.url"),
+                "https://example.com",
+                ValueKind::Url,
+                false,
+            ))
+            .unwrap();
+        vault.save().unwrap();
+
+        // Off: nothing happens, and nothing is saved.
+        assert!(vault.delete_expired_and_save(now).unwrap().is_empty());
+        assert_eq!(vault.expired_for(7, now).len(), 2);
+        assert_eq!(vault.expired_for(1, now).len(), 3);
+
+        assert!(vault.set_delete_expired_after_days(Some(7)));
+        vault.save().unwrap();
+        let deleted = vault.delete_expired_and_save(now).unwrap();
+        let mut deleted: Vec<String> = deleted.iter().map(ToString::to_string).collect();
+        deleted.sort();
+        assert_eq!(deleted, ["acme.otp.old", "stripe.test.secret_key"]);
+        assert!(vault.get(&key("acme.otp.recent")).is_some());
+        assert!(vault.get(&key("acme.api.url")).is_some());
+        let undo = vault.undoable_delete().unwrap();
+        assert!(undo.expired);
+        assert_eq!(undo.keys.len(), 2);
+        // Saved: a fresh open sees them gone.
+        assert!(
+            Vault::open(&dir.vault_path(), PASSWORD)
+                .unwrap()
+                .get(&key("acme.otp.old"))
+                .is_none()
+        );
+
+        // Nothing more is due, so a second run saves nothing and keeps the undo.
+        assert!(vault.delete_expired_and_save(now).unwrap().is_empty());
+        assert!(vault.undoable_delete().is_some());
+
+        vault.undo_delete().unwrap();
+        assert!(vault.get(&key("acme.otp.old")).is_some());
+        assert!(vault.get(&key("stripe.test.secret_key")).is_some());
+    }
+
     #[test]
     fn undo_delete_brings_the_item_back() {
         let dir = TestDir::new("undo-delete");
@@ -1597,7 +1800,10 @@ mod tests {
 
         vault.delete_and_save(&stripe).unwrap();
         assert!(vault.get(&stripe).is_none());
-        assert_eq!(vault.undoable_delete(), Some(&stripe));
+        assert_eq!(
+            vault.undoable_delete().map(|undo| undo.keys.to_vec()),
+            Some(vec![stripe.clone()])
+        );
         // Copying an item meanwhile does not end the undo.
         vault.save_usage().unwrap();
 
@@ -1655,7 +1861,10 @@ mod tests {
             Err(StoreError::ChangedOnDisk)
         ));
         assert!(vault.get(&stripe).is_none());
-        assert_eq!(vault.undoable_delete(), Some(&stripe));
+        assert_eq!(
+            vault.undoable_delete().map(|undo| undo.keys.to_vec()),
+            Some(vec![stripe.clone()])
+        );
     }
 
     #[test]

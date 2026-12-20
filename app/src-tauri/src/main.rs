@@ -144,6 +144,8 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_clipboard_clear,
             commands::settings::save_abbreviations,
             commands::settings::set_vault_path,
+            commands::settings::expired_count,
+            commands::settings::set_delete_expired,
             commands::settings::pick_vault_file,
             commands::settings::pick_folder,
             commands::settings::move_vault,

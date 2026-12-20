@@ -87,7 +87,8 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 - Per-segment fuzzy search with an abbreviation table you can extend.
 - Filters by type (`ip:`, `url:`), secrets (`*`), expiry (`@`) and alias (`#billing`).
 - Secrets are masked in results; Ctrl+R reveals one for 10 seconds.
-- Expired items are dimmed, never deleted automatically.
+- Expired items are dimmed and kept, unless you turn on deleting them a few
+  days after they expire (with Undo).
 
 ### Secrets and clipboard
 
@@ -226,7 +227,7 @@ instead of a typed path, and moves the vault and its backups to another folder
 
 Next (tentative):
 
-- **0.8.0:** remove saved values from Win+V history; opt-in auto-delete of
+- **0.8.0:** remove saved values from Win+V history; opt-in deleting of
   expired items.
 - **Later:** export a branch as `.env` lines, JSON or CSV, and import them; drag
   and drop and bulk edits; macOS. Further off: templates, splitting JSON and

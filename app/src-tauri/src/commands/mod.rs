@@ -16,6 +16,6 @@ use tauri::{AppHandle, Emitter};
 /// so the management window and the popup show the vault as it is now.
 const CHANGED_EVENT: &str = "vault-changed";
 
-fn notify_changed(app: &AppHandle) {
+pub(crate) fn notify_changed(app: &AppHandle) {
     let _ = app.emit(CHANGED_EVENT, ());
 }

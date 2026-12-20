@@ -202,6 +202,8 @@ export interface ItemDetails {
   secret: boolean;
   expiresAt: number | null;
   expired: boolean;
+  /** When automatic deletion of expired items deletes it, if that is on. */
+  deletesAt: number | null;
   aliases: string[];
   comment: string | null;
   createdAt: number;
@@ -254,9 +256,15 @@ export const updateItem = (key: string, update: ItemUpdate) =>
 export const renameBranch = (from: string, to: string) =>
   invoke<number>("rename_branch", { from, to });
 export const deleteItem = (key: string) => invoke<void>("delete_item", { key });
-/** The key the last delete removed, while it can still be undone. */
-export const undoableDelete = () => invoke<string | null>("undoable_delete");
-/** Brings back the last deleted item; returns its key. */
+export interface UndoableDelete {
+  /** The keys deleted, in order; never empty. */
+  keys: string[];
+  /** Deleted automatically because they had expired (Settings, Security). */
+  expired: boolean;
+}
+/** What the last delete removed, while it can still be undone. */
+export const undoableDelete = () => invoke<UndoableDelete | null>("undoable_delete");
+/** Brings back what the last delete removed; returns the first key. */
 export const undoDelete = () => invoke<string>("undo_delete");
 
 export type UnlockPreset = "convenient" | "balanced" | "strict";
@@ -283,6 +291,9 @@ export interface Settings {
   /** From the vault; null while it is locked. */
   clipboardClearSeconds: number | null;
   clipboardClearChoices: number[];
+  /** Days after expiry when expired items are deleted; null when off or locked. */
+  deleteExpiredDays: number | null;
+  deleteExpiredChoices: number[];
 }
 
 export const getSettings = () => invoke<Settings>("get_settings");
@@ -334,6 +345,10 @@ export const abbreviationTable = () => invoke<AbbreviationTable>("abbreviation_t
 export const saveAbbreviations = (off: string[], rows: AbbreviationRow[]) =>
   invoke<RowProblem[]>("save_abbreviations", { table: { off, rows } });
 export const setNotesFormatting = (on: boolean) => invoke<void>("set_notes_formatting", { on });
+/** How many items automatic deletion with `days` would delete now. */
+export const expiredCount = (days: number) => invoke<number>("expired_count", { days });
+/** Turns automatic deletion on (deleting what is due at once) or off; returns how many were deleted. */
+export const setDeleteExpired = (days: number | null) => invoke<number>("set_delete_expired", { days });
 export const setVaultPath = (path: string) => invoke<void>("set_vault_path", { path });
 export const setNotesPath = (path: string) => invoke<void>("set_notes_path", { path });
 /** The Windows file dialog for a vault file; `null` when canceled. Changes nothing. */

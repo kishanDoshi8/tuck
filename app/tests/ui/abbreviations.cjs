@@ -9,7 +9,8 @@ const stub = () => {
   const settings = { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null,
     warnings: [], unlockPreset: "balanced", showKeyTips: true, startWithWindows: true, readSelection: true,
     enterPastes: false, notesFormatting: true, vaultPath: "C:\\fake\\vault-file", notesPath: "C:\\fake\\notes",
-    runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300] };
+    runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300],
+    deleteExpiredDays: null, deleteExpiredChoices: [1, 7, 30, 90] };
   const builtIn = [
     { id: "password", shorts: ["pw", "pwd", "pass"], expansions: ["password"], secret: true },
     { id: "email", shorts: ["em"], expansions: ["email"], secret: false },

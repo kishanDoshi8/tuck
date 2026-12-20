@@ -14,7 +14,7 @@ use tuck_core::parse::parse_expiry;
 use tuck_core::picks::Picks;
 use tuck_core::query::parse_query;
 use tuck_core::search;
-use tuck_core::store::Entry;
+use tuck_core::store::{Entry, Vault};
 use zeroize::Zeroizing;
 
 use super::items::{filter_names, preview};
@@ -90,6 +90,9 @@ pub struct ItemDetails {
     secret: bool,
     expires_at: Option<u64>,
     expired: bool,
+    /// When automatic deletion of expired items will delete it; `None`
+    /// without an expiry or with that setting off.
+    deletes_at: Option<u64>,
     aliases: Vec<String>,
     comment: Option<String>,
     created_at: u64,
@@ -114,6 +117,10 @@ pub fn get_item(state: State<'_, AppState>, key: &str) -> CommandResult<ItemDeta
         secret: entry.secret,
         expires_at: entry.expires_at.map(millis),
         expired: entry.is_expired(SystemTime::now()),
+        deletes_at: entry
+            .expires_at
+            .zip(vault.delete_expired_after_days())
+            .map(|(at, days)| millis(Vault::deleted_at(at, days))),
         aliases: entry.aliases.clone(),
         comment: entry.comment.clone(),
         created_at: millis(entry.created_at),
@@ -275,16 +282,28 @@ pub async fn delete_item(
     Ok(())
 }
 
-/// The key of the item the last delete removed, while it can be undone
-/// (nothing saved since). Asked again after every change.
-#[tauri::command]
-pub fn undoable_delete(state: State<'_, AppState>) -> CommandResult<Option<String>> {
-    let guard = state.vault()?;
-    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
-    Ok(vault.undoable_delete().map(ToString::to_string))
+/// What the last delete removed, while it can be undone.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoableDelete {
+    keys: Vec<String>,
+    /// Deleted automatically because they had expired.
+    expired: bool,
 }
 
-/// Brings back the item the last delete removed; returns its key.
+/// The items the last delete removed, while it can be undone (nothing
+/// saved since). Asked again after every change.
+#[tauri::command]
+pub fn undoable_delete(state: State<'_, AppState>) -> CommandResult<Option<UndoableDelete>> {
+    let guard = state.vault()?;
+    let vault = guard.as_ref().ok_or_else(CommandError::locked)?;
+    Ok(vault.undoable_delete().map(|undo| UndoableDelete {
+        keys: undo.keys.iter().map(ToString::to_string).collect(),
+        expired: undo.expired,
+    }))
+}
+
+/// Brings back the items the last delete removed; returns the first key.
 #[tauri::command]
 pub async fn undo_delete(app: AppHandle, state: State<'_, AppState>) -> CommandResult<String> {
     let key = {

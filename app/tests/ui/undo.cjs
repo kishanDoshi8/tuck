@@ -32,17 +32,17 @@ const stub = () => {
         case "branch_items": return [];
         case "delete_item":
           window.__keys = window.__keys.filter((key) => key !== args.key);
-          window.__undo = args.key;
+          window.__undo = { keys: [args.key], expired: false };
           changed();
           return null;
         case "undoable_delete": return window.__undo;
         case "undo_delete": {
           if (!window.__undo) throw { code: "notFound", message: "there is no delete to undo" };
-          const key = window.__undo;
-          window.__keys = [...window.__keys, key];
+          const restored = window.__undo.keys;
+          window.__keys = [...window.__keys, ...restored];
           window.__undo = null;
           changed();
-          return key;
+          return restored[0];
         }
         default: return null;
       }
@@ -100,6 +100,28 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await page.evaluate(() => { window.__undo = null; window.__emit("vault-changed", null); });
   await page.waitForTimeout(100);
   check("the bar goes once anything else is saved", (await bar.count()) === 0);
+
+  // The automatic delete of expired items (Settings, Security) can be undone the same way.
+  await page.evaluate(() => {
+    window.__keys = [];
+    window.__undo = { keys: ["home.router.ip", "home.wifi.name"], expired: true };
+    window.__emit("vault-changed", null);
+  });
+  await bar.waitFor();
+  check("the bar counts the expired items deleted automatically",
+    (await bar.innerText()).includes("Deleted 2 expired items, starting with home.router.ip."));
+  await bar.getByRole("button", { name: "Undo" }).click();
+  await page.waitForTimeout(150);
+  const back = await keys();
+  check("Undo brings all of them back", back.includes("home.router.ip") && back.includes("home.wifi.name") && (await bar.count()) === 0);
+
+  await page.evaluate(() => {
+    window.__keys = ["home.router.ip"];
+    window.__undo = { keys: ["home.wifi.name"], expired: true };
+    window.__emit("vault-changed", null);
+  });
+  await bar.waitFor();
+  check("one expired item is named", (await bar.innerText()).includes("Deleted the expired item home.wifi.name."));
 
   await browser.close();
   process.exit(failed ? 1 : 0);

@@ -21,6 +21,10 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often the watcher thread checks the rules.
 const TICK: Duration = Duration::from_secs(5);
 
+/// How often expired items are checked for automatic deletion while the
+/// vault stays unlocked; it also runs on the first tick after each unlock.
+const CLEANUP_EVERY: Duration = Duration::from_secs(60 * 60);
+
 /// How long tuck waits after the last use before saving the uses recorded
 /// since the last save: several copies in a row cost one save.
 const SAVE_USAGE_AFTER: Duration = Duration::from_secs(30);
@@ -168,6 +172,8 @@ pub fn start(app: &AppHandle) {
 fn start_watcher(app: AppHandle) {
     thread::spawn(move || {
         let mut last_tick = SystemTime::now();
+        // The unlock (by its lock epoch) and time of the last cleanup.
+        let mut last_cleanup: Option<(u64, SystemTime)> = None;
         loop {
             thread::sleep(TICK);
             let now = SystemTime::now();
@@ -184,6 +190,13 @@ fn start_watcher(app: AppHandle) {
             if let Some(reason) = check(policy, activity, now, slept) {
                 lock_now(&app, reason);
             } else {
+                let epoch = state.lock_epoch();
+                if cleanup_due(last_cleanup, epoch, now) {
+                    last_cleanup = Some((epoch, now));
+                    if state.delete_expired(now) > 0 {
+                        crate::commands::notify_changed(&app);
+                    }
+                }
                 // Once per quiet spell, so a file held by sync is not retried
                 // (and logged) every tick; locking and quitting try again.
                 let idle = now.duration_since(activity.last_used).unwrap_or_default();
@@ -195,9 +208,32 @@ fn start_watcher(app: AppHandle) {
     });
 }
 
+/// Whether expired items should be checked now: first after each unlock,
+/// then every [`CLEANUP_EVERY`]. A clock set backwards counts as due.
+fn cleanup_due(last: Option<(u64, SystemTime)>, epoch: u64, now: SystemTime) -> bool {
+    match last {
+        Some((last_epoch, at)) if last_epoch == epoch => now
+            .duration_since(at)
+            .map_or(true, |since| since >= CLEANUP_EVERY),
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cleanup_runs_after_each_unlock_and_then_hourly() {
+        let start = at(1_000);
+        assert!(cleanup_due(None, 1, start));
+        let last = Some((1, start));
+        assert!(!cleanup_due(last, 1, start + TICK));
+        assert!(!cleanup_due(last, 1, start + CLEANUP_EVERY - TICK));
+        assert!(cleanup_due(last, 1, start + CLEANUP_EVERY));
+        // Locked and unlocked again: the epoch changed.
+        assert!(cleanup_due(last, 2, start + TICK));
+    }
 
     fn at(seconds: u64) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000 + seconds)
