@@ -12,16 +12,18 @@ words as the README and the Store listing. The rules of
 
 ## Before the launch
 
-- [ ] The release you announce is live in the Microsoft Store (the link every
-      post leads with). The GitHub installer is not code-signed, so SmartScreen
+- [ ] The release you announce (0.8.0 or later) is live in the Microsoft Store
+      (the link every post leads with), and its release-checklist steps passed
+      on Windows, Win+V history removal included. The GitHub installer is not code-signed, so SmartScreen
       warns on it; posts point to the Store first.
 - [ ] A new 30-second video (see "Video") near the top of the README and on
       tuck.kishandoshi.me, and a short GIF of it for places that do not play video.
 - [ ] The GitHub repository's About: description, website
       `https://tuck.kishandoshi.me`, and topics (`windows`, `rust`, `tauri`,
       `keepass`, `productivity`, `clipboard`, `developer-tools`).
-- [ ] Issues are open for the next items, so "what's next" has a link, and the
-      README says to 👍 them.
+- [ ] Issues are open for the next items (import and export, bulk edits, macOS),
+      so "what's next" has a link, and the README says to 👍 them. Shipped ones
+      are closed.
 - [ ] Time set aside: answer every comment on launch day. Unanswered questions
       about security read as having no answer.
 
@@ -51,7 +53,7 @@ clean desktop and the dark theme. Fake data only: the items in
 | 4–9 | Ctrl+Alt+J, type `k8s.prod.restart_api`, Enter | Ctrl+Alt+J and a name. Saved. |
 | 9–15 | Back in a terminal; Ctrl+Alt+K, type `k8s rest`, Shift+Enter: it is pasted | Weeks later: Ctrl+Alt+K, a few letters, pasted. |
 | 15–20 | Ctrl+Alt+K, type `postgers pw`: Close matches finds `postgres.local.password` (masked) | Typos still find it. Secrets stay masked. |
-| 20–25 | Copy a secret, press Win+V: it is not in the history | Kept out of clipboard history, cleared after 30 seconds. |
+| 20–25 | Copy a value in Notepad, save it with Ctrl+Alt+J, press Win+V: the copy is gone from the history | Saved values leave clipboard history too. |
 | 25–30 | The tuck logo and "Free on the Microsoft Store" | Encrypted, local, open source. |
 
 ## Answers for the comments
@@ -99,11 +101,12 @@ First comment, posted right after:
 ```
 Hi HN, I built tuck because my test API keys, server IPs and long commands lived in a chat with myself, a text file and a sticky note, and finding one meant searching four apps.
 
-tuck is a small Windows tray app. Select a value, press Ctrl+Alt+J and give it a dotted name like stripe.test.secret_key. Months later, press Ctrl+Alt+K, type a few letters ("str sec", "pw postgres", even "postgers pw") and it is on your clipboard or pasted into the app you were in. There are also plain-Markdown notes for rough steps, with a nudge when you paste a password into one.
+tuck is a small Windows tray app. Select a value, press Ctrl+Alt+J and give it a dotted name like stripe.test.secret_key. Months later, press Ctrl+Alt+K, type a few letters ("str sec", "pw postgres", even "postgers pw") and it is on your clipboard or pasted into the app you were in. There are also notes for rough steps: plain Markdown files with checkboxes and links to vault items, and a nudge when you paste a password into one.
 
 Some details that may interest you:
 - Storage is a standard KeePass (KDBX 4) file, through an existing Rust library. No custom crypto, no network code, no account. Other KeePass apps can open the vault.
-- Values tuck copies are kept out of Win+V history and cloud clipboard, and cleared after 30 seconds.
+- Values tuck copies are kept out of Win+V history and cloud clipboard, and cleared after 30 seconds (or a time you choose). A value you copied yourself to save it is removed from Win+V history once it is saved.
+- Expired items (an @2h token, a JWT past its exp) are dimmed and kept, or deleted a few days later if you turn that on.
 - Search is a small scorer of its own: each part of the name matches by prefix, abbreviation (pw, db, tok) or subsequence, words in any order, and it learns which item you pick for which words.
 - Rust core with no unsafe code, Tauri 2 and React for the UI, Win32 and COM calls kept in one module.
 
@@ -131,6 +134,7 @@ The parts that might interest this sub:
 - **KDBX 4 through the keepass crate.** No crypto of our own. Saves go to a temp file and are renamed over the vault, with rolling backups, and a save refuses to overwrite a file another app changed since it was opened.
 - **Secrets stay out of the web view.** The frontend gets keys, metadata and short previews; copying and auto-paste happen in Rust, and secret values are zeroized and never in Debug output or logs.
 - **unsafe is denied in the workspace** and forbidden in the core; the Win32/COM calls (Windows Hello, UI Automation for the selected text, the file dialogs, clipboard history exclusion) live in one platform module where every block has a SAFETY comment.
+- **Clipboard history from Rust.** Removing a saved value from Win+V history goes through the WinRT clipboard API, which refuses multithreaded callers; Rust and Tauri threads are MTA, so each removal runs on a short-lived thread set up as single-threaded.
 - **Search is its own scorer** rather than a fuzzy-matching crate, because matching is per dotted segment ("pw postgres" finds postgres.local.password) and uses an abbreviation table. There is an ADR for that choice in the repo.
 
 Beta, not independently audited. Feedback on the code is very welcome.
@@ -151,8 +155,8 @@ Stop messaging yourself passwords: tuck saves the values you need again later (A
 
 - Select or copy something, Ctrl+Alt+J, type a name like wifi.office.password, Enter.
 - Ctrl+Alt+K, type "wifi pw", Enter copies it, Shift+Enter pastes it into the app you were in.
-- Secrets are encrypted in a KeePass file on your PC, kept out of Win+V clipboard history and cleared after 30 seconds. Windows Hello unlocks it again quickly.
-- Ctrl+Alt+N opens a notes scratchpad that saves as plain Markdown files.
+- Secrets are encrypted in a KeePass file on your PC. Copies are kept out of Win+V clipboard history and cleared after 30 seconds, and a value you copied to save it is removed from the history. Windows Hello unlocks it again quickly.
+- Ctrl+Alt+N opens a notes scratchpad that saves as plain Markdown files, with checkboxes, headings and a note you can pin beside your work.
 - No account, no cloud, no telemetry.
 
 Microsoft Store: https://apps.microsoft.com/detail/9nl0ssqdcn3h
@@ -173,7 +177,7 @@ source: "MIT-licensed, no account, no network code: the whole app is on GitHub."
 ```
 For years, my test API keys, server IPs and long commands lived in a chat with myself. Finding one meant searching four apps, and every new one started with "where do I save this?"
 
-So I built tuck, a small Windows app for exactly those values. Select something, press Ctrl+Alt+J and give it a name. Months later, Ctrl+Alt+K and a few letters bring it back, even with a typo. Secrets are encrypted on your own PC and kept out of clipboard history. No account, no cloud.
+So I built tuck, a small Windows app for exactly those values. Select something, press Ctrl+Alt+J and give it a name. Months later, Ctrl+Alt+K and a few letters bring it back, even with a typo. Secrets are encrypted on your own PC and kept out of clipboard history, even the copy you made to save them. No account, no cloud.
 
 [One or two sentences of your own: what building and shipping it taught you, for example Rust, Tauri, or getting an app through the Microsoft Store.]
 
@@ -194,7 +198,8 @@ One of:
 - **"Keeping a copied password out of Windows clipboard history."** What Win+V
   history and cloud clipboard keep, the clipboard format that asks Windows to
   skip a copy, clearing it only if it still holds the value, auto-paste that
-  also copies, and the gap that remains (a copy you made yourself).
+  also copies, and removing a copy you made yourself after saving it (the WinRT
+  history API, which only works from a single-threaded apartment).
 - **"Search that finds `pw postgres`."** Dotted keys, per-segment matching,
   the abbreviation table, ranking tiers, learning from picks and close matches,
   with the reasons from the ADRs.
@@ -208,4 +213,4 @@ link to the app.
 - **Tagline:** Stop messaging yourself passwords
 - **Short description:** Save API keys, IPs and commands with one hotkey; find
   them with a few letters. Encrypted, local, open source. Windows.
-- **Gallery:** the video first, then screenshots 01, 02, 03 and 05.
+- **Gallery:** the video first, then screenshots 01, 02, 03, 04 and 05.
