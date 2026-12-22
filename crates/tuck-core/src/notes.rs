@@ -89,6 +89,36 @@ pub fn title(text: &str) -> String {
     line.chars().take(TITLE_CHARS).collect()
 }
 
+/// Longest link a note opens, in bytes; longer ones are not links people type.
+const LINK_BYTES: usize = 2048;
+
+/// The web link to open for a link clicked in a note (docs/SPEC.md, "Notes",
+/// Links), or `None`. Only `http://` and `https://` with a host are opened:
+/// the link goes to the system's handler for it, so any other scheme
+/// (`file:`, a custom protocol, a path) could start a program or open a file
+/// named by whoever wrote the note. No spaces or control characters, which a
+/// link found in the text never has.
+pub fn web_link(link: &str) -> Option<&str> {
+    let link = link.trim();
+    if link.is_empty() || link.len() > LINK_BYTES {
+        return None;
+    }
+    if link.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let lower = link.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))?;
+    // The host: up to the first `/`, `?` or `#`, without any user part.
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    if host.is_empty() || host.starts_with(':') || host.starts_with('.') {
+        return None;
+    }
+    Some(link)
+}
+
 /// `text` with Windows line endings (CRLF) turned into `\n`, as the editor
 /// uses, and whether it had any, so saving can put them back.
 pub fn to_editor_text(text: &str) -> (String, bool) {
@@ -204,6 +234,44 @@ fn stem(name: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_links_are_http_and_https_only() {
+        assert_eq!(web_link("https://example.com"), Some("https://example.com"));
+        assert_eq!(
+            web_link(" http://example.com/a?b=1#c "),
+            Some("http://example.com/a?b=1#c")
+        );
+        assert_eq!(
+            web_link("HTTPS://Example.com/Path"),
+            Some("HTTPS://Example.com/Path")
+        );
+        assert_eq!(
+            web_link("https://203.0.113.7:8443/x"),
+            Some("https://203.0.113.7:8443/x")
+        );
+        assert_eq!(
+            web_link("https://[2001:db8::1]/"),
+            Some("https://[2001:db8::1]/")
+        );
+        // Schemes that open files or start programs.
+        assert_eq!(web_link("file:///C:/Windows/notepad.exe"), None);
+        assert_eq!(web_link("ms-settings:privacy"), None);
+        assert_eq!(web_link("javascript:alert(1)"), None);
+        assert_eq!(web_link("C:\\tools\\run.exe"), None);
+        assert_eq!(web_link("example.com"), None);
+        // No host.
+        assert_eq!(web_link("https://"), None);
+        assert_eq!(web_link("https:///path"), None);
+        assert_eq!(web_link("https://user@/x"), None);
+        assert_eq!(web_link("https://:80/"), None);
+        // Spaces, control characters, too long.
+        assert_eq!(web_link("https://example.com/a b"), None);
+        assert_eq!(web_link("https://example.com/\u{7}"), None);
+        assert_eq!(web_link(""), None);
+        let long = format!("https://example.com/{}", "a".repeat(LINK_BYTES));
+        assert_eq!(web_link(&long), None);
+    }
 
     #[test]
     fn file_names_use_local_time() {

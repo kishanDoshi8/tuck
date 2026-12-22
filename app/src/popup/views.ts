@@ -49,6 +49,8 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
     { keys: ["↵"], label: "Open the note (in the list)" },
     { keys: ["Del"], label: "Delete the note, after asking (in the list)" },
     { keys: ["@"], label: "Put a vault key in the note (or [[)" },
+    { keys: ["/"], label: "At the start of a line: insert a heading, list, code…" },
+    { keys: ["Ctrl", "Click"], label: "Open a web link in the browser" },
     { keys: ["Tab"], label: "Indent; in a list, make a sub point (⇧ Tab: back out)" },
     { keys: ["Ctrl", "↵"], label: "Tick checkboxes, or make the lines ones" },
     { keys: ["⇧", "↵"], label: "New line inside a list item or quote" },

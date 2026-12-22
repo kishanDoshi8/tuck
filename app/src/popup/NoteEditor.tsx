@@ -3,7 +3,9 @@ import { history, historyKeymap, insertNewline, standardKeymap } from "@codemirr
 import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
 import { chipTrigger, keyChips, type ChipTrigger } from "./keyChips";
-import { markdownEditing, markdownFormatting } from "./markdown";
+import { noteLinks } from "./links";
+import { markdownEditing, markdownFormatting, startBlock } from "./markdown";
+import { slashTrigger, type SlashTrigger } from "./slash";
 
 /** What the notes view can do with the editor. */
 export interface NoteEditorHandle {
@@ -18,6 +20,8 @@ export interface NoteEditorHandle {
   charAt(pos: number): string;
   /** Where `pos` is on screen, to place the key list under it. */
   coordsAt(pos: number): { left: number; top: number; bottom: number } | null;
+  /** Writes the block a slash command starts in place of `/word` (see slash.ts). */
+  startBlock(id: string, from: number, to: number): void;
 }
 
 interface Props {
@@ -44,6 +48,10 @@ interface Props {
   onTrigger: (trigger: ChipTrigger | null) => void;
   /** Copies a code block's text (its copy button, or Ctrl+Shift+C). */
   onCopyCode: (text: string) => Promise<void>;
+  /** A web link was Ctrl+clicked. */
+  onOpenLink: (url: string) => void;
+  /** The `/word` being typed at the start of a line changed (null: none). */
+  onSlash: (trigger: SlashTrigger | null) => void;
 }
 
 /**
@@ -53,19 +61,20 @@ interface Props {
  * Only the plain editing keys are bound (arrows, Home/End, Backspace, Enter,
  * select all, undo/redo), plus the Markdown helpers in markdown.ts (Enter,
  * Shift+Enter, Tab and Shift+Tab, Ctrl+Enter for checkboxes, Ctrl+B and Ctrl+I,
- * Alt+arrows to move lines, Ctrl+Shift+F and Ctrl+Shift+C in a code block). Esc and Ctrl+/ belong to the
+ * Alt+arrows to move lines, Ctrl+Shift+F and Ctrl+Shift+C in a code block), and Ctrl+click on
+ * a web link (links.ts). The slash menu (slash.ts) is the notes view's. Esc and Ctrl+/ belong to the
  * popup, and the notes view sees every key first, so CodeMirror's default
  * keymap is not used.
  */
 export function NoteEditor(props: Props) {
   const { ref, docKey, text, readOnly, formatting, placeholder } = props;
-  const { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode } = props;
+  const { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash } = props;
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   // The latest callbacks, read by the editor, which is built once.
-  const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode });
-  handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode };
+  const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash });
+  handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash };
   const formatted = useRef(markdownFormatting((code) => handlers.current.onCopyCode(code)));
 
   const configured = (): Extension => [
@@ -103,11 +112,13 @@ export function NoteEditor(props: Props) {
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Note", "aria-multiline": "true", spellcheck: "false" }),
         keyChips((key) => handlers.current.onOpenChip(key)),
+        noteLinks((url) => handlers.current.onOpenLink(url)),
         markdownEditing((code) => handlers.current.onCopyCode(code)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
           if (update.docChanged || update.selectionSet || update.focusChanged) {
             handlers.current.onTrigger(update.view.hasFocus ? chipTrigger(update.state) : null);
+            handlers.current.onSlash(update.view.hasFocus ? slashTrigger(update.state) : null);
           }
         }),
         settings.current.of(configured()),
@@ -168,6 +179,9 @@ export function NoteEditor(props: Props) {
       },
       charAt: (pos) => view.current?.state.sliceDoc(pos, pos + 1) ?? "",
       coordsAt: (pos) => view.current?.coordsAtPos(pos) ?? null,
+      startBlock: (id, from, to) => {
+        if (view.current) startBlock(view.current, id, from, to);
+      },
     }),
     [],
   );

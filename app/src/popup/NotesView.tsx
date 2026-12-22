@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
   copyText,
   checkSave,
+  openLink,
   clearTime,
   copy,
   errorCode,
@@ -30,6 +31,7 @@ import { FormatIcon, NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
 import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
 import { chipText, type ChipTrigger } from "./keyChips";
 import { NoteList } from "./NoteList";
+import { slashMatches, type SlashCommand, type SlashTrigger } from "./slash";
 
 /** How long after the last keystroke a note is saved. */
 const SAVE_AFTER_MS = 500;
@@ -124,6 +126,11 @@ export function NotesView(props: Props) {
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   // The search said the vault is locked (it can lock while the popup shows).
   const [pickLocked, setPickLocked] = useState(false);
+  // The slash menu: the `/word` typed at the start of a line, the selected
+  // command, and where Esc closed it (it stays closed for that slash).
+  const [slash, setSlash] = useState<SlashTrigger | null>(null);
+  const [slashPick, setSlashPick] = useState(0);
+  const [slashDismissedAt, setSlashDismissedAt] = useState<number | null>(null);
   // A chip clicked while the vault was locked: copied once it is unlocked.
   const [copyAfterUnlock, setCopyAfterUnlock] = useState<string | null>(null);
   const editorRef = useRef<NoteEditorHandle>(null);
@@ -392,6 +399,60 @@ export function NotesView(props: Props) {
     if (!next) setDismissedAt(null);
   }
 
+  // The commands for the typed word; with none, the menu hides, so a path
+  // typed at the start of a line is just text.
+  const slashCommands = slash ? slashMatches(slash.query) : [];
+  const slashing =
+    slash !== null && slashDismissedAt !== slash.from && slashCommands.length > 0 && !picking && !nudge && !readOnly && active;
+
+  function onSlash(next: SlashTrigger | null) {
+    setSlash(next);
+    if (!next) setSlashDismissedAt(null);
+  }
+
+  // Typing after the `/` starts again at the best match.
+  useEffect(() => setSlashPick(0), [slash?.query]);
+
+  function chooseSlash(command: SlashCommand) {
+    const editor = editorRef.current;
+    if (!slash || !editor) return;
+    editor.startBlock(command.id, slash.from, slash.to);
+    editor.focus();
+  }
+
+  /** The slash menu's keys; true when the key was used. */
+  function onSlashKey(event: globalThis.KeyboardEvent): boolean {
+    if (!slashing || event.ctrlKey || event.altKey || event.metaKey) return false;
+    const count = slashCommands.length;
+    if (event.key === "Escape") {
+      // Closes the menu only; the `/` stays as typed.
+      setSlashDismissedAt(slash.from);
+    } else if (event.key === "ArrowDown") {
+      setSlashPick((i) => (i + 1) % count);
+    } else if (event.key === "ArrowUp") {
+      setSlashPick((i) => (i - 1 + count) % count);
+    } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
+      chooseSlash(slashCommands[Math.min(slashPick, count - 1)]);
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    return true;
+  }
+
+  /** Ctrl+click on a link: the app opens web links in the default browser. */
+  function onOpenLink(url: string) {
+    setError("");
+    openLink(url).then(
+      () => {
+        if (mounted.current) setMessage(`Opened ${url.length > 60 ? `${url.slice(0, 57)}…` : url} in the browser.`);
+      },
+      (e: unknown) => {
+        if (mounted.current) setError(errorText(e));
+      },
+    );
+  }
+
   // The keys for what is typed after the trigger, best first (the search
   // box's ranking). A slower answer for older text is dropped.
   const query = picking && unlocked ? trigger.query : null;
@@ -564,7 +625,7 @@ export function NotesView(props: Props) {
   }
 
   function onKeyDown(event: globalThis.KeyboardEvent) {
-    if (onPickerKey(event)) return;
+    if (onSlashKey(event) || onPickerKey(event)) return;
     const ctrlOnly = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
     if (nudge && ctrlOnly && event.key === "Enter") {
       event.preventDefault();
@@ -656,6 +717,8 @@ export function NotesView(props: Props) {
         onPaste={onPaste}
         onOpenChip={(key) => void openChip(key)}
         onTrigger={onTrigger}
+        onSlash={onSlash}
+        onOpenLink={onOpenLink}
         onCopyCode={(code) =>
           copyText(code).then(
             () => {
@@ -678,6 +741,14 @@ export function NotesView(props: Props) {
           picks={picks}
           selected={pick}
           onChoose={choose}
+        />
+      )}
+      {slashing && (
+        <SlashMenu
+          at={editorRef.current?.coordsAt(slash.from) ?? null}
+          commands={slashCommands}
+          selected={Math.min(slashPick, slashCommands.length - 1)}
+          onChoose={chooseSlash}
         />
       )}
       {nudge && (
@@ -711,7 +782,12 @@ export function NotesView(props: Props) {
       )}
       {status && <p className={error || problem ? "status status-error" : "status"}>{status}</p>}
       <footer className="legend">
-        {picking ? (
+        {slashing ? (
+          <>
+            <Hint keys={["↵"]} label="Insert" />
+            <Hint keys={["Esc"]} label="Close the menu" />
+          </>
+        ) : picking ? (
           <>
             <Hint keys={["↵"]} label={listLocked ? "Unlock" : "Insert the key"} />
             <Hint keys={["Esc"]} label="Close the list" />
@@ -741,6 +817,81 @@ export function NotesView(props: Props) {
   );
 }
 
+type Coords = { left: number; top: number; bottom: number } | null;
+
+/**
+ * Where a list floating at the cursor goes: under it if the list fits
+ * there, else above it if there is more room above (the last lines of a
+ * note); it scrolls if it fits neither way. Kept inside the window, which
+ * is narrow. Null while there is no cursor position.
+ */
+function useFloatingPlace(list: RefObject<HTMLUListElement | null>, at: Coords, deps: unknown[]) {
+  const [place, setPlace] = useState<{ top: number; maxHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element || !at) return;
+    const gap = 4;
+    const margin = 8;
+    const height = element.scrollHeight;
+    const below = window.innerHeight - at.bottom - gap - margin;
+    const above = at.top - gap - margin;
+    if (height <= below || below >= above) {
+      setPlace({ top: at.bottom + gap, maxHeight: below });
+    } else {
+      setPlace({ top: at.top - gap - Math.min(height, above), maxHeight: above });
+    }
+    // The list's size depends on what the caller passes in deps.
+  }, [at?.top, at?.bottom, ...deps]);
+  if (!at) return null;
+  const left = Math.max(8, Math.min(at.left, window.innerWidth - 320));
+  return place
+    ? { left, top: place.top, maxHeight: place.maxHeight }
+    : { left, top: at.bottom + 4, visibility: "hidden" as const };
+}
+
+/**
+ * The slash menu (docs/SPEC.md, "Notes", Slash menu), under the `/`. The
+ * keyboard stays in the note: ↑/↓ move, Enter or Tab inserts, Esc closes.
+ */
+function SlashMenu({
+  at,
+  commands,
+  selected,
+  onChoose,
+}: {
+  at: Coords;
+  commands: SlashCommand[];
+  selected: number;
+  onChoose: (command: SlashCommand) => void;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const style = useFloatingPlace(list, at, [commands.length]);
+  useEffect(() => {
+    list.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
+  }, [selected, commands]);
+  if (!style) return null;
+  return (
+    <ul ref={list} className="key-picker slash-menu" role="listbox" aria-label="Insert a block" style={style}>
+      {commands.map((command, index) => (
+        <li
+          key={command.id}
+          role="option"
+          aria-selected={index === selected}
+          className={index === selected ? "selected" : undefined}
+          // Keep the cursor in the note.
+          onMouseDown={(event) => {
+            event.preventDefault();
+            onChoose(command);
+          }}
+        >
+          <span className="slash-label">{command.label}</span>
+          <span className="slash-hint">{command.hint}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * The vault keys matching what is typed after `@` or `[[`, under the cursor
  * (docs/SPEC.md, "Notes", Key chips). The keyboard stays in the note: ↑/↓
@@ -760,32 +911,11 @@ function KeyPicker({
   onChoose: (key: string) => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
-  // Under the cursor if the list fits there, else above it if there is more
-  // room above (the last lines of a note); it scrolls if it fits neither way.
-  const [place, setPlace] = useState<{ top: number; maxHeight: number } | null>(null);
-  useLayoutEffect(() => {
-    const element = list.current;
-    if (!element || !at) return;
-    const gap = 4;
-    const margin = 8;
-    const height = element.scrollHeight;
-    const below = window.innerHeight - at.bottom - gap - margin;
-    const above = at.top - gap - margin;
-    if (height <= below || below >= above) {
-      setPlace({ top: at.bottom + gap, maxHeight: below });
-    } else {
-      setPlace({ top: at.top - gap - Math.min(height, above), maxHeight: above });
-    }
-  }, [at?.top, at?.bottom, picks.length, unlocked]);
+  const style = useFloatingPlace(list, at, [picks.length, unlocked]);
   useEffect(() => {
     list.current?.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, picks]);
-  if (!at) return null;
-  // Kept inside the window, which is narrow.
-  const left = Math.max(8, Math.min(at.left, window.innerWidth - 320));
-  const style = place
-    ? { left, top: place.top, maxHeight: place.maxHeight }
-    : { left, top: at.bottom + 4, visibility: "hidden" as const };
+  if (!style) return null;
   return (
     <ul ref={list} className="key-picker" role="listbox" aria-label="Vault keys" style={style}>
       {!unlocked ? (

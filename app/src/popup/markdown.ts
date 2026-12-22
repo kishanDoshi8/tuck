@@ -341,6 +341,53 @@ function dispatchWithNumbers(
   dispatchRenumbered(view, view.state.update({ changes, selection }), lines, userEvent);
 }
 
+/** Whether line `lineNumber` is inside a code block (its fences included). */
+export function inCodeBlock(doc: Text, lineNumber: number): boolean {
+  return codeBlocks(doc).some((block) => lineNumber >= block.open && (block.close === null || lineNumber <= block.close));
+}
+
+/**
+ * Puts the block a slash command starts in place of the typed `/word`
+ * (`from`..`to`, the end of the line), as one undoable step. Headings,
+ * quotes, code and rules start at the margin; lists keep the line's indent,
+ * and a numbered item is numbered on from the list it joins.
+ */
+export function startBlock(view: EditorView, id: string, from: number, to: number) {
+  const { doc } = view.state;
+  const line = doc.lineAt(from);
+  const margin = (insert: string, cursor = insert.length) =>
+    view.dispatch({
+      changes: { from: line.from, to, insert },
+      selection: { anchor: line.from + cursor },
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+  // A block at the very end gets a line after it, so the cursor can leave.
+  const tail = to === doc.length ? "\n" : "";
+  switch (id) {
+    case "h1":
+      return margin("# ");
+    case "h2":
+      return margin("## ");
+    case "h3":
+      return margin("### ");
+    case "quote":
+      return margin("> ");
+    case "code":
+      return margin("```\n\n```" + tail, 4);
+    case "rule":
+      return margin("---\n");
+    case "number":
+      return dispatchWithNumbers(view, { from, to, insert: "1. " }, { anchor: from + 3 }, (state) => [
+        { line: state.doc.lineAt(from).number },
+      ]);
+    default: {
+      const insert = id === "check" ? "- [ ] " : "- ";
+      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input", scrollIntoView: true });
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Commands
 
@@ -1053,6 +1100,70 @@ class HintWidget extends WidgetType {
   }
 }
 
+/** "2/4" after a heading: the checkboxes ticked in its section. */
+class ProgressWidget extends WidgetType {
+  constructor(
+    readonly done: number,
+    readonly total: number,
+  ) {
+    super();
+  }
+  eq(other: ProgressWidget) {
+    return other.done === this.done && other.total === this.total;
+  }
+  toDOM() {
+    const badge = document.createElement("span");
+    badge.className = this.done === this.total ? "md-progress complete" : "md-progress";
+    // The ring's filled part, read by the CSS.
+    badge.style.setProperty("--done", String(this.done / this.total));
+    badge.textContent = `${this.done}/${this.total}`;
+    badge.title = `${this.done} of ${this.total} ticked in this section`;
+    badge.setAttribute("aria-hidden", "true");
+    return badge;
+  }
+}
+
+/** Checkboxes counted for one heading. */
+interface Tally {
+  done: number;
+  total: number;
+}
+
+/**
+ * The checkboxes in each heading's section, by the heading's line number: a
+ * section runs to the next heading of the same or a higher level, so a
+ * heading counts the boxes under its sub headings too. Code is skipped.
+ */
+export function sectionTallies(doc: Text): Map<number, Tally> {
+  const tallies = new Map<number, Tally>();
+  const open: { level: number; tally: Tally }[] = [];
+  const blocks = codeBlocks(doc);
+  let next = 0;
+  for (let n = 1; n <= doc.lines; n += 1) {
+    while (next < blocks.length && blocks[next].close !== null && (blocks[next].close as number) < n) next += 1;
+    const block = blocks[next];
+    if (block && n >= block.open && (block.close === null || n <= block.close)) continue;
+    const text = doc.line(n).text;
+    const heading = HEADING.exec(text);
+    if (heading) {
+      const level = heading[1].length;
+      while (open.length > 0 && open[open.length - 1].level >= level) open.pop();
+      const tally = { done: 0, total: 0 };
+      tallies.set(n, tally);
+      open.push({ level, tally });
+      continue;
+    }
+    const item = open.length > 0 ? parseItem(text) : null;
+    if (item && item.boxFrom >= 0) {
+      for (const { tally } of open) {
+        tally.total += 1;
+        if (item.checked) tally.done += 1;
+      }
+    }
+  }
+  return tallies;
+}
+
 const hidden = Decoration.replace({});
 const mark = Decoration.mark({ class: "md-mark" });
 const done = Decoration.mark({ class: "md-done" });
@@ -1075,6 +1186,8 @@ interface Pass {
   atomic: Range[];
   /** Whether the selection touches `from`..`to` (ends included). */
   touched: (from: number, to: number) => boolean;
+  /** The checkboxes under each heading (sectionTallies). */
+  tallies: Map<number, Tally>;
 }
 
 function inlineMarks(text: string, offset: number, pass: Pass) {
@@ -1114,6 +1227,10 @@ function formattedLine(line: Line, depth: number, pass: Pass) {
     replace(0, heading[0].length, hidden);
     textFrom = heading[0].length;
     if (text.length === textFrom) hint(`Heading ${Math.min(heading[1].length, 6)}`);
+    const tally = pass.tallies.get(line.number);
+    if (tally && tally.total > 0) {
+      ranges.push(Decoration.widget({ widget: new ProgressWidget(tally.done, tally.total), side: 2 }).range(line.to));
+    }
   } else if (quote) {
     ranges.push(quoteLine.range(from));
     replace(0, quote[0].length, hidden);
@@ -1182,6 +1299,7 @@ function decorate(view: EditorView, onCopy: (text: string) => Promise<void>): { 
     ranges,
     atomic,
     touched: (from, to) => selection.some((range) => range.from <= to && range.to >= from),
+    tallies: sectionTallies(doc),
   };
   const first = doc.lineAt(view.viewport.from).number;
   const last = doc.lineAt(view.viewport.to).number;
