@@ -113,6 +113,9 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
   Enter continues a list and Tab makes a sub point. Code blocks get a Copy
   button, keep their indent and fit pasted code to it; Ctrl+Shift+F lays out
   JSON. One click turns the formatting off; the files stay plain Markdown.
+- Type `/` at the start of a line for a menu of headings, lists, checklists,
+  quotes, code blocks and dividers. Headings show how many of their checkboxes
+  are ticked (2/4). Ctrl+click a web link to open it in your browser.
 - Ctrl+P pins a note in its own window, in Alt+Tab and the taskbar. Pinned notes
   reopen where they were when tuck starts.
 

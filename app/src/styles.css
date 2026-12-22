@@ -1372,6 +1372,72 @@ body,
   white-space: nowrap;
 }
 
+/* A web link: underlined, Ctrl+click opens it (links.ts). The hand shows
+   only while Ctrl is held, since a plain click edits the text. */
+.note-editor .note-link {
+  color: color-mix(in srgb, var(--fg) 82%, #4aa3ff);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 2px;
+}
+
+.note-editor .ctrl-held .note-link {
+  text-decoration-color: currentColor;
+  cursor: pointer;
+}
+
+/* "2/4" after a heading: a ring that fills as boxes are ticked, then the
+   count. Brass when every box is ticked. */
+.note-editor .md-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  padding: 1px 8px 1px 5px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 16px;
+  vertical-align: 0.25em;
+  user-select: none;
+}
+
+.note-editor .md-progress::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) calc(var(--done) * 1turn), color-mix(in srgb, var(--fg) 18%, transparent) 0);
+  mask: radial-gradient(circle, transparent 2.5px, black 3px);
+}
+
+.note-editor .md-progress.complete {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* The slash menu: the key list's look, with the Markdown it writes on the
+   right in the mono font. */
+.slash-menu {
+  width: 240px;
+}
+
+.slash-menu li {
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.slash-menu .slash-hint {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
 /* Asking before a note is deleted: red, so it is not missed. */
 .status-danger {
   color: var(--error);

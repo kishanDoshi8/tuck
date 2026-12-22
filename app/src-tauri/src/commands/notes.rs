@@ -119,6 +119,18 @@ pub fn copy_text(text: &str) -> CommandResult<()> {
     Ok(())
 }
 
+/// Opens a web link from a note in the default browser (Ctrl+click on a
+/// link). Only `http` and `https` links with a host are opened, so a note
+/// cannot start a program or open a file (`tuck_core::notes::web_link`).
+#[tauri::command]
+pub fn open_link(link: &str) -> CommandResult<()> {
+    let link = tuck_core::notes::web_link(link).ok_or_else(|| {
+        CommandError::new(ErrorCode::InvalidInput, "only web links (http, https) open")
+    })?;
+    crate::platform::open::web_link(link)
+        .map_err(|e| CommandError::new(ErrorCode::Unavailable, format!("{e:#}")))
+}
+
 /// A secret found in pasted text (see `check_paste`).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

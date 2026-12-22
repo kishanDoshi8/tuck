@@ -1,6 +1,6 @@
 //! Operating system integration: auto-paste key presses, file dialogs, the text selected
 //! in other apps, session lock notifications, Windows Hello, start with
-//! Windows, how tuck was started, the single-instance check, MSIX package
+//! Windows, opening web links, how tuck was started, the single-instance check, MSIX package
 //! detection and the web view's memory level. All `unsafe` code in the app
 //! lives in this module; each file that needs it opts in with
 //! `#![allow(unsafe_code)]` and explains every block with a SAFETY note.
@@ -15,6 +15,7 @@ pub mod hello;
 pub mod history;
 pub mod instance;
 pub mod launch;
+pub mod open;
 pub mod package;
 pub mod selection;
 pub mod session;

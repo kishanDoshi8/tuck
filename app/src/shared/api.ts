@@ -508,4 +508,7 @@ export interface PastedSecret {
 /** Copies a note's code block, kept out of clipboard history (not cleared
  * later: it is note text, not a vault value). */
 export const copyText = (text: string) => invoke<void>("copy_text", { text });
+
+/** Opens a web link from a note in the default browser (http and https only). */
+export const openLink = (link: string) => invoke<void>("open_link", { link });
 export const checkPaste = (text: string) => invoke<PastedSecret | null>("check_paste", { text });
