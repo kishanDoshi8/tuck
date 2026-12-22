@@ -1001,6 +1001,27 @@ body,
   color: var(--faint);
 }
 
+/* Selected text in a brass tint, the accent's job (selection and focus). */
+.note-editor .cm-content :not(.key-chip)::selection,
+.note-editor .cm-line::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* A slim scrollbar that stays out of the way of the text. */
+.note-editor .cm-scroller::-webkit-scrollbar {
+  width: 12px;
+}
+
+.note-editor .cm-scroller::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 16%, transparent) padding-box;
+}
+
+.note-editor .cm-scroller::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--fg) 28%, transparent);
+}
+
 /* A vault key in a note: a brass chip the cursor steps over as one
    character. The text in the file stays [[key]]. */
 .note-editor .key-chip {
@@ -1089,24 +1110,32 @@ body,
   letter-spacing: -0.015em;
 }
 
-/* Room above a heading separates sections without a blank line. */
+/* Room above a heading separates sections; a little below keeps the
+   heading with its text, without reading as an empty line. */
 .note-editor .md-h1 {
-  padding-top: 10px;
-  padding-bottom: 2px;
-  font-size: 1.65em;
+  padding-top: 18px;
+  padding-bottom: 6px;
+  font-size: 1.75em;
   font-weight: 700;
+  letter-spacing: -0.022em;
 }
 
 .note-editor .md-h2 {
-  padding-top: 10px;
-  padding-bottom: 1px;
-  font-size: 1.3em;
+  padding-top: 16px;
+  padding-bottom: 4px;
+  font-size: 1.32em;
 }
 
 .note-editor .md-h3 {
-  padding-top: 6px;
-  font-size: 1.08em;
+  padding-top: 12px;
+  padding-bottom: 2px;
+  font-size: 1.1em;
   color: color-mix(in srgb, var(--fg) 80%, var(--muted));
+}
+
+/* A heading on the first line needs no room above it. */
+.note-editor .cm-content > .md-h:first-child {
+  padding-top: 2px;
 }
 
 /* List markers sit in a fixed slot, so text lines up whatever the marker. */
@@ -1166,7 +1195,9 @@ body,
   vertical-align: baseline;
 }
 
-/* A rounded box; ticked, brass with a drawn tick that pops in. */
+/* A rounded box; ticked, brass with a tick that draws in. The tick is an
+   inline SVG (markdown.ts): a CSS mask shows as a solid square in older
+   WebView2 versions. Hovering an empty box previews its tick. */
 .note-editor .md-checkbox {
   position: relative;
   width: 16px;
@@ -1178,18 +1209,19 @@ body,
   vertical-align: -0.22em;
   cursor: pointer;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    transform 140ms ease;
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms ease;
 }
 
 .note-editor .md-checkbox:hover {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .note-editor .md-checkbox:active {
-  transform: scale(0.9);
+  transform: scale(0.88);
 }
 
 .note-editor .md-checkbox.checked {
@@ -1197,29 +1229,41 @@ body,
   background: var(--accent);
 }
 
-/* The tick, in the colour text on brass uses in each theme. */
-.note-editor .md-checkbox.checked::after {
-  content: "";
+.note-editor .md-tick {
   position: absolute;
-  inset: -1.5px;
-  background: var(--on-accent);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.4l2.6 2.6L12 5.4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
-  animation: md-tick 180ms ease-out;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* The path's length is 1 (pathLength): an offset of 1 hides it. */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition:
+    stroke-dashoffset 240ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 120ms ease;
 }
 
-@keyframes md-tick {
-  from {
-    opacity: 0;
-    transform: scale(0.5);
-  }
+.note-editor .md-checkbox.checked .md-tick {
+  stroke-dashoffset: 0;
+}
+
+.note-editor .md-checkbox:not(.checked):hover .md-tick {
+  stroke: var(--accent);
+  stroke-dashoffset: 0;
+  opacity: 0.45;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .note-editor .md-checkbox,
-  .note-editor .md-checkbox.checked::after {
+  .note-editor .md-tick {
     transition: none;
-    animation: none;
   }
 }
 
@@ -1254,12 +1298,24 @@ body,
   font-size: 0.86em;
 }
 
-/* A quote: a soft panel with a grey bar, like a callout. */
+/* A quote: a soft panel with a grey bar, like a callout, rounded at its
+   first and last lines (markdown.ts marks them). */
 .note-editor .md-quote {
+  padding-right: 10px;
   padding-left: 14px;
   border-left: 3px solid color-mix(in srgb, var(--fg) 22%, transparent);
   color: var(--muted);
-  background: color-mix(in srgb, var(--fg) 3.5%, transparent);
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+
+.note-editor .md-quote.md-quote-first {
+  padding-top: 4px;
+  border-top-right-radius: 8px;
+}
+
+.note-editor .md-quote.md-quote-last {
+  padding-bottom: 4px;
+  border-bottom-right-radius: 8px;
 }
 
 /* `---`: a hairline across the note, with room around it. */
@@ -1293,16 +1349,24 @@ body,
   border-radius: 0 0 10px 10px;
 }
 
+/* The hidden closing fence: a thin edge. Its line holds only CodeMirror's
+   empty placeholders, which a font size would make taller. */
 .note-editor .md-code-slim {
   padding-bottom: 0;
-  line-height: 6px;
+  font-size: 0;
+  line-height: 8px;
 }
 
+/* The bar spans the card, with a hairline under it, like a window title. */
 .note-editor .md-fence-bar {
   display: inline-flex;
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% + 28px);
+  margin: 0 -14px 6px;
+  padding: 2px 8px 6px 14px;
   align-items: center;
   justify-content: space-between;
+  border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 
@@ -1316,27 +1380,39 @@ body,
 }
 
 .note-editor .md-fence-copy {
-  padding: 0 8px;
-  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 7px;
+  border: 1px solid transparent;
   border-radius: 999px;
   color: var(--muted);
-  background: var(--bg);
+  background: transparent;
   font: 11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  line-height: 18px;
+  line-height: 20px;
   cursor: pointer;
   transition:
     color 100ms ease,
-    border-color 100ms ease;
+    border-color 100ms ease,
+    background-color 100ms ease;
 }
 
 .note-editor .md-fence-copy:hover {
-  border-color: var(--muted);
+  border-color: var(--border);
   color: var(--fg);
+  background: var(--bg-raised);
 }
 
 .note-editor .md-fence-copy.done {
-  border-color: var(--accent);
   color: var(--accent);
+}
+
+.note-editor .md-copy-icon {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
 }
 
 /* The notes list: titles first, the snippet in plain text (it is a note,
@@ -1386,8 +1462,8 @@ body,
   cursor: pointer;
 }
 
-/* "2/4" after a heading: a ring that fills as boxes are ticked, then the
-   count. Brass when every box is ticked. */
+/* "2/4" after a heading: a ring that fills as boxes are ticked (an inline
+   SVG, markdown.ts), then the count. Brass when every box is ticked. */
 .note-editor .md-progress {
   display: inline-flex;
   align-items: center;
@@ -1407,13 +1483,20 @@ body,
   user-select: none;
 }
 
-.note-editor .md-progress::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: conic-gradient(var(--accent) calc(var(--done) * 1turn), color-mix(in srgb, var(--fg) 18%, transparent) 0);
-  mask: radial-gradient(circle, transparent 2.5px, black 3px);
+.note-editor .md-ring {
+  width: 11px;
+  height: 11px;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2;
+}
+
+.note-editor .md-ring-track {
+  stroke: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+.note-editor .md-ring-fill {
+  stroke: var(--accent);
 }
 
 .note-editor .md-progress.complete {

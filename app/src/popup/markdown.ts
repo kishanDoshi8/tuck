@@ -1003,29 +1003,62 @@ class NumberWidget extends WidgetType {
   }
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+
+/** A small inline SVG. Drawn as an element rather than a CSS mask, which
+ * older WebView2 versions show as a solid square. */
+function icon(className: string, viewBox: string, shapes: [string, Record<string, string>][]): SVGSVGElement {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", className);
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attributes] of shapes) {
+    const shape = document.createElementNS(SVG, tag);
+    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+    svg.append(shape);
+  }
+  return svg;
+}
+
+/**
+ * A checkbox. Ticking it keeps the same element (updateDOM), so the tick
+ * draws in with a CSS transition, while a box scrolled into view appears
+ * as it is, without replaying it.
+ */
 class CheckboxWidget extends WidgetType {
-  constructor(
-    readonly checked: boolean,
-    readonly at: number,
-  ) {
+  constructor(readonly checked: boolean) {
     super();
   }
   eq(other: CheckboxWidget) {
-    return other.checked === this.checked && other.at === this.at;
+    return other.checked === this.checked;
+  }
+  private show(box: HTMLElement) {
+    box.classList.toggle("checked", this.checked);
+    box.setAttribute("aria-checked", String(this.checked));
   }
   toDOM(view: EditorView) {
     const box = document.createElement("span");
-    box.className = this.checked ? "md-checkbox checked" : "md-checkbox";
+    box.className = "md-checkbox";
     box.setAttribute("role", "checkbox");
-    box.setAttribute("aria-checked", String(this.checked));
     box.title = "Ctrl+Enter ticks it";
+    box.append(icon("md-tick", "0 0 16 16", [["path", { d: "M4 8.4l2.6 2.6L12 5.4", pathLength: "1" }]]));
+    this.show(box);
     box.addEventListener("mousedown", (event) => {
       event.preventDefault();
       if (event.button !== 0 || view.state.readOnly) return;
-      // `at` is the `[`; the mark is the character after it.
-      view.dispatch({ changes: { from: this.at + 1, to: this.at + 2, insert: this.checked ? " " : "x" }, userEvent: "input" });
+      // The element outlives edits above it, so the box is found from where
+      // it is now: its line's `[ ]`.
+      const line = view.state.doc.lineAt(view.posAtDOM(box));
+      const item = parseItem(line.text);
+      if (!item || item.boxFrom < 0) return;
+      const mark = line.from + item.boxFrom + 1;
+      view.dispatch({ changes: { from: mark, to: mark + 1, insert: item.checked ? " " : "x" }, userEvent: "input" });
     });
     return box;
+  }
+  updateDOM(dom: HTMLElement) {
+    this.show(dom);
+    return true;
   }
   ignoreEvent() {
     return false;
@@ -1052,7 +1085,15 @@ class FenceWidget extends WidgetType {
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "md-fence-copy";
-    copy.textContent = "Copy";
+    const label = document.createElement("span");
+    label.textContent = "Copy";
+    copy.append(
+      icon("md-copy-icon", "0 0 16 16", [
+        ["rect", { x: "5.5", y: "5.5", width: "8", height: "8", rx: "1.5" }],
+        ["path", { d: "M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" }],
+      ]),
+      label,
+    );
     copy.title = "Copy the code (kept out of clipboard history)";
     copy.addEventListener("mousedown", (event) => event.preventDefault());
     copy.addEventListener("click", () => {
@@ -1062,10 +1103,10 @@ class FenceWidget extends WidgetType {
       if (!block) return;
       this.onCopy(codeText(doc, block)).then(
         () => {
-          copy.textContent = "Copied";
+          label.textContent = "Copied";
           copy.classList.add("done");
           window.setTimeout(() => {
-            copy.textContent = "Copy";
+            label.textContent = "Copy";
             copy.classList.remove("done");
           }, 1500);
         },
@@ -1114,9 +1155,16 @@ class ProgressWidget extends WidgetType {
   toDOM() {
     const badge = document.createElement("span");
     badge.className = this.done === this.total ? "md-progress complete" : "md-progress";
-    // The ring's filled part, read by the CSS.
-    badge.style.setProperty("--done", String(this.done / this.total));
-    badge.textContent = `${this.done}/${this.total}`;
+    // A ring that fills clockwise from the top: the arc's length is the
+    // share ticked (pathLength 1 makes the dash a fraction).
+    const share = String(this.done / this.total);
+    badge.append(
+      icon("md-ring", "0 0 12 12", [
+        ["circle", { cx: "6", cy: "6", r: "4.5", class: "md-ring-track" }],
+        ["circle", { cx: "6", cy: "6", r: "4.5", class: "md-ring-fill", pathLength: "1", "stroke-dasharray": `${share} 1` }],
+      ]),
+      `${this.done}/${this.total}`,
+    );
     badge.title = `${this.done} of ${this.total} ticked in this section`;
     badge.setAttribute("aria-hidden", "true");
     return badge;
@@ -1188,6 +1236,7 @@ interface Pass {
   touched: (from: number, to: number) => boolean;
   /** The checkboxes under each heading (sectionTallies). */
   tallies: Map<number, Tally>;
+  doc: Text;
 }
 
 function inlineMarks(text: string, offset: number, pass: Pass) {
@@ -1232,13 +1281,17 @@ function formattedLine(line: Line, depth: number, pass: Pass) {
       ranges.push(Decoration.widget({ widget: new ProgressWidget(tally.done, tally.total), side: 2 }).range(line.to));
     }
   } else if (quote) {
+    // The first and last lines of a quote get the rounded corners.
+    const isQuote = (n: number) => n >= 1 && n <= pass.doc.lines && QUOTE.test(pass.doc.line(n).text);
+    const ends = [isQuote(line.number - 1) ? "" : "md-quote-first", isQuote(line.number + 1) ? "" : "md-quote-last"];
     ranges.push(quoteLine.range(from));
+    if (ends.some(Boolean)) ranges.push(Decoration.line({ class: ends.join(" ").trim() }).range(from));
     replace(0, quote[0].length, hidden);
     textFrom = quote[0].length;
     if (text.trim() === ">") hint("Quote");
   } else if (item) {
     const checkbox = (start: number) =>
-      Decoration.replace({ widget: new CheckboxWidget(item.checked, from + item.boxFrom) }).range(from + start, from + item.textFrom);
+      Decoration.replace({ widget: new CheckboxWidget(item.checked) }).range(from + start, from + item.textFrom);
     if (item.bullet) {
       if (item.boxFrom >= 0) {
         const range = checkbox(item.markerFrom);
@@ -1300,6 +1353,7 @@ function decorate(view: EditorView, onCopy: (text: string) => Promise<void>): { 
     atomic,
     touched: (from, to) => selection.some((range) => range.from <= to && range.to >= from),
     tallies: sectionTallies(doc),
+    doc,
   };
   const first = doc.lineAt(view.viewport.from).number;
   const last = doc.lineAt(view.viewport.to).number;

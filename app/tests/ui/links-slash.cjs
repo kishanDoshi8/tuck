@@ -124,6 +124,25 @@ const setDoc = (page, text) => page.evaluate((t) => {
   check("ticking a box updates the counts", JSON.stringify(await page.locator(".md-progress").allInnerTexts()) === JSON.stringify(["3/3", "2/2", "1/1"]));
   check("a heading with no boxes shows no count", (await page.locator(".cm-line.md-h1").nth(1).locator(".md-progress").count()) === 0);
 
+  check("the tick is an inline SVG, not a CSS mask (older WebView2 drew a solid square)",
+    (await page.locator(".md-checkbox.checked svg.md-tick path").count()) === 3);
+  check("the ring is an inline SVG too", (await page.locator(".md-progress svg.md-ring").count()) === 3);
+
+  // Ticking keeps the box's element, so the tick draws in (a transition),
+  // and a box finds its own line even after the text above it changed.
+  await setDoc(page, "intro\n- [ ] one\n- [ ] two");
+  await page.waitForTimeout(100);
+  await page.locator(".md-checkbox").nth(1).evaluate((el) => { el.dataset.mark = "kept"; });
+  await page.evaluate(() => {
+    const view = document.querySelector(".cm-content").cmTile.root.view;
+    view.dispatch({ changes: { from: 0, insert: "longer " } });
+  });
+  await page.locator(".md-checkbox").nth(1).click();
+  await page.waitForTimeout(100);
+  check("a click ticks the box's own line after edits above it", (await docText(page)) === "longer intro\n- [ ] one\n- [x] two");
+  check("ticking keeps the same element", (await page.locator(".md-checkbox").nth(1).getAttribute("data-mark")) === "kept" &&
+    (await page.locator(".md-checkbox").nth(1).getAttribute("aria-checked")) === "true");
+
   await browser.close();
   process.exit(failed ? 1 : 0);
 })();
