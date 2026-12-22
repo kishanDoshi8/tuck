@@ -1178,36 +1178,35 @@ interface Tally {
 }
 
 /**
- * The checkboxes in each heading's section, by the heading's line number: a
- * section runs to the next heading of the same or a higher level, so a
- * heading counts the boxes under its sub headings too. Code is skipped.
+ * The checkboxes of the checklist right under each heading, by the
+ * heading's line number. The list must start on the next line, with no
+ * blank line between, and runs to a blank line, a heading, a code fence or
+ * text at the margin; indented sub items and continuation lines are part of
+ * it. Only that list counts, so a heading never reports boxes further down
+ * its section, and a parent heading never reports its sub headings' lists.
  */
-export function sectionTallies(doc: Text): Map<number, Tally> {
+export function headingTallies(doc: Text): Map<number, Tally> {
   const tallies = new Map<number, Tally>();
-  const open: { level: number; tally: Tally }[] = [];
-  const blocks = codeBlocks(doc);
-  let next = 0;
-  for (let n = 1; n <= doc.lines; n += 1) {
-    while (next < blocks.length && blocks[next].close !== null && (blocks[next].close as number) < n) next += 1;
-    const block = blocks[next];
-    if (block && n >= block.open && (block.close === null || n <= block.close)) continue;
-    const text = doc.line(n).text;
-    const heading = HEADING.exec(text);
-    if (heading) {
-      const level = heading[1].length;
-      while (open.length > 0 && open[open.length - 1].level >= level) open.pop();
-      const tally = { done: 0, total: 0 };
-      tallies.set(n, tally);
-      open.push({ level, tally });
-      continue;
-    }
-    const item = open.length > 0 ? parseItem(text) : null;
-    if (item && item.boxFrom >= 0) {
-      for (const { tally } of open) {
+  // A `# ` inside a code block is code, not a heading.
+  const code = new Set<number>();
+  for (const block of codeBlocks(doc)) {
+    for (let n = block.open; n <= (block.close ?? doc.lines); n += 1) code.add(n);
+  }
+  for (let n = 1; n < doc.lines; n += 1) {
+    if (code.has(n) || !HEADING.test(doc.line(n).text)) continue;
+    const tally = { done: 0, total: 0 };
+    for (let m = n + 1; m <= doc.lines; m += 1) {
+      const text = doc.line(m).text;
+      const item = parseItem(text);
+      if (m === n + 1 && !item) break;
+      // Blank lines, headings, fences and text at the margin end the list.
+      if (!item && (text.trim() === "" || leading(text) === "" || FENCE.test(text.trim()))) break;
+      if (item && item.boxFrom >= 0) {
         tally.total += 1;
         if (item.checked) tally.done += 1;
       }
     }
+    if (tally.total > 0) tallies.set(n, tally);
   }
   return tallies;
 }
@@ -1234,7 +1233,7 @@ interface Pass {
   atomic: Range[];
   /** Whether the selection touches `from`..`to` (ends included). */
   touched: (from: number, to: number) => boolean;
-  /** The checkboxes under each heading (sectionTallies). */
+  /** The checklist under each heading (headingTallies). */
   tallies: Map<number, Tally>;
   doc: Text;
 }
@@ -1352,7 +1351,7 @@ function decorate(view: EditorView, onCopy: (text: string) => Promise<void>): { 
     ranges,
     atomic,
     touched: (from, to) => selection.some((range) => range.from <= to && range.to >= from),
-    tallies: sectionTallies(doc),
+    tallies: headingTallies(doc),
     doc,
   };
   const first = doc.lineAt(view.viewport.from).number;
