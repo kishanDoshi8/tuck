@@ -113,16 +113,53 @@ const setDoc = (page, text) => page.evaluate((t) => {
   check("Code block writes both fences with the cursor inside, and a line after", (await docText(page)) === "x\n```\nls\n```\n");
 
   // Checklist progress.
-  await setDoc(page, "# Trip\n## Pack\n- [x] tent\n- [ ] stove\n## Book\n- [x] train\n```\n- [ ] not a task\n```\n# Other\ntext");
+  await setDoc(page, "# Trip\n## Pack\n- [x] tent\n- [ ] stove\n\t- [ ] gas\n\tbring a spare\n## Book\n- [x] train\n```\n- [ ] not a task\n```\n# Other\ntext");
   await page.waitForTimeout(100);
   const badges = await page.locator(".md-progress").allInnerTexts();
-  check("headings show the boxes ticked in their sections (sub headings included, code skipped)",
-    JSON.stringify(badges) === JSON.stringify(["2/3", "1/2", "1/1"]));
-  check("a fully ticked section is marked complete", await page.locator(".md-progress").nth(2).evaluate((el) => el.classList.contains("complete")));
+  check("a heading counts only the checklist right under it (sub items included), not its sub headings' lists",
+    JSON.stringify(badges) === JSON.stringify(["1/3", "1/1"]));
+  check("a heading with a heading under it shows no count", (await page.locator(".cm-line.md-h1").first().locator(".md-progress").count()) === 0);
+  check("a fully ticked list is marked complete", await page.locator(".md-progress").nth(1).evaluate((el) => el.classList.contains("complete")));
   await page.locator(".md-checkbox").nth(1).click();
   await page.waitForTimeout(100);
-  check("ticking a box updates the counts", JSON.stringify(await page.locator(".md-progress").allInnerTexts()) === JSON.stringify(["3/3", "2/2", "1/1"]));
+  check("ticking a box updates the count", JSON.stringify(await page.locator(".md-progress").allInnerTexts()) === JSON.stringify(["2/3", "1/1"]));
   check("a heading with no boxes shows no count", (await page.locator(".cm-line.md-h1").nth(1).locator(".md-progress").count()) === 0);
+
+  // The note from the report: only the heading right above the list counts.
+  await setDoc(page, "# Rough Notes\n## Header 2\n### Checklist\n- [x] this is what I need to do\n- [ ] Okay then, lets do it\n- [ ] [[github.personal.password]] update it");
+  await page.waitForTimeout(100);
+  check("nested headings: only the one right above the checklist shows 1/3",
+    JSON.stringify(await page.locator(".md-progress").allInnerTexts()) === JSON.stringify(["1/3"]) &&
+    (await page.locator(".cm-line.md-h3 .md-progress").count()) === 1);
+  await setDoc(page, "## Tasks\n\n- [ ] one\n- [x] two");
+  await page.waitForTimeout(100);
+  check("a blank line between the heading and the list: no count", (await page.locator(".md-progress").count()) === 0);
+  await setDoc(page, "## Tasks\n- [ ] one\nSome text\n- [x] two\n- [x] three");
+  await page.waitForTimeout(100);
+  check("text at the margin ends the list; boxes after it do not count",
+    JSON.stringify(await page.locator(".md-progress").allInnerTexts()) === JSON.stringify(["0/1"]));
+
+  // Back to a note with ticked boxes for the checks below.
+  await setDoc(page, "# Trip\n## Pack\n- [x] tent\n- [x] stove\n- [ ] gas\n## Book\n- [x] train\n- [x] bus\n- [x] car\n# Other\ntext");
+  await page.waitForTimeout(100);
+  check("the tick is an inline SVG, not a CSS mask (older WebView2 drew a solid square)",
+    (await page.locator(".md-checkbox.checked svg.md-tick path").count()) === 5);
+  check("the ring is an inline SVG too", (await page.locator(".md-progress svg.md-ring").count()) === 2);
+
+  // Ticking keeps the box's element, so the tick draws in (a transition),
+  // and a box finds its own line even after the text above it changed.
+  await setDoc(page, "intro\n- [ ] one\n- [ ] two");
+  await page.waitForTimeout(100);
+  await page.locator(".md-checkbox").nth(1).evaluate((el) => { el.dataset.mark = "kept"; });
+  await page.evaluate(() => {
+    const view = document.querySelector(".cm-content").cmTile.root.view;
+    view.dispatch({ changes: { from: 0, insert: "longer " } });
+  });
+  await page.locator(".md-checkbox").nth(1).click();
+  await page.waitForTimeout(100);
+  check("a click ticks the box's own line after edits above it", (await docText(page)) === "longer intro\n- [ ] one\n- [x] two");
+  check("ticking keeps the same element", (await page.locator(".md-checkbox").nth(1).getAttribute("data-mark")) === "kept" &&
+    (await page.locator(".md-checkbox").nth(1).getAttribute("aria-checked")) === "true");
 
   await browser.close();
   process.exit(failed ? 1 : 0);
