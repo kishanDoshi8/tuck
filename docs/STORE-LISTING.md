@@ -26,7 +26,7 @@ ONE HOTKEY TO SAVE
 • Select a value, press one hotkey and give it a name; no need to copy it first. tuck recognises tokens, passwords, connection strings, URLs, IP addresses, emails and commands, and marks secrets for you.
 • Add an expiry when you save: @2h, @30d or a date.
 
-A FEW LETTERS TO FIND
+ONE HOTKEY TO FIND
 • Type a few letters of each part of the name, in any order: pw postgres finds postgres.local.password.
 • It learns which item you pick, and a typo still finds it.
 • Teach it your own short words: stg for staging, prod for production.

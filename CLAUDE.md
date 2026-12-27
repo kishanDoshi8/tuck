@@ -6,7 +6,7 @@ Guidance for Claude Code (and humans) working in this repository.
 
 **tuck** is a keyboard-first, encrypted, local-only vault for the
 credentials, IDs, commands and links developers need rarely but urgently, plus
-plain notes: one hotkey to save, a few letters to find, months later. User-facing
+plain notes: one hotkey to save, one to find, months later. User-facing
 pitch (README, Store): "Stop messaging yourself passwords." User-facing text
 names no other companies' products; describe them by kind (messaging apps, note
 apps, password managers). See docs/STORE-LISTING.md and docs/LAUNCH.md.
