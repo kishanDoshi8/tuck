@@ -7,6 +7,36 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Notes: web links are underlined, and Ctrl+click opens one in the default
+  browser. Only http and https links open, so a note cannot start a program
+  or open a file.
+- Notes: type `/` at the start of a line for a menu of blocks: headings,
+  checklist, bulleted and numbered lists, quote, code block, table and
+  divider.
+- Notes: a heading right above a checklist shows how many of its boxes are
+  ticked (2/4), with a ring that fills.
+- Notes: tables (`| Host | Port |` with a `| --- | --- |` row) are drawn as
+  tables, and shown as text to edit while the cursor is in them.
+- Notes: `~~strikethrough~~` and `==highlight==`, with Ctrl+Shift+X and
+  Ctrl+Shift+H.
+- Notes: the header shows when the note was last edited and its word count,
+  and the notes list is grouped by Today, Yesterday, Previous 7 days and
+  Earlier.
+
+### Fixed
+
+- Notes: a ticked checkbox showed no tick (a dark square) on some Windows
+  versions. The tick and the progress ring are now drawn so every version
+  shows them.
+
+### Changed
+
+- Notes: headings have clearer spacing, quotes and code blocks are rounded
+  cards, code blocks have a title bar with a Copy icon, and selected text is
+  tinted.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

@@ -71,10 +71,13 @@ export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onN
   }, []);
 
   useEffect(() => {
-    listRef.current?.children[selected]?.scrollIntoView({ block: "nearest" });
+    // Group labels sit between the rows, so the row is found by its index.
+    listRef.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
   const chosen = notes?.[selected];
+  // Read once per render: the groups only need to be right to the day.
+  const now = Date.now();
 
   /** A pinned note is edited in its window: Enter goes there. */
   function open(note: NoteSummary) {
@@ -179,14 +182,24 @@ export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onN
       </div>
       <ul className="results note-list" ref={listRef}>
         {notes?.map((note, index) => {
+          // Most recently edited first, so each group is one run; a filtered
+          // list is ordered by match instead and has no groups.
+          const group = filter.trim() ? null : dayGroup(note.modifiedMs, now);
+          const label = group !== null && (index === 0 || dayGroup(notes[index - 1].modifiedMs, now) !== group) ? group : null;
           const classes = [
             index === selected ? "selected" : "",
             note.name === confirming?.name ? "deleting" : "",
             index !== selected && index === hovered ? "hovered" : "",
           ].join(" ");
-          return (
+          return [
+            label && (
+              <li key={`group-${label}`} className="note-group" aria-hidden="true">
+                {label}
+              </li>
+            ),
             <li
               key={note.name}
+              data-index={index}
               className={classes.trim() || undefined}
               onMouseEnter={() => setHovered(index)}
               onMouseLeave={() => setHovered(null)}
@@ -209,8 +222,8 @@ export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onN
                 {note.name === current && !note.pinned && <span className="badge">open</span>}
                 <span className="note-row-time">{fromNow(note.modifiedMs)}</span>
               </div>
-            </li>
-          );
+            </li>,
+          ];
         })}
         {notes?.length === 0 && <li className="empty">{empty}</li>}
       </ul>
@@ -237,4 +250,24 @@ export function NoteList({ active, focusKey, current, onOpen, onPin, onBack, onN
       </footer>
     </>
   );
+}
+
+/**
+ * The group a note edited at `ms` is listed under, by the local calendar:
+ * Today, Yesterday, Previous 7 days, then Earlier.
+ */
+function dayGroup(ms: number, now: number): string {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const today = midnight.getTime();
+  if (ms >= today) return "Today";
+  // Calendar days, not 24-hour steps, so a change to or from daylight
+  // saving time does not move a note into the wrong group.
+  const yesterday = new Date(midnight);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (ms >= yesterday.getTime()) return "Yesterday";
+  const week = new Date(midnight);
+  week.setDate(week.getDate() - 7);
+  if (ms >= week.getTime()) return "Previous 7 days";
+  return "Earlier";
 }

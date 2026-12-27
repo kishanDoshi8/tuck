@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkPaste,
@@ -32,6 +32,7 @@ import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
 import { chipText, type ChipTrigger } from "./keyChips";
 import { NoteList } from "./NoteList";
 import { slashMatches, type SlashCommand, type SlashTrigger } from "./slash";
+import { editedLabel, wordCount, wordsLabel } from "./noteStats";
 
 /** How long after the last keystroke a note is saved. */
 const SAVE_AFTER_MS = 500;
@@ -649,6 +650,22 @@ export function NotesView(props: Props) {
   }
 
   const title = noteTitle(text) || (doc.current.name ? "Untitled note" : "New note");
+
+  // The line under the title: when the file was last written and the word
+  // count. "Edited 5 minutes ago" moves on while the view is shown.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  const words = useMemo(() => wordCount(text), [text]);
+  const stamp = doc.current.stamp;
+  const details =
+    !doc.current.name && !text.trim()
+      ? "Saves as you type"
+      : `${saveState !== "saved" || !stamp ? "Edited just now" : editedLabel(stamp.modifiedUs / 1000, now)} · ${wordsLabel(words)}`;
   const status = error || message || problem;
 
   // A note window's title is the note's, for Alt+Tab and the taskbar.
@@ -678,7 +695,10 @@ export function NotesView(props: Props) {
     <section className="palette notes-view">
       <div className="note-bar">
         <SaveMark state={saveState} named={Boolean(doc.current.name)} />
-        <span className="note-title">{title}</span>
+        <span className="note-heading">
+          <span className="note-title">{title}</span>
+          <span className="note-details">{details}</span>
+        </span>
         <span
           className="badge badge-warn"
           title={`Notes are plain files in ${folder}. Keep passwords and tokens in the vault.`}

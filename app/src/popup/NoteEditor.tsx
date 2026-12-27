@@ -6,6 +6,7 @@ import { chipTrigger, keyChips, type ChipTrigger } from "./keyChips";
 import { noteLinks } from "./links";
 import { markdownEditing, markdownFormatting, startBlock } from "./markdown";
 import { slashTrigger, type SlashTrigger } from "./slash";
+import { markdownTables } from "./tables";
 
 /** What the notes view can do with the editor. */
 export interface NoteEditorHandle {
@@ -75,7 +76,7 @@ export function NoteEditor(props: Props) {
   // The latest callbacks, read by the editor, which is built once.
   const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash });
   handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash };
-  const formatted = useRef(markdownFormatting((code) => handlers.current.onCopyCode(code)));
+  const formatted = useRef([markdownFormatting((code) => handlers.current.onCopyCode(code)), markdownTables()]);
 
   const configured = (): Extension => [
     EditorState.readOnly.of(readOnly),

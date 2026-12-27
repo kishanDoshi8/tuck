@@ -873,12 +873,28 @@ body,
   border-bottom: 1px solid var(--border);
 }
 
-.note-title {
+/* The title, with the edited time and word count in a quiet line under it. */
+.note-heading {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
+  line-height: 1.25;
+}
+
+.note-title {
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-details {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1290,6 +1306,21 @@ body,
   font-style: italic;
 }
 
+.note-editor .md-strike {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+
+/* ==text==: a marker-pen band behind the text, in a soft brass, drawn a
+   little lower than the text box so it reads as a highlight, not a chip. */
+.note-editor .md-highlight {
+  border-radius: 3px;
+  background: linear-gradient(transparent 12%, color-mix(in srgb, var(--accent) 30%, transparent) 12%, color-mix(in srgb, var(--accent) 30%, transparent) 92%, transparent 92%);
+  box-decoration-break: clone;
+  padding: 0 2px;
+}
+
 .note-editor .md-code-inline {
   padding: 1px 5px;
   border-radius: 5px;
@@ -1415,11 +1446,91 @@ body,
   stroke-width: 1.3;
 }
 
+/* A table (tables.ts): a rounded card with a tinted header row and
+   hairline rows, scrolling sideways when wider than the note. */
+.note-editor .md-table {
+  margin: 6px 0 8px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: text;
+}
+
+.note-editor .md-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+.note-editor .md-table th,
+.note-editor .md-table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.note-editor .md-table th + th,
+.note-editor .md-table td + td {
+  border-left: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.note-editor .md-table th {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.note-editor .md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.note-editor .md-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+}
+
+.note-editor .md-table code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-family: var(--mono);
+  font-size: 0.88em;
+}
+
+/* The table as text while the cursor is in it: mono, so the pipes line up
+   as they are typed; the delimiter row dimmed. */
+.note-editor .md-table-raw {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.note-editor .md-table-delimiter {
+  color: var(--faint);
+}
+
 /* The notes list: titles first, the snippet in plain text (it is a note,
    not a value), roomier rows. */
 .note-list li {
   min-height: 54px;
   padding: 8px 12px;
+}
+
+/* "Today", "Yesterday": small labels between the rows, not rows themselves. */
+.note-list li.note-group {
+  min-height: 0;
+  padding: 12px 12px 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.note-list li.note-group:first-child {
+  padding-top: 4px;
 }
 
 .note-row-title {

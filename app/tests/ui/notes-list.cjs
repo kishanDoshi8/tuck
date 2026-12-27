@@ -98,7 +98,7 @@ const cursorAtEnd = (editor) => editor.page().evaluate(() => {
   check("Ctrl+L saved the note first", (await page.evaluate(() => window.__files["a.md"].text)).endsWith("nginx now"));
   check("list: newest first, focus in the filter", JSON.stringify(await rows()) === JSON.stringify(["Deploy plan", "Hosts", "Shopping"]) &&
     (await active()) === "Filter notes");
-  check("the open note is marked", (await page.locator(".note-list li").first().innerText()).includes("open"));
+  check("the open note is marked", (await page.locator(".note-list li[data-index]").first().innerText()).includes("open"));
   check("list legend: Open, Delete, Back", (await legend()) === "↵ Open Del Delete Esc Back to the note Ctrl / Shortcuts");
   if (shots) await page.screenshot({ path: `${shots}/notes-list-dark.png` });
 
