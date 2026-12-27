@@ -349,7 +349,7 @@ export function inCodeBlock(doc: Text, lineNumber: number): boolean {
 /**
  * Puts the block a slash command starts in place of the typed `/word`
  * (`from`..`to`, the end of the line), as one undoable step. Headings,
- * quotes, code and rules start at the margin; lists keep the line's indent,
+ * quotes, code, rules and tables start at the margin; lists keep the line's indent,
  * and a numbered item is numbered on from the list it joins.
  */
 export function startBlock(view: EditorView, id: string, from: number, to: number) {
@@ -377,6 +377,15 @@ export function startBlock(view: EditorView, id: string, from: number, to: numbe
       return margin("```\n\n```" + tail, 4);
     case "rule":
       return margin("---\n");
+    case "table":
+      // Two columns to fill in, the cursor in the first header cell (on
+      // "Column 1", selected, so typing replaces it).
+      return view.dispatch({
+        changes: { from: line.from, to, insert: "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |" + tail },
+        selection: { anchor: line.from + 2, head: line.from + 10 },
+        userEvent: "input",
+        scrollIntoView: true,
+      });
     case "number":
       return dispatchWithNumbers(view, { from, to, insert: "1. " }, { anchor: from + 3 }, (state) => [
         { line: state.doc.lineAt(from).number },
@@ -663,6 +672,40 @@ function toggleEmphasis(mark: "**" | "*") {
   };
 }
 
+/** Ctrl+Shift+X and Ctrl+Shift+H: put `~~` or `==` around each selection
+ * (strikethrough, highlight), or take them off when they are there. */
+function toggleWrap(mark: "~~" | "==") {
+  return (view: EditorView): boolean => {
+    const { state } = view;
+    if (state.readOnly) return false;
+    const size = mark.length;
+    view.dispatch(
+      state.changeByRange((range) => {
+        const has =
+          state.sliceDoc(range.from - size, range.from) === mark && state.sliceDoc(range.to, range.to + size) === mark;
+        if (has) {
+          return {
+            changes: [
+              { from: range.from - size, to: range.from },
+              { from: range.to, to: range.to + size },
+            ],
+            range: EditorSelection.range(range.anchor - size, range.head - size),
+          };
+        }
+        return {
+          changes: [
+            { from: range.from, insert: mark },
+            { from: range.to, insert: mark },
+          ],
+          range: EditorSelection.range(range.anchor + size, range.head + size),
+        };
+      }),
+      { userEvent: "input", scrollIntoView: true },
+    );
+    return true;
+  };
+}
+
 /** Alt+Up and Alt+Down move the line (or the selected lines); numbered
  * lists the lines leave or join are numbered again, in the same step. */
 function moveLines(up: boolean) {
@@ -857,6 +900,8 @@ export function markdownEditing(onCopy: (text: string) => Promise<void>): Extens
         { key: "Mod-Enter", run: toggleCheckbox },
         { key: "Mod-b", run: toggleEmphasis("**") },
         { key: "Mod-i", run: toggleEmphasis("*") },
+        { key: "Mod-Shift-x", run: toggleWrap("~~") },
+        { key: "Mod-Shift-h", run: toggleWrap("==") },
         { key: "Alt-ArrowUp", run: moveLines(true) },
         { key: "Alt-ArrowDown", run: moveLines(false) },
         { key: "Mod-Shift-f", run: formatJson },
@@ -1216,13 +1261,18 @@ const mark = Decoration.mark({ class: "md-mark" });
 const done = Decoration.mark({ class: "md-done" });
 const bold = Decoration.mark({ class: "md-bold" });
 const italic = Decoration.mark({ class: "md-italic" });
+const strike = Decoration.mark({ class: "md-strike" });
+const highlight = Decoration.mark({ class: "md-highlight" });
 const inlineCode = Decoration.mark({ class: "md-code-inline" });
 const quoteLine = Decoration.line({ class: "md-quote" });
 const ruleLine = Decoration.line({ class: "md-rule" });
 const headingLines = [1, 2, 3, 4, 5, 6].map((level) => Decoration.line({ class: `md-h md-h${Math.min(level, 3)}` }));
 
-/** `` `code` ``, `**bold**` and `*italic*` inside a line. */
-const INLINE = /(`+)([^`]+?)\1|\*\*([^*\s](?:[^*]*[^*\s])?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*/g;
+/** `` `code` ``, `**bold**`, `*italic*`, `~~struck~~` and `==highlighted==`
+ * inside a line. `~~` and `==` count only at word edges, so `x==1 && y==2`
+ * in a note about code is not highlighted. */
+const INLINE =
+  /(`+)([^`]+?)\1|\*\*([^*\s](?:[^*]*[^*\s])?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w~])~~([^~\s](?:[^~]*[^~\s])?)~~(?![\w~])|(?<![\w=])==([^=\s](?:[^=]*[^=\s])?)==(?![\w=])/g;
 
 type Range = ReturnType<Decoration["range"]>;
 
@@ -1242,8 +1292,8 @@ function inlineMarks(text: string, offset: number, pass: Pass) {
   for (const match of text.matchAll(INLINE)) {
     const from = offset + (match.index ?? 0);
     const to = from + match[0].length;
-    const size = match[1] ? match[1].length : match[3] ? 2 : 1;
-    const style = match[1] ? inlineCode : match[3] ? bold : italic;
+    const size = match[1] ? match[1].length : match[4] ? 1 : 2;
+    const style = match[1] ? inlineCode : match[3] ? bold : match[4] ? italic : match[5] ? strike : highlight;
     // The marks show (dimmed) while the cursor is in or next to the span.
     const marks = pass.touched(from, to) ? mark : hidden;
     pass.ranges.push(marks.range(from, from + size));

@@ -65,7 +65,7 @@ const setDoc = (page, text) => page.evaluate((t) => {
   await setDoc(page, "Plan\n");
   await type("/");
   check("/ at the start of a line opens the menu", await page.locator(".slash-menu").isVisible());
-  check("the menu lists every block", (await page.locator(".slash-menu li").count()) === 9);
+  check("the menu lists every block", (await page.locator(".slash-menu li").count()) === 10);
   await type("to");
   check("typing filters by other words too (todo finds Checklist)",
     JSON.stringify(await page.locator(".slash-menu li .slash-label").allInnerTexts()) === JSON.stringify(["Checklist"]));

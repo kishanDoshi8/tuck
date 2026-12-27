@@ -25,6 +25,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { id: "number", label: "Numbered list", hint: "1.", words: ["ol", "ordered", "steps"] },
   { id: "quote", label: "Quote", hint: ">", words: ["blockquote", "callout"] },
   { id: "code", label: "Code block", hint: "```", words: ["snippet", "pre", "fence"] },
+  { id: "table", label: "Table", hint: "| |", words: ["grid", "columns", "rows"] },
   { id: "rule", label: "Divider", hint: "---", words: ["rule", "line", "separator", "hr"] },
 ];
 

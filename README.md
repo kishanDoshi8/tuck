@@ -104,17 +104,19 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 
 - Plain `.md` files in `Documents\tuck\notes`, saved as you type. Not encrypted, and
   the view says so; they work while the vault is locked.
-- Ctrl+L lists and filters every note. Pasting a secret offers to move it into the
-  vault instead.
+- Ctrl+L lists and filters every note, grouped by Today, Yesterday and
+  earlier. The header shows when a note was edited and its word count.
+  Pasting a secret offers to move it into the vault instead.
 - Type `@` or `[[` to put a vault key in a note as a chip; click the chip to copy
   the value. The file keeps `[[key]]`.
 - Markdown is formatted as you type, with the marks hidden: headings, lists
-  and checkboxes (`- `, `1. `, `[] `, `# `), quotes, bold, italic and code.
+  and checkboxes (`- `, `1. `, `[] `, `# `), quotes, bold, italic,
+  `~~strikethrough~~`, `==highlight==`, code and tables.
   Enter continues a list and Tab makes a sub point. Code blocks get a Copy
   button, keep their indent and fit pasted code to it; Ctrl+Shift+F lays out
   JSON. One click turns the formatting off; the files stay plain Markdown.
 - Type `/` at the start of a line for a menu of headings, lists, checklists,
-  quotes, code blocks and dividers. A heading right above a checklist shows
+  quotes, code blocks, tables and dividers. A heading right above a checklist shows
   how many of its boxes are ticked (2/4). Ctrl+click a web link to open it in your browser.
 - Ctrl+P pins a note in its own window, in Alt+Tab and the taskbar. Pinned notes
   reopen where they were when tuck starts.
