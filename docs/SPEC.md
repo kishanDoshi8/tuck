@@ -4,9 +4,9 @@ Dec 8, 2026 · @Kishan
 
 ## Overview
 
-**Stop messaging yourself passwords.** Save keys, IPs, commands and quick notes with one hotkey, and find any of them in seconds from whatever app you're in. Secrets are encrypted, and nothing leaves your PC.
+**Stop messaging yourself passwords.** Save keys, IPs, commands and quick notes with one hotkey, and find any of them with a few letters, from whatever app you're in. Secrets are encrypted, and nothing leaves your PC.
 
-Inside the project: a keyboard-first, encrypted, local-only vault for the values developers need rarely but urgently, plus plain notes. Save in two seconds, find in three, months later.
+Inside the project: a keyboard-first, encrypted, local-only vault for the values developers need rarely but urgently, plus plain notes. One hotkey to save, a few letters to find, months later.
 
 **The problem.** Developers keep these values wherever is open at the moment: a chat with themselves in one of several messaging apps, a text file, a note-taking app, a sticky note. When one is needed, finding it means searching several apps; when a new one arrives, the question is "where do I save this?" Secrets end up readable in chat history and synced notes.
 

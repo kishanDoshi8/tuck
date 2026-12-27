@@ -22,11 +22,11 @@ The API key is in a chat with yourself. The server IP is in a text file. The SSH
 
 tuck is the one place for all of it, a hotkey away. Copy something, press Ctrl+Alt+J and give it a name like stripe.test.secret_key. Weeks later, press Ctrl+Alt+K, type a few letters (str sec), and it's on your clipboard, or pasted straight into the app you were in.
 
-SAVE IN TWO SECONDS
+ONE HOTKEY TO SAVE
 • Select a value, press one hotkey and give it a name; no need to copy it first. tuck recognises tokens, passwords, connection strings, URLs, IP addresses, emails and commands, and marks secrets for you.
 • Add an expiry when you save: @2h, @30d or a date.
 
-FIND IN THREE
+A FEW LETTERS TO FIND
 • Type a few letters of each part of the name, in any order: pw postgres finds postgres.local.password.
 • It learns which item you pick, and a typo still finds it.
 • Teach it your own short words: stg for staging, prod for production.
@@ -75,7 +75,7 @@ No account, no cloud, no telemetry
 For the places that show one:
 
 ```
-Stop messaging yourself passwords. Save keys, IPs, commands and notes with one hotkey and find them in seconds. Secrets are encrypted, and nothing leaves your PC.
+Stop messaging yourself passwords. Save keys, IPs, commands and notes with one hotkey and find them with a few letters. Secrets are encrypted, and nothing leaves your PC.
 ```
 
 ## Search terms
