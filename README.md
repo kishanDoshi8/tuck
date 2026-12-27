@@ -226,9 +226,11 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-0.8.0 removes a value you copied from Win+V history once you save it, and can
-delete expired items a few days after they expire (off by default, with Undo).
-Notes get a cleaner look.
+0.8.1 makes notes feel like a modern note app: tables, a `/` menu for
+headings, lists and code, links that open with Ctrl+click, checklist progress
+on headings, strikethrough and highlight, and a list grouped by day. 0.8.0
+removed copied values from Win+V history once saved and added opt-in deleting
+of expired items.
 
 Next (tentative):
 

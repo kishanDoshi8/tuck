@@ -95,12 +95,14 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.8.0:
+Draft for 0.8.1:
 
 ```
-Saving a value you copied also removes it from Windows clipboard history (Win+V), so the plain copy does not stay there.
-New setting: delete expired items 1 to 90 days after they expire. Off by default; it asks before deleting and you can undo.
-Notes look cleaner: easier-to-read text, clearer headings and new checkboxes.
+Notes: tables, and a / menu at the start of a line for headings, lists, checklists, code and tables.
+Ctrl+click a web link in a note to open it in your browser.
+Headings show how many boxes of the checklist under them are ticked.
+Strikethrough and highlight, a word count and edit time in the header, and the notes list grouped by day.
+Fixed: ticked checkboxes showed no tick on some Windows versions.
 ```
 
 ## GitHub repository "About"
