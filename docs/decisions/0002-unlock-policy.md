@@ -6,7 +6,7 @@
 ## Context
 
 tuck is used for values needed rarely but urgently. A master-password prompt at the
-wrong moment defeats the "find in three seconds" goal, and users who are asked too often
+wrong moment defeats the goal of finding a value at once, and users who are asked too often
 pick weak passwords or leave the vault unlocked some other way. On the other hand, a
 vault that never locks gives no protection to an unattended, signed-in machine.
 

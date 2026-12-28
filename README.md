@@ -2,8 +2,8 @@
 
 **Stop messaging yourself passwords.**
 
-Save keys, IPs, commands and quick notes with one hotkey, and find any of them in
-seconds from whatever app you're in. Secrets are encrypted,
+Save keys, IPs, commands and quick notes with one hotkey, and find any of them with
+a few letters, from whatever app you're in. Secrets are encrypted,
 and nothing leaves your PC.
 
 **[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)** ·
