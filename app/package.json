@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "test:ui": "node tests/ui/run.mjs"
+    "test:ui": "node tests/ui/run.mjs",
+    "demo": "node tests/demo/record.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

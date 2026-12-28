@@ -121,7 +121,8 @@ The subtitles fit on one line at the current size; shorten one if it wraps.
 
 - Replace the files in `docs/screenshots/`. The two-digit numbers keep them in
   order when listed.
-- Update the README image links and alt texts. The top image stays
-  `01-search.png`, and the Screenshots section lists the rest in order (all but
-  `10-shortcuts.png`).
+- Update the README image links and alt texts. The Screenshots section lists them
+  in order (all but `10-shortcuts.png`).
+- Record the demo at the top of the README again if the popup changed:
+  `npm run demo` in `app/` (see CONTRIBUTING.md).
 - Upload them in Partner Center in the same order.

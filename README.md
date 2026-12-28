@@ -6,12 +6,18 @@ Save keys, IPs, commands and quick notes with one hotkey, and find any of them w
 a few letters, from whatever app you're in. Secrets are encrypted,
 and nothing leaves your PC.
 
-**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)** ·
-[Download the installer](https://github.com/kishanDoshi8/tuck/releases) ·
-[tuck.kishandoshi.me](https://tuck.kishandoshi.me) · Windows 10 and 11, free and open
-source
+![Demo: in a settings file, Ctrl+Alt+K opens tuck, "stripe sec" finds stripe.test.secret_key and Shift+Enter pastes it; then "host pg" finds and pastes postgres.local.host](docs/demo.gif)
 
-![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/01-search.png)
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)**, or
+install the same app from a terminal:
+
+```powershell
+winget install 9NL0SSQDCN3H --source msstore
+```
+
+Free and open source, for Windows 10 and 11 ·
+[Installer without the Store](https://github.com/kishanDoshi8/tuck/releases) ·
+[tuck.kishandoshi.me](https://tuck.kishandoshi.me)
 
 ## The problem
 
@@ -153,6 +159,8 @@ sharing, no custom crypto, no AI in v1.
 
 All values shown are fake.
 
+![The tuck search popup: typing "pg" lists every postgres item, with secrets masked and other values previewed](docs/screenshots/01-search.png)
+
 ![Save: a kubectl command from the clipboard named k8s.prod.restart_api, detected as a command, expiring in 30 days](docs/screenshots/02-save.png)
 
 ![Close matches: the typo "postgers pw" lists both postgres passwords under a Close matches heading](docs/screenshots/03-close-matches.png)
@@ -176,7 +184,9 @@ settings):
 
 - **[Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)**: signed by
   Microsoft, updates on its own, and installs on work laptops that block unsigned
-  programs; IT can deploy it with Intune. A new version reaches the Store after
+  programs; IT can deploy it with Intune. `winget install 9NL0SSQDCN3H --source msstore`
+  installs this version; the first time, winget asks you to accept the Store's terms.
+  A new version reaches the Store after
   Microsoft's review, usually a few days after the GitHub release.
 - **Installer**: download `tuck_<version>_x64-setup.exe` from
   [Releases](https://github.com/kishanDoshi8/tuck/releases). It installs for the
