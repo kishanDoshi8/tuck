@@ -86,11 +86,19 @@ Write down anything that fails, then fix it and rehearse again before tagging.
       tools). Delete the opening fence line: the closing fence goes too.
 - [ ] Type `@` on the last line of a full note: the key list opens above the
       cursor, whole.
-- [ ] Ctrl+P pins a note: its window has a taskbar button and is in Alt+Tab,
-      and the list marks the note pinned.
-- [ ] Move and resize the window, quit tuck from the tray, start it again: the
-      note reopens in the same place and size, with nothing typed lost.
-- [ ] Ctrl+P in the window (or its X) closes it and unpins the note.
+- [ ] Ctrl+D opens a note in its own window: it has a taskbar button and is in
+      Alt+Tab, and the list marks the note "in window". Ctrl+P in the popup only
+      shows the hint about Ctrl+D.
+- [ ] Ctrl+P in the window pins it: click and type in a browser, an editor and a
+      maximized app, and the note stays on top without taking the focus. The
+      popup opens above it. Ctrl+P again: other windows cover it as usual.
+- [ ] Maximize a note window and pin it: it goes back to its normal size.
+      Maximize it while pinned: it is unpinned.
+- [ ] Move and resize two note windows, pin one, quit tuck from the tray, start it
+      again: both reopen in the same place and size, only the pinned one on top,
+      with nothing typed lost.
+- [ ] Ctrl+W in the window (or its X) closes it. After a restart it stays closed.
+- [ ] Update from 0.8.1 with a pinned note: it reopens as a window, not on top.
 
 ## Manage
 
