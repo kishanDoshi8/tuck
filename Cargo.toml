@@ -23,7 +23,9 @@ tuck-core = { path = "crates/tuck-core" }
 anyhow = "1"
 arboard = "3"
 clap = { version = "4", features = ["derive"] }
-keepass = { version = "0.18", features = ["save_kdbx4"] }
+# `_merge`: the underscore marks it as unstable, so the tests in
+# tuck-core/src/store/merge.rs must pass before a version bump (ADR 0013).
+keepass = { version = "0.18", features = ["save_kdbx4", "_merge"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }

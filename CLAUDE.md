@@ -48,6 +48,8 @@ crates/tuck-core/     library: all logic. No UI, no OS APIs, no clipboard, no ne
   src/tables.rs       all built-in data tables (abbreviation defaults, token
                       prefixes, command binaries, connection schemes)
   src/store.rs        KDBX vault (only module allowed to touch the filesystem)
+  src/store/merge.rs  merging with a vault file changed on another PC (ADR 0013;
+                      not used by the app yet)
 crates/tuck-cli/      developer tool: try tuck-core by hand (not shipped)
 app/                  Tauri 2 desktop app; React + TypeScript frontend
   msix/               Microsoft Store package: manifest + build-msix.ps1

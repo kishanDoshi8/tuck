@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use keepass::config::{DatabaseConfig, KdfConfig, OuterCipherConfig};
+use keepass::db::merge::MergeError;
 use keepass::db::{
     CustomDataItem, CustomDataValue, DatabaseOpenError, DatabaseSaveError, EntryId, GroupId,
     History, Times, fields,
@@ -42,6 +43,10 @@ use crate::key::Key;
 use crate::parse::LATEST_TIME_SECONDS;
 use crate::picks::Picks;
 use crate::tables;
+
+mod merge;
+
+pub use merge::Merged;
 
 /// Name of the KDBX group that holds tuck's items.
 pub const GROUP_NAME: &str = "tuck";
@@ -122,6 +127,13 @@ pub enum StoreError {
     /// Encrypting or serializing the database failed.
     #[error("cannot write vault: {0}")]
     Save(#[from] DatabaseSaveError),
+    /// The file on disk is not a version of the open vault (another root
+    /// group), so there is nothing to merge.
+    #[error("the file on disk is a different vault")]
+    DifferentVault,
+    /// Merging failed. The message holds only IDs and times.
+    #[error("cannot merge the vault with the file on disk: {0}")]
+    Merge(#[from] MergeError),
     /// Settings stored in the vault are not valid JSON for their type. The
     /// parser's message is left out: it quotes the stored text, which is made
     /// of key names, and errors may be logged.
@@ -306,15 +318,8 @@ impl Vault {
     /// KDBX database; I/O errors.
     pub fn open(path: &Path, master_password: &str) -> Result<Self, StoreError> {
         let bytes = fs::read(path)?;
-        // Checked from the header, before the slow key derivation.
-        match Database::get_version(&mut bytes.as_slice())? {
-            DatabaseVersion::KDB4(_) => {}
-            DatabaseVersion::KDB3(_) | DatabaseVersion::KDB2(_) | DatabaseVersion::KDB(_) => {
-                return Err(StoreError::UnsupportedFormat);
-            }
-        }
         let key = DatabaseKey::new().with_password(master_password);
-        let db = Database::parse(&bytes, key.clone())?;
+        let db = parse_database(&bytes, &key)?;
         Ok(Self {
             path: path.to_path_buf(),
             db,
@@ -1073,48 +1078,7 @@ impl Vault {
 
     /// [`Vault::keep_history`] for the entry `id`.
     fn keep_history_of(&mut self, id: EntryId) -> Result<(), StoreError> {
-        let limit = self
-            .db
-            .meta
-            .history_max_items
-            .unwrap_or(DEFAULT_HISTORY_ITEMS);
-        self.db
-            .entry_mut(id)
-            .ok_or(StoreError::Inconsistent)?
-            .track_changes();
-        let Ok(limit) = usize::try_from(limit) else {
-            return Ok(());
-        };
-        if self.has_attachments(id) {
-            // Attachment references are tied to history positions inside the
-            // keepass crate; leave such entries (added in another app) alone.
-            return Ok(());
-        }
-        let mut target = self.db.entry_mut(id).ok_or(StoreError::Inconsistent)?;
-        if let Some(history) = target.history.as_mut()
-            && history.get_entries().len() > limit
-        {
-            let mut trimmed = History::default();
-            // add_entry inserts at the front, so add the kept ones oldest first.
-            for version in history.get_entries().iter().take(limit).rev() {
-                trimmed.add_entry(version.clone());
-            }
-            *history = trimmed;
-        }
-        Ok(())
-    }
-
-    /// Whether the entry or any of its earlier versions has an attachment.
-    fn has_attachments(&self, id: EntryId) -> bool {
-        let Some(entry) = self.db.entry(id) else {
-            return false;
-        };
-        if entry.attachments().next().is_some() {
-            return true;
-        }
-        (0..)
-            .map_while(|index| entry.historical(index))
-            .any(|version| version.attachments().next().is_some())
+        keep_history(&mut self.db, id)
     }
 
     fn entry_mut(&mut self, key: &Key) -> Result<keepass::db::EntryMut<'_>, StoreError> {
@@ -1122,6 +1086,16 @@ impl Vault {
             .find(key)
             .ok_or_else(|| StoreError::NotFound(key.to_string()))?;
         self.db.entry_mut(id).ok_or(StoreError::Inconsistent)
+    }
+}
+
+fn parse_database(bytes: &[u8], key: &DatabaseKey) -> Result<Database, StoreError> {
+    // Checked from the header, before the slow key derivation.
+    match Database::get_version(&mut &*bytes)? {
+        DatabaseVersion::KDB4(_) => Ok(Database::parse(bytes, key.clone())?),
+        DatabaseVersion::KDB3(_) | DatabaseVersion::KDB2(_) | DatabaseVersion::KDB(_) => {
+            Err(StoreError::UnsupportedFormat)
+        }
     }
 }
 
@@ -1142,6 +1116,52 @@ fn new_vault_config(kdf: KdfParams) -> DatabaseConfig {
         };
     }
     config
+}
+
+/// Files the entry's current state in its history (see [`Vault::keep_history`]).
+fn keep_history(db: &mut Database, id: EntryId) -> Result<(), StoreError> {
+    db.entry_mut(id)
+        .ok_or(StoreError::Inconsistent)?
+        .track_changes();
+    trim_history(db, id)
+}
+
+/// Drops the entry's oldest versions beyond the file's history limit.
+fn trim_history(db: &mut Database, id: EntryId) -> Result<(), StoreError> {
+    let limit = db.meta.history_max_items.unwrap_or(DEFAULT_HISTORY_ITEMS);
+    let Ok(limit) = usize::try_from(limit) else {
+        return Ok(());
+    };
+    if has_attachments(db, id) {
+        // Attachment references are tied to history positions inside the
+        // keepass crate; leave such entries (added in another app) alone.
+        return Ok(());
+    }
+    let mut target = db.entry_mut(id).ok_or(StoreError::Inconsistent)?;
+    if let Some(history) = target.history.as_mut()
+        && history.get_entries().len() > limit
+    {
+        let mut trimmed = History::default();
+        // add_entry inserts at the front, so add the kept ones oldest first.
+        for version in history.get_entries().iter().take(limit).rev() {
+            trimmed.add_entry(version.clone());
+        }
+        *history = trimmed;
+    }
+    Ok(())
+}
+
+/// Whether the entry or any of its earlier versions has an attachment.
+fn has_attachments(db: &Database, id: EntryId) -> bool {
+    let Some(entry) = db.entry(id) else {
+        return false;
+    };
+    if entry.attachments().next().is_some() {
+        return true;
+    }
+    (0..)
+        .map_while(|index| entry.historical(index))
+        .any(|version| version.attachments().next().is_some())
 }
 
 fn read_entry(source: &keepass::db::Entry) -> Option<Entry> {
@@ -1337,7 +1357,7 @@ mod tests {
     use super::*;
     use crate::abbrev::Abbreviation;
 
-    const PASSWORD: &str = "fake-password-123";
+    pub(super) const PASSWORD: &str = "fake-password-123";
 
     /// Cheap enough for debug-build tests; never used for real vaults.
     const KDF_TEST: KdfParams = KdfParams {
@@ -1347,10 +1367,10 @@ mod tests {
     };
 
     /// A fresh directory under the system temp dir, removed on drop.
-    struct TestDir(PathBuf);
+    pub(super) struct TestDir(PathBuf);
 
     impl TestDir {
-        fn new(name: &str) -> Self {
+        pub(super) fn new(name: &str) -> Self {
             let dir =
                 std::env::temp_dir().join(format!("tuck-store-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
@@ -1358,7 +1378,7 @@ mod tests {
             Self(dir)
         }
 
-        fn vault_path(&self) -> PathBuf {
+        pub(super) fn vault_path(&self) -> PathBuf {
             self.0.join("vault.kdbx")
         }
     }
@@ -1369,11 +1389,11 @@ mod tests {
         }
     }
 
-    fn create(dir: &TestDir) -> Vault {
+    pub(super) fn create(dir: &TestDir) -> Vault {
         Vault::create_with(&dir.vault_path(), PASSWORD, KDF_TEST).unwrap()
     }
 
-    fn key(text: &str) -> Key {
+    pub(super) fn key(text: &str) -> Key {
         Key::parse(text).unwrap()
     }
 
