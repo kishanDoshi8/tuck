@@ -17,6 +17,7 @@ import {
   setReadSelection,
   setShowKeyTips,
   setStartWithWindows,
+  setTheme,
   openLogFolder,
   setUnlockPreset,
   pickFolder,
@@ -29,6 +30,7 @@ import {
   suspendHotkeys,
   type Mode,
   type Settings,
+  type Theme,
   type UnlockPreset,
   type MovedVault,
 } from "../shared/api";
@@ -50,6 +52,12 @@ const PRESETS: { id: UnlockPreset; name: string; text: string }[] = [
     name: "Strict",
     text: "Master password every time. Locks with Windows, on sleep and after 10 minutes without using tuck.",
   },
+];
+
+const THEMES: { id: Theme; name: string }[] = [
+  { id: "system", name: "Same as Windows" },
+  { id: "light", name: "Light" },
+  { id: "dark", name: "Dark" },
 ];
 
 interface Props {
@@ -260,6 +268,23 @@ export function SettingsPage({ onDirty }: Props) {
         </SettingsSection>
 
         <SettingsSection title="App">
+          <SettingRow
+            label="Theme"
+            help="Light or dark, for every tuck window."
+            control={
+              <select
+                aria-label="Theme"
+                value={settings.theme}
+                onChange={(e) => void apply(() => setTheme(e.target.value as Theme))}
+              >
+                {THEMES.map((theme) => (
+                  <option key={theme.id} value={theme.id}>
+                    {theme.name}
+                  </option>
+                ))}
+              </select>
+            }
+          />
           <Toggle
             label="Start with Windows"
             checked={settings.startWithWindows}

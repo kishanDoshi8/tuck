@@ -6,7 +6,7 @@ const stub = () => {
   window.__calls = [];
   const settings = { hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J", notesHotkey: "Ctrl+Alt+N", hotkeyError: null,
     warnings: [], unlockPreset: "balanced", showKeyTips: true, startWithWindows: true, readSelection: true,
-    enterPastes: false, notesFormatting: true, vaultPath: "C:\\fake\\vault-file", notesPath: "C:\\fake\\notes",
+    enterPastes: false, theme: "system", notesFormatting: true, vaultPath: "C:\\fake\\vault-file", notesPath: "C:\\fake\\notes",
     runningVaultPath: "C:\\fake\\vault-file", helloAvailable: true, clipboardClearSeconds: 30, clipboardClearChoices: [10, 15, 30, 60, 120, 300],
     deleteExpiredDays: null, deleteExpiredChoices: [1, 7, 30, 90] };
   let id = 0;
@@ -24,6 +24,7 @@ const stub = () => {
         case "list_items": return { filters: [], items: [] };
         case "get_settings": return { ...settings };
         case "set_enter_pastes": settings.enterPastes = args.on; return null;
+        case "set_theme": settings.theme = args.theme; return null;
         case "set_vault_path": settings.vaultPath = args.path; return null;
         case "set_notes_path": settings.notesPath = args.path; return null;
         case "pick_vault_file": return "C:\\fake\\picked\\vault-file";
@@ -66,6 +67,14 @@ const check = (name, ok) => { if (!ok) failed += 1; console.log(`${ok ? "PASS" :
   await page.waitForTimeout(100);
   const calls = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_enter_pastes").map(([, a]) => a.on));
   check("clicking the row's text turns it on", calls.join() === "true" && (await enter.isChecked()));
+
+  const theme = page.getByLabel("Theme", { exact: true });
+  check("the theme follows Windows at first", (await theme.inputValue()) === "system"
+    && (await theme.locator("option").allInnerTexts()).join() === "Same as Windows,Light,Dark");
+  await theme.selectOption("light");
+  await page.waitForTimeout(100);
+  const themes = await page.evaluate(() => window.__calls.filter(([c]) => c === "set_theme").map(([, a]) => a.theme));
+  check("choosing a theme saves it", themes.join() === "light" && (await theme.inputValue()) === "light");
 
   const history = page.locator(".setting", { hasText: "Search history" });
   await history.getByRole("button", { name: "Forget" }).click();

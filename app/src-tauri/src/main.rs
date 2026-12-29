@@ -61,6 +61,8 @@ fn main() -> anyhow::Result<()> {
                 ),
             };
 
+            app.handle().set_theme(config.theme.for_windows());
+
             let errors: Vec<(Mode, String)> = [
                 (Mode::Find, &config.hotkey),
                 (Mode::Save, &config.save_hotkey),
@@ -139,6 +141,7 @@ fn main() -> anyhow::Result<()> {
             commands::settings::set_read_selection,
             commands::settings::set_notes_formatting,
             commands::settings::set_enter_pastes,
+            commands::settings::set_theme,
             commands::settings::forget_search_history,
             commands::settings::abbreviation_table,
             commands::settings::set_clipboard_clear,
