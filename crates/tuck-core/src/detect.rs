@@ -348,7 +348,8 @@ fn is_flag(word: &str) -> bool {
     name.is_some_and(|n| n.starts_with(|c: char| c.is_ascii_alphabetic()))
 }
 
-/// A known token prefix, or a long, random-looking string.
+/// A known token prefix, or a long, random-looking string that is not a host
+/// name.
 fn is_token(value: &str) -> bool {
     if has_whitespace(value) {
         return false;
@@ -359,10 +360,54 @@ fn is_token(value: &str) -> bool {
     {
         return true;
     }
-    value.chars().count() >= 20 && has_mixed_classes(value) && shannon_entropy(value) >= 3.5
+    looks_random(value) && !is_host_name(value)
 }
 
 // ---- Helpers ---------------------------------------------------------------
+
+/// Long, with mixed character classes and high entropy.
+fn looks_random(s: &str) -> bool {
+    s.chars().count() >= 20 && has_mixed_classes(s) && shannon_entropy(s) >= 3.5
+}
+
+/// A dotted host name with an optional port: `smtp.example.com:587`. A port or
+/// a numbered server is enough to make one look random.
+///
+/// Stricter than DNS, because a token taken for a host name would be shown
+/// unmasked: a name without a dot, a last label that is not all letters, a
+/// label mixing upper and lower case, and a label with a long random part are
+/// all refused.
+fn is_host_name(value: &str) -> bool {
+    let host = match value.split_once(':') {
+        Some((host, port)) if is_port(port) => host,
+        Some(_) => return false,
+        None => value,
+    };
+    let Some((_, last)) = host.rsplit_once('.') else {
+        return false;
+    };
+    last.len() >= 2
+        && last.chars().all(|c| c.is_ascii_alphabetic())
+        && host.split('.').all(is_host_label)
+}
+
+/// 1 to 65535. Digits are checked first because `parse` accepts `+587`.
+fn is_port(port: &str) -> bool {
+    port.chars().all(|c| c.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|n| n > 0)
+}
+
+/// One part of a host name between dots. Randomness is checked per hyphenated
+/// word, so generated names like `my-load-balancer-1234567890` still count.
+fn is_host_label(label: &str) -> bool {
+    let mixed_case = label.chars().any(|c| c.is_ascii_lowercase())
+        && label.chars().any(|c| c.is_ascii_uppercase());
+    (1..=63).contains(&label.len())
+        && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && !mixed_case
+        && !label.split('-').any(looks_random)
+}
 
 fn has_whitespace(s: &str) -> bool {
     s.chars().any(char::is_whitespace)
@@ -582,6 +627,38 @@ mod tests {
         assert_eq!(detect("sk_test_fake_value_for_tests"), ValueKind::Token);
         // Random characters typed for this test; not a credential.
         assert_eq!(detect("q8Zr2LmX9vTn4KpW7sYb3HcJ6dFg"), ValueKind::Token);
+    }
+
+    #[test]
+    fn host_names_are_not_tokens() {
+        for host in [
+            "smtp.example.com:587",
+            "db01.staging.internal.example.com",
+            "DB01.corp.example.com:1433",
+            "ec2-203-0-113-25.compute-1.example.com:22",
+            "my-load-balancer-1234567890.us-east-1.elb.example.com:443",
+        ] {
+            // Guards the test itself: without the host rule these are tokens.
+            assert!(looks_random(host), "{host}");
+            assert_eq!(detect(host), ValueKind::Text, "{host}");
+        }
+    }
+
+    #[test]
+    fn tokens_that_resemble_host_names_stay_tokens() {
+        // Random characters typed for this test; not credentials.
+        for token in [
+            "q8zr2lmx9vtn4kpw7syb3hcj6dfg.example.com", // long random label
+            "q8Zr2LmX9v.Tn4KpW.sYbHcJdFg",              // mixed case
+            "q8zr2lmx9v.tn4kpw.7syb3hcj6",              // last label has digits
+            "q8zr2lmx9vtn4kpw7syb:587",                 // no dot
+            "smtp.example.com:fake-password-123",       // not a port
+            "smtp.internal.example.com:99999",          // port out of range
+            "smtp.internal.example.com:+587",
+            "sk_test_fake.example.com:587", // known prefix wins
+        ] {
+            assert_eq!(detect(token), ValueKind::Token, "{token}");
+        }
     }
 
     #[test]
