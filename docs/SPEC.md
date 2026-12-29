@@ -14,7 +14,7 @@ Inside the project: a keyboard-first, encrypted, local-only vault for the values
 
 **Who it's for.** Primary: developers juggling many services, clients and environments. Secondary: QA, support and DevOps engineers who reuse test accounts, URLs and commands.
 
-**Platform.** Windows first, then macOS. Local only: no cloud, sync or mobile. For development use. Rust core, Tauri desktop shell, MIT license.
+**Platform.** Windows first, then macOS. Local only: no cloud, sync or mobile (planned: one vault on several PCs through a folder the user syncs, [ADR 0013](decisions/0013-vault-on-more-than-one-pc.md)). For development use. Rust core, Tauri desktop shell, MIT license.
 
 ## Design principles
 
@@ -381,6 +381,20 @@ The whole vault is one encrypted file, unlocked by a master password; no custom 
 
 The code will not be independently audited at launch; `SECURITY.md` says so plainly.
 
+### One vault on more than one PC (planned, not in the app yet)
+
+See [ADR 0013](decisions/0013-vault-on-more-than-one-pc.md). `tuck-core` can merge two versions of a vault, but the app does not use it yet. Until it does, the rest of this spec describes what tuck does: it refuses to save over a file that changed on disk.
+
+- **Who syncs:** the user keeps the vault in a folder they sync with an app of their choice. tuck has no servers, accounts or network code, and does not know whether a folder is synced.
+- **Merge instead of refusing:** when the vault file changed on disk, tuck merges it with this PC's version, then makes the user's change and saves. It checks on unlock, when the popup opens, every 5 seconds while unlocked, and before every change, including automatic deletion of expired items. It never overwrites a vault file it could not read.
+- **Which version wins:** the later change to an item; the other version goes into the item's history. A deletion counts as a change. Only versions of the same vault (same root group UUID) are merged. A key added on both PCs stays with the older item, and the other becomes `key_2`, unless both are equal.
+- **Local copy:** each PC keeps an encrypted copy of the vault as it last had it in local app data, so changes survive a sync app that keeps only one of two versions. The rolling backups move there too.
+- **Use counts, last use and picks** are saved to the local copy and reach the vault file with the next real change, so using an item does not cause conflicts.
+- **Conflict copies** a sync app leaves next to the vault are offered for merging, never merged or removed without asking.
+- **Master password changed on another PC:** tuck stops saving and asks for the new password.
+- **Second PC:** the first-run form also offers **Use an existing vault…**.
+- **Not covered:** notes, which are not encrypted. The provider sees the encrypted file, its size and when it changes, and may keep old versions that open with an earlier master password.
+
 ## Scope: v1 vs later
 
 v1 is the smallest version that replaces the user's current files and notes for these values. Everything else waits. Versions after the latest release are tentative: they say what comes next and in which order, not a date. Issue numbers refer to the GitHub issues.
@@ -403,13 +417,14 @@ v1 is the smallest version that replaces the user's current files and notes for 
 | Delete expired items automatically (#24) | 0.8.0 | One setting for the vault, off by default: 1 to 90 days after expiry, with Undo |
 | Edit and delete (Ctrl+O from the popup opens the management window on the item); management window (tree, edit, settings, hotkeys) | v1 |  |
 | Start with Windows, single running copy, error log | v1 | See "Running in the background" |
-| In-app updates (#12) | Parked | Needs network access; comes with sync, if ever. Until then, new versions come from the Microsoft Store, GitHub Releases or a package manager |
+| In-app updates (#12) | Parked | Needs network access, which nothing else planned does. Until then, new versions come from the Microsoft Store, GitHub Releases or a package manager |
 | Templates with Tab-through blanks (#14) | Far future | Explicit template type at save time; placeholders written as `{{name}}` |
 | Inline `;` template filling | Far future | Positional and named (`;database=x`) |
 | Templates that reference vault fields | Far future | e.g. `ssh {{acme.prod.user}}@{{acme.prod.host}}` |
 | `#` aliases when saving and the `#` alias filter | 0.4.0 | No separate tags ([ADR 0006](decisions/0006-aliases-not-tags.md)) |
 | Drag-and-drop reorganizing and bulk edits (#16) | Later | Built on dotted keys |
 | Import and export (#17) | Later | Export a branch as `.env` lines, JSON or CSV; import the same and KeePass-style CSV ([ADR 0012](decisions/0012-import-and-export.md)) |
+| One vault on more than one PC, through a folder the user syncs | Later | Merges changes instead of refusing to save; no servers, accounts or network code ([ADR 0013](decisions/0013-vault-on-more-than-one-pc.md)) |
 | Optional local AI key suggestions (#18) | Parked | Opt-in, never cloud; a large dependency |
 | macOS (#20) | Later | A whole platform layer (hotkeys, clipboard, auto-paste, unlock); after Windows 1.0 |
 | Signed installer (#13) | Store now | The Microsoft Store signs its builds; the GitHub installer gets signed through SignPath once the project is eligible. No paid certificate |
@@ -443,5 +458,6 @@ v1 is the smallest version that replaces the user's current files and notes for 
 Still open:
 
 - [x] Default hotkeys (decided for v1). All configurable; defaults must be tested against Windows, PowerToys, Raycast, VS Code and JetBrains IDEs (which use many Ctrl+Alt+letter shortcuts). Defaults use three keys, which beginners find easier than four: Ctrl+Alt+K to find and Ctrl+Alt+J to save. Ctrl+Alt+letter is AltGr on many European layouts, so letters AltGr turns into characters (S, L, E, Q, Z and others) are avoided; Ctrl+Alt+Space was already taken on the first test machine. Notes use Ctrl+Alt+N anyway, because N is easy to remember: AltGr+N types ń on Polish keyboards, so Polish users pick another notes hotkey in Settings. When the hotkey is taken the app keeps running, opens from the tray and says so.
+- [ ] One vault on more than one PC, open questions of [ADR 0013](decisions/0013-vault-on-more-than-one-pc.md): ask before merging conflict copies, rename or ask when a key was added twice, and where backups live.
 - [x] Final project name: Tuck (decided 2026-12-06).
 - [ ] (0.8.0) Spike: remove saved values from Win+V history with `GetHistoryItemsAsync` and `DeleteItemFromHistory` from an STA thread; check whether the popup must be in the foreground. First finding: the calls fail on an MTA thread (`0x8000001D`). Built on a thread set up with `RoInitialize` (see "Clipboard history on save"); still to check on Windows: that it works from the popup, from the manual test (`cargo test -p tuck-app history -- --ignored`, run from a terminal, so not in the foreground), in the Store build, and with history off.
