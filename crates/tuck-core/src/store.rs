@@ -62,6 +62,11 @@ const SETTING_PICKS: &str = "tuck.picks";
 const SETTING_CLIPBOARD_CLEAR: &str = "tuck.clipboard_clear_seconds";
 const SETTING_DELETE_EXPIRED: &str = "tuck.delete_expired_after_days";
 
+/// Stored when automatic deletion is off. A missing value would mean "never
+/// set", and merging would bring back the days from the other PC. Versions
+/// that removed the value instead also read this as off.
+const DELETE_EXPIRED_OFF: &str = "off";
+
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
 /// Argon2id cost for new vaults.
@@ -243,19 +248,21 @@ pub struct Vault {
     file_fingerprint: Option<u64>,
     /// Uses recorded by [`Vault::mark_used`] that are not in the file yet.
     unsaved_usage: bool,
-    /// The vault as it was before the last delete, kept by
-    /// [`Vault::delete_and_save`] and [`Vault::delete_expired_and_save`]
-    /// until the next save.
+    /// What the last [`Vault::delete_and_save`] or
+    /// [`Vault::delete_expired_and_save`] deleted, kept until the next save.
     undo: Option<UndoDelete>,
 }
 
-/// What [`Vault::undo_delete`] puts back. The whole database, not the one
-/// entry: a delete also drops the entry's attachments and icon references and
-/// records it as deleted, and putting back a copy of the entry would miss
-/// those. Lives only in memory, like the open vault, and goes with it.
+/// What [`Vault::undo_delete`] puts back. Lives only in memory, like the open
+/// vault, and goes with it.
 struct UndoDelete {
+    /// In the order they were deleted, with the IDs of their entries.
     keys: Vec<Key>,
+    ids: Vec<EntryId>,
     expired: bool,
+    /// A version of the vault with only the deleted items (see
+    /// [`merge::only_items`]). A database, not copies of the entries, because
+    /// their attachments and custom icons are stored beside them.
     db: Database,
 }
 
@@ -444,8 +451,8 @@ impl Vault {
         let mut target = self.entry_mut(key)?;
         let id = target.id().to_string();
         target.track_changes().remove();
-        // A deleted item's picks could only point at nothing. Undo puts the
-        // whole database back, picks included.
+        // A deleted item's picks could only point at nothing. Undo keeps its
+        // own copy of them.
         let mut picks = self.picks();
         if !picks.is_empty() {
             picks.forget_item(&id);
@@ -454,19 +461,31 @@ impl Vault {
         Ok(())
     }
 
-    /// Deletes the item and saves, keeping the vault as it was so
-    /// [`Vault::undo_delete`] can bring it back until the next save.
+    /// Deletes the item and saves, keeping it so [`Vault::undo_delete`] can
+    /// bring it back until the next save.
     ///
     /// # Errors
     ///
     /// As for [`Vault::remove`] and [`Vault::save`]; nothing changes then.
     pub fn delete_and_save(&mut self, key: &Key) -> Result<(), StoreError> {
-        let before = self.db.clone();
-        self.change_and_save(|vault| vault.remove(key))?;
+        self.delete_all_and_save(vec![key.clone()], false)
+    }
+
+    fn delete_all_and_save(&mut self, keys: Vec<Key>, expired: bool) -> Result<(), StoreError> {
+        let ids = keys
+            .iter()
+            .map(|key| {
+                self.find(key)
+                    .ok_or_else(|| StoreError::NotFound(key.to_string()))
+            })
+            .collect::<Result<Vec<EntryId>, StoreError>>()?;
+        let deleted = merge::only_items(&self.db, &ids)?;
+        self.change_and_save(|vault| keys.iter().try_for_each(|key| vault.remove(key)))?;
         self.undo = Some(UndoDelete {
-            keys: vec![key.clone()],
-            expired: false,
-            db: before,
+            keys,
+            ids,
+            expired,
+            db: deleted,
         });
         Ok(())
     }
@@ -484,41 +503,45 @@ impl Vault {
     /// [`tables::DELETE_EXPIRED_CHOICES`]; anything else stored (edited by
     /// hand) reads as off, so a bad value never deletes anything.
     pub fn delete_expired_after_days(&self) -> Option<u32> {
-        let stored = self
-            .db
-            .meta
-            .custom_data
-            .get(SETTING_DELETE_EXPIRED)
-            .and_then(|item| item.value.as_ref());
-        match stored {
-            Some(CustomDataValue::String(text)) => text
-                .parse()
-                .ok()
-                .filter(|days| tables::DELETE_EXPIRED_CHOICES.contains(days)),
-            _ => None,
-        }
+        self.setting(SETTING_DELETE_EXPIRED)?
+            .parse()
+            .ok()
+            .filter(|days| tables::DELETE_EXPIRED_CHOICES.contains(days))
     }
 
     /// Turns automatic deletion of expired items on (`Some(days)`) or off
     /// (saved with the next [`Vault::save`]). Returns `false`, changing
     /// nothing, if `days` is not one of [`tables::DELETE_EXPIRED_CHOICES`].
     pub fn set_delete_expired_after_days(&mut self, days: Option<u32>) -> bool {
-        match days {
-            None => {
-                self.db.meta.custom_data.remove(SETTING_DELETE_EXPIRED);
-            }
-            Some(days) if tables::DELETE_EXPIRED_CHOICES.contains(&days) => {
-                self.db.meta.custom_data.insert(
-                    SETTING_DELETE_EXPIRED.to_string(),
-                    CustomDataItem {
-                        value: Some(CustomDataValue::String(days.to_string())),
-                        last_modification_time: Some(Times::now()),
-                    },
-                );
-            }
+        let value = match days {
+            None => DELETE_EXPIRED_OFF.to_string(),
+            Some(days) if tables::DELETE_EXPIRED_CHOICES.contains(&days) => days.to_string(),
             Some(_) => return false,
-        }
+        };
+        self.store_setting(SETTING_DELETE_EXPIRED, value);
         true
+    }
+
+    fn setting(&self, name: &str) -> Option<&str> {
+        setting(&self.db, name)
+    }
+
+    /// Stores a setting in the vault's custom data. When merging, the later
+    /// one wins, so it is dated after the value it replaces: a PC with a fast
+    /// clock can have written that one ahead of now.
+    fn store_setting(&mut self, name: &str, value: String) {
+        let settings = &mut self.db.meta.custom_data;
+        let replaced = settings
+            .get(name)
+            .and_then(|item| item.last_modification_time)
+            .map(|time| time + Duration::from_secs(1));
+        settings.insert(
+            name.to_string(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(value)),
+                last_modification_time: replaced.max(Some(Times::now())),
+            },
+        );
     }
 
     /// When an item that expires at `expires_at` is deleted automatically,
@@ -543,10 +566,10 @@ impl Vault {
     }
 
     /// Deletes the items [`Vault::expired_for`] finds with the days set in
-    /// [`Vault::delete_expired_after_days`], all in one save, and keeps the
-    /// vault as it was so [`Vault::undo_delete`] can bring them back until
-    /// the next save. Returns the keys deleted: none when the setting is off
-    /// or nothing is due, and then nothing is saved.
+    /// [`Vault::delete_expired_after_days`], all in one save, and keeps
+    /// them so [`Vault::undo_delete`] can bring them back until the next save.
+    /// Returns the keys deleted: none when the setting is off or nothing is
+    /// due, and then nothing is saved.
     ///
     /// # Errors
     ///
@@ -559,48 +582,37 @@ impl Vault {
         if keys.is_empty() {
             return Ok(keys);
         }
-        let before = self.db.clone();
-        self.change_and_save(|vault| {
-            for key in &keys {
-                vault.remove(key)?;
-            }
-            Ok::<(), StoreError>(())
-        })?;
-        self.undo = Some(UndoDelete {
-            keys: keys.clone(),
-            expired: true,
-            db: before,
-        });
+        self.delete_all_and_save(keys.clone(), true)?;
         Ok(keys)
     }
 
     /// Undoes the last [`Vault::delete_and_save`] or
-    /// [`Vault::delete_expired_and_save`] and saves: the vault is put back
-    /// exactly as it was before the delete. Only possible while nothing was
-    /// saved since, so nothing else is undone with it; uses recorded since
-    /// (last used, use count) are dropped. Returns the first key brought back.
+    /// [`Vault::delete_expired_and_save`] and saves: the deleted items come
+    /// back with their history, attachments and picks, and everything else
+    /// stays as it is now. They are dated after the deletion, so merging with
+    /// a PC that saw it does not delete them again. Only possible until the
+    /// next save. Returns the first item's key, which differs from the one
+    /// deleted if another PC's item has taken that since.
     ///
     /// # Errors
     ///
-    /// [`StoreError::NothingToUndo`]; save errors, after which the vault and
-    /// the undo stay as they were.
+    /// [`StoreError::NothingToUndo`]; merge and save errors, after which the
+    /// vault and the undo stay as they were.
     pub fn undo_delete(&mut self) -> Result<Key, StoreError> {
-        let undo = self.undo.take().ok_or(StoreError::NothingToUndo)?;
-        let current = std::mem::replace(&mut self.db, undo.db);
+        let undo = self.undo.as_ref().ok_or(StoreError::NothingToUndo)?;
+        // Never empty: both deletes make it with at least one item.
+        let (Some(key), Some(&id)) = (undo.keys.first(), undo.ids.first()) else {
+            return Err(StoreError::NothingToUndo);
+        };
+        let restored = merge::restore(&self.db, &undo.db)?;
+        let key = merge::key_of(&restored, id).unwrap_or_else(|| key.clone());
+        let current = std::mem::replace(&mut self.db, restored);
+        // A successful save also ends the undo.
         if let Err(error) = self.save() {
-            let db = std::mem::replace(&mut self.db, current);
-            self.undo = Some(UndoDelete {
-                keys: undo.keys,
-                expired: undo.expired,
-                db,
-            });
+            self.db = current;
             return Err(error);
         }
-        // `keys` is never empty: both deletes make it with at least one key.
-        undo.keys
-            .into_iter()
-            .next()
-            .ok_or(StoreError::NothingToUndo)
+        Ok(key)
     }
 
     /// Renames every item whose key is `from` or starts with it, replacing
@@ -678,15 +690,9 @@ impl Vault {
     /// by a newer version, or edited by hand). Search and save use
     /// [`Vault::abbreviations`], which falls back to the built-in table.
     pub fn abbreviation_settings(&self) -> Result<Option<AbbreviationSettings>, StoreError> {
-        let stored = self
-            .db
-            .meta
-            .custom_data
-            .get(SETTING_ABBREVIATIONS)
-            .and_then(|item| item.value.as_ref());
-        match stored {
-            Some(CustomDataValue::String(json)) => Ok(Some(AbbreviationSettings::from_json(json)?)),
-            _ => Ok(None),
+        match self.setting(SETTING_ABBREVIATIONS) {
+            Some(json) => Ok(Some(AbbreviationSettings::from_json(json)?)),
+            None => Ok(None),
         }
     }
 
@@ -711,14 +717,7 @@ impl Vault {
         &mut self,
         settings: &AbbreviationSettings,
     ) -> Result<(), StoreError> {
-        let json = settings.to_json()?;
-        self.db.meta.custom_data.insert(
-            SETTING_ABBREVIATIONS.to_string(),
-            CustomDataItem {
-                value: Some(CustomDataValue::String(json)),
-                last_modification_time: Some(Times::now()),
-            },
-        );
+        self.store_setting(SETTING_ABBREVIATIONS, settings.to_json()?);
         Ok(())
     }
 
@@ -729,20 +728,10 @@ impl Vault {
     /// (edited by hand), so a bad value can never keep a secret on the
     /// clipboard longer.
     pub fn clipboard_clear_seconds(&self) -> u32 {
-        let stored = self
-            .db
-            .meta
-            .custom_data
-            .get(SETTING_CLIPBOARD_CLEAR)
-            .and_then(|item| item.value.as_ref());
-        match stored {
-            Some(CustomDataValue::String(text)) => text
-                .parse()
-                .ok()
-                .filter(|seconds| tables::CLIPBOARD_CLEAR_CHOICES.contains(seconds))
-                .unwrap_or(tables::DEFAULT_CLIPBOARD_CLEAR),
-            _ => tables::DEFAULT_CLIPBOARD_CLEAR,
-        }
+        self.setting(SETTING_CLIPBOARD_CLEAR)
+            .and_then(|text| text.parse().ok())
+            .filter(|seconds| tables::CLIPBOARD_CLEAR_CHOICES.contains(seconds))
+            .unwrap_or(tables::DEFAULT_CLIPBOARD_CLEAR)
     }
 
     /// Sets the clipboard clear time (saved with the next [`Vault::save`]).
@@ -752,13 +741,7 @@ impl Vault {
         if !tables::CLIPBOARD_CLEAR_CHOICES.contains(&seconds) {
             return false;
         }
-        self.db.meta.custom_data.insert(
-            SETTING_CLIPBOARD_CLEAR.to_string(),
-            CustomDataItem {
-                value: Some(CustomDataValue::String(seconds.to_string())),
-                last_modification_time: Some(Times::now()),
-            },
-        );
+        self.store_setting(SETTING_CLIPBOARD_CLEAR, seconds.to_string());
         true
     }
 
@@ -767,16 +750,7 @@ impl Vault {
     /// read (written by a newer version, or edited by hand): it only reorders
     /// results, so losing it must never stop search from working.
     pub fn picks(&self) -> Picks {
-        let stored = self
-            .db
-            .meta
-            .custom_data
-            .get(SETTING_PICKS)
-            .and_then(|item| item.value.as_ref());
-        match stored {
-            Some(CustomDataValue::String(json)) => Picks::from_json(json).unwrap_or_default(),
-            _ => Picks::default(),
-        }
+        read_picks(&self.db)
     }
 
     /// Records that the item under `key` was picked from the results for
@@ -798,23 +772,23 @@ impl Vault {
         Ok(())
     }
 
-    /// Drops the whole search history (Settings, "Forget search history").
+    /// Drops the whole search history (Settings, "Forget search history") and
+    /// stores when, also if there is none here: another PC can have some.
     /// Saved with the next save.
-    pub fn forget_picks(&mut self) {
-        if self.db.meta.custom_data.remove(SETTING_PICKS).is_some() {
-            self.unsaved_usage = true;
-        }
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: [`StoreError::Settings`] if it cannot be serialized.
+    pub fn forget_picks(&mut self) -> Result<(), StoreError> {
+        let mut picks = self.picks();
+        picks.forget_all(SystemTime::now());
+        self.store_picks(&picks)?;
+        self.unsaved_usage = true;
+        Ok(())
     }
 
     fn store_picks(&mut self, picks: &Picks) -> Result<(), StoreError> {
-        let json = picks.to_json()?;
-        self.db.meta.custom_data.insert(
-            SETTING_PICKS.to_string(),
-            CustomDataItem {
-                value: Some(CustomDataValue::String(json)),
-                last_modification_time: Some(Times::now()),
-            },
-        );
+        self.store_setting(SETTING_PICKS, picks.to_json()?);
         Ok(())
     }
 
@@ -1016,9 +990,8 @@ impl Vault {
         }
         self.file_fingerprint = Some(fingerprint(&bytes));
         self.unsaved_usage = false;
-        // A saved change would be lost by putting back the vault from before
-        // the delete. Saving only uses (no backup) changes nothing worth
-        // keeping, so the undo stays.
+        // Undo is for the last change only (docs/SPEC.md, "Management
+        // window"). Saving only uses (no backup) is not a change to the user.
         if backup {
             self.undo = None;
         }
@@ -1097,6 +1070,21 @@ fn parse_database(bytes: &[u8], key: &DatabaseKey) -> Result<Database, StoreErro
             Err(StoreError::UnsupportedFormat)
         }
     }
+}
+
+/// The text stored under `name` in the vault's custom data.
+fn setting<'a>(db: &'a Database, name: &str) -> Option<&'a str> {
+    match db.meta.custom_data.get(name)?.value.as_ref()? {
+        CustomDataValue::String(text) => Some(text),
+        CustomDataValue::Binary(_) => None,
+    }
+}
+
+/// See [`Vault::picks`].
+fn read_picks(db: &Database) -> Picks {
+    setting(db, SETTING_PICKS)
+        .and_then(|json| Picks::from_json(json).ok())
+        .unwrap_or_default()
 }
 
 /// KDBX 4 with Argon2id and ChaCha20. The `keepass` crate defaults to
@@ -2361,7 +2349,7 @@ mod tests {
         vault.undo_delete().unwrap();
         assert_eq!(vault.picks().len(), 1);
 
-        vault.forget_picks();
+        vault.forget_picks().unwrap();
         assert!(vault.has_unsaved_usage());
         vault.save_usage().unwrap();
         let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();

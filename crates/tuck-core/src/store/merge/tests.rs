@@ -528,10 +528,9 @@ fn random_changes_on_three_pcs_settle() {
     }
 }
 
-// What ADR 0013's step 2 has to fix. These fail today.
+// Settings, picks and undo.
 
 #[test]
-#[ignore = "ADR 0013 step 2, not built yet"]
 fn picks_from_both_pcs_are_joined() {
     let dir = TestDir::new("merge-picks");
     let (mut desktop, mut laptop) = two_pcs(&dir);
@@ -544,7 +543,6 @@ fn picks_from_both_pcs_are_joined() {
 }
 
 #[test]
-#[ignore = "ADR 0013 step 2, not built yet"]
 fn a_setting_turned_off_stays_off() {
     let dir = TestDir::new("merge-setting-off");
     let (mut desktop, _) = two_pcs(&dir);
@@ -559,7 +557,6 @@ fn a_setting_turned_off_stays_off() {
 }
 
 #[test]
-#[ignore = "ADR 0013 step 2, not built yet"]
 fn an_undone_delete_stays_undone() {
     let dir = TestDir::new("merge-undo");
     let (mut desktop, mut laptop) = two_pcs(&dir);
@@ -572,4 +569,182 @@ fn an_undone_delete_stays_undone() {
     desktop.undo_delete().unwrap();
     laptop.merge_from_disk().unwrap();
     assert!(laptop.get(&key("acme.api.token")).is_some());
+}
+
+/// Only the other PC's picks and uses changed: nothing worth a write.
+#[test]
+fn picks_alone_do_not_need_a_save() {
+    let dir = TestDir::new("merge-picks-only");
+    let (mut desktop, mut laptop) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    laptop.record_pick(&["laptop".into()], &token).unwrap();
+    desktop.record_pick(&["desktop".into()], &token).unwrap();
+    desktop.save_usage().unwrap();
+    assert!(!laptop.merge_from_disk().unwrap().needs_save);
+    assert_eq!(laptop.picks().len(), 2);
+    assert!(laptop.has_unsaved_usage());
+}
+
+#[test]
+fn picks_of_an_item_deleted_elsewhere_are_dropped() {
+    let dir = TestDir::new("merge-picks-deleted");
+    let (mut desktop, mut laptop) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    laptop.record_pick(&["laptop".into()], &token).unwrap();
+    desktop.remove(&token).unwrap();
+    desktop.save().unwrap();
+    laptop.merge_from_disk().unwrap();
+    assert!(laptop.get(&token).is_none());
+    assert!(laptop.picks().is_empty());
+}
+
+#[test]
+fn forgetting_the_search_history_reaches_the_other_pc() {
+    let dir = TestDir::new("merge-forget");
+    let (mut desktop, _) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    desktop.record_pick(&["old".into()], &token).unwrap();
+    desktop.save().unwrap();
+    let mut laptop = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+    laptop.forget_picks().unwrap();
+    // The desktop saves first, so the file still has the old picks.
+    desktop.insert(&item("acme.new", "x", 1)).unwrap();
+    desktop.save().unwrap();
+
+    assert!(laptop.merge_from_disk().unwrap().needs_save);
+    assert!(laptop.picks().is_empty());
+    laptop.record_pick(&["new".into()], &token).unwrap();
+    laptop.save().unwrap();
+    assert!(!desktop.merge_from_disk().unwrap().needs_save);
+    assert_eq!(desktop.picks().len(), 1);
+    assert_eq!(laptop.picks().len(), 1);
+}
+
+#[test]
+fn a_setting_changed_after_a_fast_clock_wrote_it_wins() {
+    let dir = TestDir::new("merge-setting-clock");
+    let (mut desktop, _) = two_pcs(&dir);
+    desktop.set_delete_expired_after_days(Some(7));
+    desktop
+        .db
+        .meta
+        .custom_data
+        .get_mut(crate::store::SETTING_DELETE_EXPIRED)
+        .unwrap()
+        .last_modification_time = Some(Times::epoch() + at(FAST_CLOCK));
+    desktop.save().unwrap();
+    let mut laptop = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+    laptop.set_delete_expired_after_days(None);
+    sync(&mut desktop, &mut laptop);
+    assert_eq!(desktop.delete_expired_after_days(), None);
+    assert_eq!(laptop.delete_expired_after_days(), None);
+}
+
+/// Undo after a merge brings back the item, and only that: what the other PC
+/// changed meanwhile stays, and it has nothing to add to the result.
+#[test]
+fn undo_keeps_what_was_merged_since_the_delete() {
+    let dir = TestDir::new("merge-undo-later");
+    let (mut desktop, mut laptop) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    desktop.insert(&item("acme.other", "one", 1)).unwrap();
+    desktop.record_pick(&["tok".into()], &token).unwrap();
+    sync(&mut desktop, &mut laptop);
+
+    desktop.delete_and_save(&token).unwrap();
+    // Not seen by the laptop yet, which still has the item.
+    edit(&mut laptop, "acme.other", "two", 2);
+    laptop.insert(&item("acme.new", "x", 2)).unwrap();
+    laptop.set_clipboard_clear_seconds(120);
+    laptop.file_fingerprint = desktop.file_fingerprint;
+    // As a sync app that kept only the laptop's file.
+    laptop.save().unwrap();
+    desktop.merge_from_disk().unwrap();
+    assert!(desktop.get(&token).is_none());
+
+    assert_eq!(desktop.undo_delete().unwrap(), token);
+    assert_eq!(value(&desktop, "acme.api.token").as_deref(), Some("first"));
+    assert_eq!(value(&desktop, "acme.other").as_deref(), Some("two"));
+    assert_eq!(value(&desktop, "acme.new").as_deref(), Some("x"));
+    assert_eq!(desktop.clipboard_clear_seconds(), 120);
+    assert_eq!(desktop.picks().len(), 1);
+
+    assert!(!laptop.merge_from_disk().unwrap().needs_save);
+    assert_eq!(contents(&desktop.db), contents(&laptop.db));
+    assert_eq!(laptop.picks().len(), 1);
+}
+
+#[test]
+fn undo_wins_over_a_deletion_dated_ahead() {
+    let dir = TestDir::new("merge-undo-clock");
+    let (mut desktop, mut laptop) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    desktop.delete_and_save(&token).unwrap();
+    laptop.merge_from_disk().unwrap();
+    let id = desktop.undo.as_ref().unwrap().ids[0].uuid();
+    for pc in [&mut desktop, &mut laptop] {
+        let time = Some(Times::epoch() + at(FAST_CLOCK));
+        pc.db.deleted_objects.insert(id, time);
+    }
+    desktop.undo_delete().unwrap();
+    assert!(!laptop.merge_from_disk().unwrap().needs_save);
+    assert!(desktop.get(&token).is_some());
+    assert!(laptop.get(&token).is_some());
+}
+
+#[test]
+fn undo_leaves_an_item_that_returned_with_a_later_edit() {
+    let dir = TestDir::new("merge-undo-edited");
+    let (mut desktop, mut laptop) = two_pcs(&dir);
+    desktop.delete_and_save(&key("acme.api.token")).unwrap();
+    edit(&mut laptop, "acme.api.token", "edited", FAST_CLOCK);
+    assert!(laptop.merge_from_disk().unwrap().needs_save);
+    laptop.save().unwrap();
+    desktop.merge_from_disk().unwrap();
+    desktop.undo_delete().unwrap();
+    assert_eq!(value(&desktop, "acme.api.token").as_deref(), Some("edited"));
+}
+
+#[test]
+fn undo_shares_a_key_taken_meanwhile_like_a_merge() {
+    let dir = TestDir::new("merge-undo-key");
+    let (mut desktop, mut laptop) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    desktop.delete_and_save(&token).unwrap();
+    laptop.merge_from_disk().unwrap();
+    laptop.insert(&item("acme.api.token", "newer", 5)).unwrap();
+    laptop.save().unwrap();
+    desktop.merge_from_disk().unwrap();
+    assert_eq!(desktop.undo_delete().unwrap(), token);
+    assert_eq!(value(&desktop, "acme.api.token").as_deref(), Some("first"));
+    assert_eq!(
+        value(&desktop, "acme.api.token_2").as_deref(),
+        Some("newer")
+    );
+}
+
+#[test]
+fn undo_brings_back_attachments_and_history() {
+    let dir = TestDir::new("merge-undo-attachment");
+    let (mut desktop, _) = two_pcs(&dir);
+    let token = key("acme.api.token");
+    edit(&mut desktop, "acme.api.token", "second", 1);
+    desktop
+        .entry_mut(&token)
+        .unwrap()
+        .add_attachment("notes.txt", Value::unprotected(b"fake file".to_vec()));
+    desktop.save().unwrap();
+    desktop.delete_and_save(&token).unwrap();
+    assert_eq!(desktop.db.num_attachments(), 0);
+    desktop.undo_delete().unwrap();
+
+    let reopened = Vault::open(&dir.vault_path(), PASSWORD).unwrap();
+    let id = reopened.find(&token).unwrap();
+    let entry = reopened.db.entry(id).unwrap();
+    assert_eq!(entry.attachments().count(), 1);
+    assert_eq!(
+        value(&reopened, "acme.api.token").as_deref(),
+        Some("second")
+    );
+    assert!(old_values(&reopened, "acme.api.token").contains(&"first".to_string()));
 }

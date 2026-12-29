@@ -202,7 +202,7 @@ pub fn set_enter_pastes(state: State<'_, AppState>, on: bool) -> CommandResult<(
 pub async fn forget_search_history(state: State<'_, AppState>) -> CommandResult<()> {
     let mut guard = state.vault()?;
     let vault = guard.as_mut().ok_or_else(CommandError::locked)?;
-    vault.forget_picks();
+    vault.forget_picks()?;
     vault.save_usage()?;
     Ok(())
 }

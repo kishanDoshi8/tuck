@@ -13,6 +13,8 @@
 //!   counts for less, by the share of it typed so far.
 //! - **Fades:** a pick's weight halves every [`HALF_LIFE`] without a new pick.
 //! - **Bounded:** at most [`MAX_PICKS`]; the least recently picked go first.
+//! - **Forgetting** keeps the time it was done, so merging with another PC's
+//!   vault does not bring the forgotten picks back (docs/decisions/0013).
 //!
 //! Items are named by their KDBX entry UUID, so a rename keeps its picks.
 //! This module only computes; the vault stores the JSON
@@ -53,6 +55,10 @@ pub struct Pick {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Picks {
     picks: Vec<Pick>,
+    /// When the history was last forgotten, in seconds since 1970. Picks up
+    /// to this time are dropped when joining.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    forgotten: Option<u64>,
 }
 
 /// An item that picks bring to the top for the current query.
@@ -114,7 +120,9 @@ impl Picks {
         let Some(query) = normalize(terms) else {
             return;
         };
-        let now = seconds(now);
+        // Always after the last forgetting (which a PC with a fast clock can
+        // date ahead of now), or the next join would drop the pick.
+        let now = seconds(now).max(self.forgotten.map_or(0, |at| at.saturating_add(1)));
         match self
             .picks
             .iter_mut()
@@ -133,9 +141,17 @@ impl Picks {
         }
         self.picks
             .retain(|pick| faded(pick.weight, pick.last, now) >= FORGOTTEN);
+        self.keep_most_recent();
+    }
+
+    fn keep_most_recent(&mut self) {
         if self.picks.len() > MAX_PICKS {
-            // Most recent first, so truncating drops the least recent.
-            self.picks.sort_by_key(|pick| std::cmp::Reverse(pick.last));
+            // The query and item only settle ties, the same way on every PC.
+            self.picks.sort_by(|a, b| {
+                b.last
+                    .cmp(&a.last)
+                    .then_with(|| (&a.query, &a.item).cmp(&(&b.query, &b.item)))
+            });
             self.picks.truncate(MAX_PICKS);
         }
     }
@@ -143,6 +159,55 @@ impl Picks {
     /// Drops the picks of an item, when it is deleted.
     pub fn forget_item(&mut self, item: &str) {
         self.picks.retain(|pick| pick.item != item);
+    }
+
+    /// Keeps only the picks of items for which `keep` is true.
+    pub fn retain_items(&mut self, keep: impl Fn(&str) -> bool) {
+        self.picks.retain(|pick| keep(&pick.item));
+    }
+
+    /// Drops every pick and remembers when. Dated no earlier than the latest
+    /// pick dropped, which a PC with a fast clock can have made: otherwise
+    /// that pick would return from the other PC.
+    pub fn forget_all(&mut self, now: SystemTime) {
+        let latest = self.picks.iter().map(|pick| pick.last).max();
+        self.forgotten = self.forgotten.max(latest).max(Some(seconds(now)));
+        self.picks.clear();
+    }
+
+    /// When the history was last forgotten, in seconds since 1970.
+    pub fn forgotten(&self) -> Option<u64> {
+        self.forgotten
+    }
+
+    /// These picks and those of another version of the vault. Of a pick both
+    /// have, the one used last stays: adding the weights would count what
+    /// they share twice. Picks from before either side's last forgetting are
+    /// dropped.
+    pub fn join(&mut self, other: Self) {
+        for theirs in other.picks {
+            match self
+                .picks
+                .iter_mut()
+                .find(|pick| pick.query == theirs.query && pick.item == theirs.item)
+            {
+                Some(ours) => {
+                    let later = theirs
+                        .last
+                        .cmp(&ours.last)
+                        .then(theirs.weight.total_cmp(&ours.weight));
+                    if later.is_gt() {
+                        *ours = theirs;
+                    }
+                }
+                None => self.picks.push(theirs),
+            }
+        }
+        self.forgotten = self.forgotten.max(other.forgotten);
+        if let Some(forgotten) = self.forgotten {
+            self.picks.retain(|pick| pick.last > forgotten);
+        }
+        self.keep_most_recent();
     }
 
     /// The items whose picks apply to `terms`, by item UUID.
@@ -328,6 +393,72 @@ mod tests {
         picks.forget_item("item-1");
         assert_eq!(picks.len(), 1);
         assert!(weight(&picks, "db", "item-2", at(0)) > 0.0);
+    }
+
+    #[test]
+    fn joining_keeps_the_pick_used_last() {
+        let mut desktop = Picks::default();
+        desktop.record(&terms("db"), "item-1", at(0));
+        let mut laptop = desktop.clone();
+        desktop.record(&terms("db"), "item-1", at(1));
+        laptop.record(&terms("pg"), "item-1", at(0));
+
+        let mut joined = desktop.clone();
+        joined.join(laptop.clone());
+        assert_eq!(joined.len(), 2);
+        assert_eq!(
+            weight(&joined, "db", "item-1", at(1)),
+            weight(&desktop, "db", "item-1", at(1))
+        );
+        // The other way round holds the same, and again changes nothing.
+        laptop.join(desktop.clone());
+        for query in ["db", "pg"] {
+            assert_eq!(
+                weight(&laptop, query, "item-1", at(1)),
+                weight(&joined, query, "item-1", at(1))
+            );
+        }
+        let once = joined.clone();
+        joined.join(desktop);
+        assert_eq!(joined, once);
+    }
+
+    #[test]
+    fn joining_stays_bounded() {
+        let mut many = Picks::default();
+        for n in 0..MAX_PICKS as u64 {
+            let time = at(0) + Duration::from_secs(n + 1);
+            many.record(&terms(&format!("q{n}")), "item", time);
+        }
+        let mut old = Picks::default();
+        old.record(&terms("oldest"), "item", at(0));
+        many.join(old);
+        assert_eq!(many.len(), MAX_PICKS);
+        assert_eq!(weight(&many, "oldest", "item", at(0)), 0.0);
+    }
+
+    #[test]
+    fn forgotten_picks_do_not_return_when_joining() {
+        let mut desktop = Picks::default();
+        // Made on a PC whose clock is ahead of the one that forgets.
+        desktop.record(&terms("old"), "item-1", at(9));
+        let laptop = desktop.clone();
+        desktop.forget_all(at(1));
+        assert!(desktop.is_empty());
+        // Learning goes on at once, whatever the clocks say.
+        desktop.record(&terms("new"), "item-1", at(1));
+        desktop.join(laptop);
+        assert_eq!(desktop.len(), 1);
+        assert!(weight(&desktop, "new", "item-1", at(1)) > 0.0);
+    }
+
+    #[test]
+    fn picks_stored_before_forgetting_was_dated_can_be_read() {
+        let json = r#"{"picks":[{"query":"pg","item":"item-1","weight":1.0,"last":1800000000}]}"#;
+        let picks = Picks::from_json(json).unwrap();
+        assert_eq!(picks.len(), 1);
+        assert_eq!(picks.forgotten(), None);
+        assert_eq!(picks.to_json().unwrap(), json);
     }
 
     #[test]

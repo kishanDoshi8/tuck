@@ -104,11 +104,15 @@ tries again; only a file that has stayed the same for two checks is reported.
   expired items** that would turn deletion on again. Off becomes a stored value;
   versions of tuck before this change already read an unknown value as off.
 - **Forget search history** stores when it was done, and older picks are dropped
-  in every merge.
+  in every merge. Unlike a pick, forgetting is a reason to write the vault file.
+- **A setting is dated after the value it replaces**, for the same reason as the
+  rename above: a fast clock on one PC must not undo a later change.
 - **Undo of a delete** puts back only the deleted items, with a modification
-  time later than the deletion. Today it puts back the whole earlier vault,
-  which would drop changes merged since, and the next merge would delete the
-  items again.
+  time later than the deletion. Putting back the whole earlier vault, as before
+  this change, would drop changes merged since, and the next merge would delete
+  the items again. An item that another PC's later edit has already brought back
+  stays as edited. If its key was taken meanwhile, the rule for equal keys above
+  applies.
 - **The abbreviation table** is one stored value: the later edit wins whole.
 
 ### Conflict copies
@@ -218,19 +222,19 @@ of its own. The text in Settings says that only the vault is covered.
 ## Plan
 
 Each step is a pull request that leaves tuck working. Steps 1 and 2 decide
-whether the rest goes ahead. Step 1 is built (`store/merge.rs`) but not used by
-the app yet, which still refuses to save.
+whether the rest goes ahead. Both are built (`store/merge.rs`), but the app does
+not merge yet and still refuses to save.
 
 1. **Merge in `tuck-core`,** with fake vaults that diverged: both changed,
    deleted and changed, same key twice, renames, same second, different root,
    attachments and items from another KeePass app. Both PCs must end with the
    same items, and merging again must change nothing.
-2. **Settings, undo and picks** as described above. Ignored tests in
-   `store/merge/tests.rs` show each of them going wrong today. Merging use
-   counts is part of step 1; saving them only to the local copy is step 3.
+2. **Settings, undo and picks** as described above. Merging use counts is part
+   of step 1; saving uses and picks only to the local copy is step 3.
 3. **Local copy and backups** in app data, including moving existing backups.
 4. **The app:** merge before a change, on unlock and while unlocked; messages;
-   password changed elsewhere.
+   password changed elsewhere. Any full save ends the undo of a delete, so decide
+   whether saving a merge should.
 5. **Conflict copies.**
 6. **Second PC setup,** then the user-facing docs.
 
