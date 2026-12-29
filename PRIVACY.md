@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 7 December 2026
+Last updated: 16 December 2026
 
 tuck is a local-only vault for developer credentials and snippets. It does not
 collect, send or share any data.
