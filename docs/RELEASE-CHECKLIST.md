@@ -105,9 +105,14 @@ Write down anything that fails, then fix it and rehearse again before tagging.
 - [ ] Ctrl+O opens the management window: edit a value, rename a key, delete an
       item, and save two items with quick add.
 - [ ] Delete an item: the bar offers Undo, and Ctrl+Z brings it back with its
-      history. Delete again, save another item: the bar goes away.
+      history and an alias it had. Delete again, save another item: the bar goes
+      away.
 - [ ] Select a branch: its items are listed with secrets masked; Copy on a row
       copies it; **Add item here** opens Quick add with the branch typed in.
+- [ ] Settings, Theme: with Windows in dark mode, choose Light: the management
+      window, its title bar, an open note window and the popup all turn light at
+      once, and are still light after a restart. Set it back to follow Windows:
+      they follow a change in Windows.
 - [ ] Settings: change a hotkey; Shift plus a letter is refused.
 - [ ] Settings, Security, Clear the clipboard after: choose 10 s. Copy an
       item: the notice says "clears in 10 s" and the clipboard is empty 10

@@ -95,14 +95,14 @@ quick notes
 ## What's new
 
 Write a new one for each version, from its CHANGELOG section, in plain words.
-Draft for 0.8.1:
+Draft for 0.9.0:
 
 ```
-Notes: tables, and a / menu at the start of a line for headings, lists, checklists, code and tables.
-Ctrl+click a web link in a note to open it in your browser.
-Headings show how many boxes of the checklist under them are ticked.
-Strikethrough and highlight, a word count and edit time in the header, and the notes list grouped by day.
-Fixed: ticked checkboxes showed no tick on some Windows versions.
+Pin a note on top of your other apps, like a sticky note: Ctrl+D opens it in its own window, Ctrl+P pins it there.
+Changed: Ctrl+P no longer closes a note window. Ctrl+W does.
+Choose a light or dark theme in Settings, or keep following Windows.
+Fixed: a note that could not be saved lost its text when opened in its own window.
+Fixed: host names with a port were sometimes masked as tokens.
 ```
 
 ## GitHub repository "About"

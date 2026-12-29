@@ -238,11 +238,10 @@ data" also removes the settings and the log.
 
 ## Roadmap
 
-0.8.1 makes notes feel like a modern note app: tables, a `/` menu for
-headings, lists and code, links that open with Ctrl+click, checklist progress
-on headings, strikethrough and highlight, and a list grouped by day. 0.8.0
-removed copied values from Win+V history once saved and added opt-in deleting
-of expired items.
+0.9.0 pins notes on top of your other apps, like sticky notes, and adds a light
+or dark theme setting. 0.8.1 made notes feel like a modern note app: tables, a
+`/` menu for headings, lists and code, links that open with Ctrl+click,
+checklist progress on headings, and a list grouped by day.
 
 Next (tentative):
 
