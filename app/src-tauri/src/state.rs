@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tuck_core::store::Vault;
 use zeroize::Zeroizing;
 
-use crate::config::Config;
+use crate::config::{Config, Theme};
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::lock::{Activity, Policy, Preset};
 use crate::log;
@@ -50,6 +50,8 @@ pub struct AppState {
     pub start_with_windows: AtomicBool,
     /// `config.enter_pastes`: Enter pastes and Shift+Enter copies in Search.
     pub enter_pastes: AtomicBool,
+    /// `config.theme`: light, dark or the same as Windows.
+    pub theme: Mutex<Theme>,
     /// The hotkeys in use, which the settings page can change while the app
     /// runs.
     pub hotkeys: Mutex<Hotkeys>,
@@ -160,6 +162,7 @@ impl AppState {
             read_selection: AtomicBool::new(config.read_selection),
             notes_formatting: AtomicBool::new(config.notes_formatting),
             enter_pastes: AtomicBool::new(config.enter_pastes),
+            theme: Mutex::new(config.theme),
             start_with_windows: AtomicBool::new(config.start_with_windows),
             hotkeys: Mutex::new(Hotkeys {
                 find: config.hotkey.clone(),

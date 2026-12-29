@@ -3,7 +3,8 @@
    for text, small radii. Keys and values are code, so they use Cascadia
    Mono. The one accent is brass (keys, locks, key tags): it marks the
    selection and focus, nothing decorative. Dark by default, light when
-   Windows is in light mode. */
+   the theme setting, or Windows when it follows Windows, is light: tuck sets
+   the web view's prefers-color-scheme. */
 
 :root {
   color-scheme: dark light;

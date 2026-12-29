@@ -136,6 +136,7 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 
 ### Runs in the background
 
+- Light or dark, following Windows or your choice in Settings.
 - Lives in the tray and starts with Windows; starting it again opens the running copy.
 - A small error log that never holds values or key names.
 - No network code at all: no cloud, sync or telemetry.
