@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 16 December 2026
+Last updated: 29 December 2026
 
 tuck is a local-only vault for developer credentials and snippets. It does not
 collect, send or share any data.
@@ -12,12 +12,19 @@ Everything stays on your computer:
 - **Your vault:** the items you save, encrypted in a KeePass (KDBX 4) file, by
   default `Documents\tuck\vault.kdbx`, plus up to five backups next to it. Only your
   master password opens it.
+- **Your notes:** plain Markdown files, by default in `Documents\tuck\notes`. They are
+  **not encrypted**: anyone who can read your files can read them. Deleted notes move
+  to a `deleted` folder inside it, which tuck never empties.
 - **Settings:** `config.json` in tuck's app data folder.
 - **Error log:** `tuck.log` in tuck's app data folder, at most about 2 MB. It records
   startup, locks and errors, never your values or key names.
 
 You can delete any of these at any time. Uninstalling tuck removes the app; the vault
-in Documents is kept unless you delete it.
+and notes in Documents are kept unless you delete them.
+
+If your Documents folder is synced, for example by OneDrive, that service also uploads
+the vault (still encrypted) and your notes (readable). tuck does not do this itself;
+you can choose other folders in Settings.
 
 ## What tuck sends
 
