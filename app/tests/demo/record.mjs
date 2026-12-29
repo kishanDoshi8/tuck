@@ -101,7 +101,7 @@ try {
   await scene("cursor", "DB_ADDRESS");
   await find({ line: "DB_ADDRESS", query: "host pg", caption: "Words in any order",
     key: "postgres.local.host", value: "192.0.2.10:5432" });
-  await scene("caption", [], "One hotkey to save. A few letters to find.");
+  await scene("caption", [], "One hotkey to save. One to find.");
   await hold(2000);
 
   const gif = encodeGif(frames);
