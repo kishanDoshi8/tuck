@@ -230,10 +230,12 @@ Detection is deterministic and local: parsers first, heuristics second, the user
 | JSON | `json:` | Parses as a JSON object or array | If a field name is secret-named (below) |
 | Env lines | `dotenv:` | Every line is `KEY=value` | If a name is secret-named (below) |
 | Command | `cmd:` | Starts with a known binary (`ssh`, `curl`, `docker`, `git`, `kubectl`, `psql`, `npm`...) or contains flags | If a `--flag` or leading `NAME=` is secret-named, or `mysql -p<password>` (below) |
-| Token | `token:` | High-entropy string of 20+ characters, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
+| Token | `token:` | High-entropy string of 20+ characters that is not a host name, or a known token prefix (`sk_`, `ghp_`, `AKIA`...) | Yes |
 | Text | `text:` | Fallback | No |
 
 **Priority.** The first matching detector in the table wins. A secret-named key segment marks the item secret even if the value looks like plain text: a segment is secret-named when one of its words is a short or expansion from a row marked secret in the abbreviation table (`postgres.local.password`, `aws.dev.access_key_id`, `acme.prod.db_pw`). JSON, env lines and commands that name a secret inside them are secret as a whole, since the value shows in one preview: a JSON field name, an env line name, a `--flag` name or a `NAME=` before a command is secret-named by the same rule, with camelCase split into words (`clientSecret`), or when it ends with a secret word of five or more letters (`PGPASSWORD`, `GHTOKEN`). `-p` with the password attached counts for `mysql`, `mysqldump`, `mysqladmin`, `mariadb` and `mariadb-dump`. `*` and `!` override everything.
+
+**Host names.** A dotted host name with an optional port (`smtp.example.com:587`) is plain text, not a token, even when its digits make it look random. The rule is narrow, because a token taken for a host name would be shown unmasked: the last label is letters only, no label mixes upper and lower case or contains a long random part, and a port is 1 to 65535. Anything else that looks random stays a token, including a long name without a dot.
 
 **Names.** Badges and the type picker show the Type column (`PEM key`, `IP address`); filter chips show the filter, as typed. The token type was called `secret` before 1.0 (renamed so it is not confused with the secret flag) and is still stored under that name, so older vaults read back unchanged.
 
