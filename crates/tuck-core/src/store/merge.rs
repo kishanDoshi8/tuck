@@ -4,7 +4,8 @@
 //! The `keepass` crate merges entries, groups and deletions by UUID and
 //! modification time. This module adds what tuck needs on top: a check that
 //! both are versions of one vault, unique keys, a single `tuck` group, the
-//! history limit, and use counts.
+//! history limit, use counts and picks. Undoing a delete is a merge too: the
+//! deleted items are merged back in ([`restore`]).
 //!
 //! The file on disk is always the base and the open vault is merged into it.
 //! The crate keeps the base's version on a tie, so every PC settles on the
@@ -14,13 +15,14 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use keepass::Database;
-use keepass::db::{EntryId, Times, fields};
+use keepass::db::{CustomDataItem, CustomDataValue, EntryId, Times, fields};
 
 use super::{
-    GROUP_NAME, StoreError, Vault, fingerprint, fs, keep_history, parse_database, set_title,
-    trim_history,
+    GROUP_NAME, SETTING_PICKS, StoreError, Vault, fingerprint, fs, keep_history, parse_database,
+    read_picks, set_title, trim_history,
 };
 use crate::key::Key;
+use crate::picks::Picks;
 
 /// What [`Vault::merge_from_disk`] did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,8 +57,6 @@ impl Vault {
         let (db, merged) = merge(&on_disk, &self.db)?;
         self.db = db;
         self.file_fingerprint = Some(current);
-        // Undo puts back a whole earlier database, without what was merged.
-        self.undo = None;
         Ok(merged)
     }
 }
@@ -81,9 +81,19 @@ fn merge(base: &Database, ours: &Database) -> Result<(Database, Merged), StoreEr
             trim_history(&mut db, id)?;
         }
     }
-    let needs_save = db != *base;
+    // The crate took over one side's picks whole. They are joined below; for
+    // the comparison the file's stay, as a pick alone is not worth writing it.
+    set_custom_data(
+        &mut db,
+        SETTING_PICKS,
+        base.meta.custom_data.get(SETTING_PICKS),
+    );
+    let picks = joined_picks(&db, base, ours);
+    // Forgetting is worth it: the other PCs should forget too.
+    let needs_save = db != *base || picks.forgotten() != read_picks(base).forgotten();
     // After the comparison: a use alone is not worth writing the file for.
     keep_usage(&mut db, ours);
+    store_joined_picks(&mut db, ours, &picks)?;
     Ok((
         db,
         Merged {
@@ -209,7 +219,7 @@ fn separate_equal_keys(
     Ok(renamed)
 }
 
-fn key_of(db: &Database, id: EntryId) -> Option<Key> {
+pub(super) fn key_of(db: &Database, id: EntryId) -> Option<Key> {
     Key::parse(db.entry(id)?.get_title()?).ok()
 }
 
@@ -264,6 +274,99 @@ fn keep_usage(db: &mut Database, ours: &Database) {
             times.last_access = times.last_access.max(entry.times.last_access);
         }
     }
+}
+
+/// The picks of both sides, without those of items that are gone.
+fn joined_picks(db: &Database, base: &Database, ours: &Database) -> Picks {
+    let mut picks = read_picks(base);
+    picks.join(read_picks(ours));
+    let items: HashSet<String> = db
+        .iter_all_entries()
+        .map(|entry| entry.id().to_string())
+        .collect();
+    picks.retain_items(|item| items.contains(item));
+    picks
+}
+
+/// Stores the joined picks in `db`, which holds the file's until now.
+fn store_joined_picks(db: &mut Database, ours: &Database, picks: &Picks) -> Result<(), StoreError> {
+    if *picks == read_picks(db) {
+        return Ok(());
+    }
+    let sides = [&*db, ours].map(|side| side.meta.custom_data.get(SETTING_PICKS));
+    let item = CustomDataItem {
+        value: Some(CustomDataValue::String(picks.to_json()?)),
+        last_modification_time: sides
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.last_modification_time)
+            .max(),
+    };
+    set_custom_data(db, SETTING_PICKS, Some(&item));
+    Ok(())
+}
+
+fn set_custom_data(db: &mut Database, name: &str, item: Option<&CustomDataItem>) {
+    let custom_data = &mut db.meta.custom_data;
+    match item {
+        Some(item) => custom_data.insert(name.to_string(), item.clone()),
+        None => custom_data.remove(name),
+    };
+}
+
+/// A version of the vault that holds only the entries `ids` and their picks,
+/// for [`restore`]. Merging it changes nothing else: it has no settings and
+/// records no deletions.
+pub(super) fn only_items(db: &Database, ids: &[EntryId]) -> Result<Database, StoreError> {
+    let mut picks = read_picks(db);
+    picks.retain_items(|item| ids.iter().any(|id| id.to_string() == item));
+    let mut only = db.clone();
+    let others: Vec<EntryId> = only
+        .iter_all_entries()
+        .map(|entry| entry.id())
+        .filter(|id| !ids.contains(id))
+        .collect();
+    for id in others {
+        only.entry_mut(id).ok_or(StoreError::Inconsistent)?.remove();
+    }
+    only.deleted_objects.clear();
+    only.meta.custom_data.clear();
+    let item = CustomDataItem {
+        value: Some(CustomDataValue::String(picks.to_json()?)),
+        last_modification_time: None,
+    };
+    set_custom_data(&mut only, SETTING_PICKS, Some(&item));
+    Ok(only)
+}
+
+/// `db` with the items of `deleted` (from [`only_items`]) merged back in.
+/// Each is dated after its deletion, so the merge here and on every other PC
+/// takes it as the later change. An item that is there again, because it was
+/// edited on another PC after the deletion, stays as it is.
+pub(super) fn restore(db: &Database, deleted: &Database) -> Result<Database, StoreError> {
+    let mut deleted = deleted.clone();
+    let ids: Vec<EntryId> = deleted.iter_all_entries().map(|entry| entry.id()).collect();
+    for id in ids {
+        if db.entry(id).is_some() {
+            deleted
+                .entry_mut(id)
+                .ok_or(StoreError::Inconsistent)?
+                .remove();
+            continue;
+        }
+        // The version other PCs still have. In the history, it is one they
+        // know already, not a change of theirs that has to be filed.
+        keep_history(&mut deleted, id)?;
+        let deletion = db.deleted_objects.get(&id.uuid()).copied().flatten();
+        let mut entry = deleted.entry_mut(id).ok_or(StoreError::Inconsistent)?;
+        // Also after the times a PC with a fast clock wrote.
+        let earlier = deletion.max(entry.times.last_modification);
+        entry.times.last_modification = earlier
+            .map(|time| time + Duration::from_secs(1))
+            .max(Some(Times::now()));
+    }
+    let (restored, _) = merge(db, &deleted)?;
+    Ok(restored)
 }
 
 #[cfg(test)]
