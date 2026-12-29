@@ -1,12 +1,13 @@
-//! Pinned notes (docs/SPEC.md, "Notes", Pinning): a note opened in its own
-//! window, an ordinary desktop window that shows in Alt+Tab and the taskbar,
-//! so it can be reached without the hotkey. One window per note.
+//! Note windows (docs/SPEC.md, "Notes", Note windows): a note opened in its
+//! own window, an ordinary desktop window that shows in Alt+Tab and the
+//! taskbar, so it can be reached without the hotkey. One window per note.
+//! A window can be pinned: it then stays on top of other apps.
 //!
-//! Like the management window, a note window is created when pinned and
-//! destroyed when closed. Closing it unpins the note; the frontend saves the
-//! note and calls `unpin` before the window goes. Pinned notes are kept in
-//! `pinned-notes.json` next to config.json, with each window's size and
-//! position, and reopen when tuck starts.
+//! Like the management window, a note window is created when opened and
+//! destroyed when closed. The frontend saves the note and calls `forget`
+//! before the window goes. The open notes are kept in `pinned-notes.json`
+//! next to config.json, with each window's size, position and whether it is
+//! pinned, and reopen when tuck starts.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,10 +28,15 @@ use crate::state::AppState;
 /// label to know which UI to show, and capabilities/notes.json matches it.
 const PREFIX: &str = "note-";
 
-/// Event telling the popup the pinned notes changed (the notes list marks them).
-const PINS_CHANGED: &str = "notes-pins-changed";
+/// Event telling the popup a note window opened or closed (the notes list
+/// marks the notes open in one).
+const WINDOWS_CHANGED: &str = "note-windows-changed";
 
-/// The file in the config folder that lists the pinned notes.
+/// Event telling a note window it was unpinned by being maximized.
+const UNPINNED: &str = "note-unpinned";
+
+/// The file in the config folder that lists the notes open in a window. The
+/// name is from before 0.9.0, when every note window was called pinned.
 const FILE_NAME: &str = "pinned-notes.json";
 
 /// Whether `label` is a note window's.
@@ -39,15 +45,17 @@ pub fn is_note_window(label: &str) -> bool {
 }
 
 /// One open note window.
-struct Pin {
+struct OpenNote {
     label: String,
     /// The note's file name; `None` for a new note until its first save.
     note: Option<String>,
+    /// The window stays on top of other apps.
+    pinned: bool,
 }
 
-/// What `Pins::reserve` found.
+/// What `NoteWindows::reserve` found.
 enum Reserved {
-    /// The note is pinned already, in this window.
+    /// The note has a window already, this one.
     Open(String),
     /// A label for a new window.
     New(String),
@@ -62,13 +70,17 @@ struct Geometry {
     height: u32,
 }
 
-/// A pinned note as `pinned-notes.json` keeps it.
+/// A note open in a window, as `pinned-notes.json` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct SavedPin {
+struct SavedNote {
     note: String,
     /// `None` until the window was first left: it opens centred.
     #[serde(default)]
     geometry: Option<Geometry>,
+    /// On top of other apps. Missing in files from before 0.9.0, whose notes
+    /// come back as ordinary windows.
+    #[serde(default)]
+    pinned: bool,
 }
 
 /// The open note windows and the saved list, managed by Tauri next to
@@ -76,20 +88,20 @@ struct SavedPin {
 ///
 /// The two lists change apart on purpose. Quitting tuck destroys every
 /// window, which removes it from `open`; the saved list only changes when the
-/// user pins or unpins a note, or leaves a moved window, so quitting keeps
-/// the notes pinned for the next start.
-pub struct Pins {
-    open: Mutex<Vec<Pin>>,
-    saved: Mutex<Vec<SavedPin>>,
+/// user opens, closes, pins or unpins a window, or leaves a moved one, so
+/// quitting keeps the windows for the next start.
+pub struct NoteWindows {
+    open: Mutex<Vec<OpenNote>>,
+    saved: Mutex<Vec<SavedNote>>,
     file: PathBuf,
     /// Labels are never reused, so a late event for a closed window cannot
     /// reach a new one.
     next: AtomicU32,
 }
 
-impl Pins {
-    /// The pinned notes saved in `config_dir`. A missing or unreadable file
-    /// means none: pins are a convenience, never a reason not to start.
+impl NoteWindows {
+    /// The note windows saved in `config_dir`. A missing or unreadable file
+    /// means none: they are a convenience, never a reason not to start.
     pub fn load(config_dir: &Path) -> Self {
         let file = config_dir.join(FILE_NAME);
         let saved = fs::read_to_string(&file)
@@ -104,36 +116,37 @@ impl Pins {
         }
     }
 
-    fn open(&self) -> CommandResult<MutexGuard<'_, Vec<Pin>>> {
+    fn open(&self) -> CommandResult<MutexGuard<'_, Vec<OpenNote>>> {
         self.open
             .lock()
-            .map_err(|_| CommandError::internal("pins lock poisoned"))
+            .map_err(|_| CommandError::internal("note windows lock poisoned"))
     }
 
-    fn saved(&self) -> CommandResult<MutexGuard<'_, Vec<SavedPin>>> {
+    fn saved(&self) -> CommandResult<MutexGuard<'_, Vec<SavedNote>>> {
         self.saved
             .lock()
-            .map_err(|_| CommandError::internal("pins lock poisoned"))
+            .map_err(|_| CommandError::internal("note windows lock poisoned"))
     }
 
     /// Writes the saved list. A failure is logged, not shown: the note
     /// itself is saved, only its reopening at the next start is at stake.
-    fn store(&self, saved: &[SavedPin]) {
+    fn store(&self, saved: &[SavedNote]) {
         let written = serde_json::to_string_pretty(saved)
             .map_err(|error| error.to_string())
             .and_then(|text| fs::write(&self.file, text).map_err(|error| error.to_string()));
         if let Err(error) = written {
-            crate::log::error(&format!("cannot save the pinned notes: {error}"));
+            crate::log::error(&format!("cannot save the list of note windows: {error}"));
         }
     }
 
     /// Adds `note` to the saved list, if it is not there yet.
-    fn remember(&self, note: &str) -> CommandResult<()> {
+    fn remember(&self, note: &str, pinned: bool) -> CommandResult<()> {
         let mut saved = self.saved()?;
-        if !saved.iter().any(|pin| pin.note == note) {
-            saved.push(SavedPin {
+        if !saved.iter().any(|entry| entry.note == note) {
+            saved.push(SavedNote {
                 note: note.to_string(),
                 geometry: None,
+                pinned,
             });
             self.store(&saved);
         }
@@ -141,25 +154,28 @@ impl Pins {
     }
 
     /// Finds the window of `note`, or reserves a label for a new one. One
-    /// lock for both, so two quick pins of the same note cannot open two
+    /// lock for both, so opening the same note twice quickly cannot give two
     /// windows on one file. The reservation is recorded before the window
     /// exists, so its first command finds it.
-    fn reserve(&self, note: Option<&str>) -> CommandResult<Reserved> {
+    fn reserve(&self, note: Option<&str>, pinned: bool) -> CommandResult<Reserved> {
         let mut open = self.open()?;
         if let Some(name) = note
-            && let Some(pin) = open.iter().find(|pin| pin.note.as_deref() == Some(name))
+            && let Some(entry) = open
+                .iter()
+                .find(|entry| entry.note.as_deref() == Some(name))
         {
-            return Ok(Reserved::Open(pin.label.clone()));
+            return Ok(Reserved::Open(entry.label.clone()));
         }
         let label = format!("{PREFIX}{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
-        open.push(Pin {
+        open.push(OpenNote {
             label: label.clone(),
             note: note.map(str::to_string),
+            pinned,
         });
         Ok(Reserved::New(label))
     }
 
-    /// The file names of the pinned notes.
+    /// The file names of the notes open in a window.
     ///
     /// # Errors
     /// Only when the lock is poisoned (a bug).
@@ -167,7 +183,7 @@ impl Pins {
         Ok(self
             .open()?
             .iter()
-            .filter_map(|pin| pin.note.clone())
+            .filter_map(|entry| entry.note.clone())
             .collect())
     }
 
@@ -186,34 +202,68 @@ impl Pins {
     pub fn note_of(&self, label: &str) -> CommandResult<Option<String>> {
         self.open()?
             .iter()
-            .find(|pin| pin.label == label)
-            .map(|pin| pin.note.clone())
-            .ok_or_else(|| CommandError::new(ErrorCode::NotFound, "this note is not pinned"))
+            .find(|entry| entry.label == label)
+            .map(|entry| entry.note.clone())
+            .ok_or_else(|| CommandError::new(ErrorCode::NotFound, "this window has no note"))
     }
 
-    /// A new note in the window `label` got its file at its first save: it
-    /// is now pinned under that name, and reopens at the next start.
+    /// Whether the window `label` is pinned on top of other apps.
+    ///
+    /// # Errors
+    /// Only when the lock is poisoned (a bug).
+    pub fn is_pinned(&self, label: &str) -> CommandResult<bool> {
+        Ok(self
+            .open()?
+            .iter()
+            .any(|window| window.label == label && window.pinned))
+    }
+
+    /// Records whether the window `label` is pinned, for the next start too.
+    /// A new note without a file yet is recorded at its first save.
+    fn record_pinned(&self, label: &str, pinned: bool) -> CommandResult<()> {
+        let note = {
+            let mut open = self.open()?;
+            let Some(window) = open.iter_mut().find(|window| window.label == label) else {
+                return Ok(());
+            };
+            window.pinned = pinned;
+            window.note.clone()
+        };
+        let mut saved = self.saved()?;
+        if let Some(entry) = saved.iter_mut().find(|s| Some(&s.note) == note.as_ref())
+            && entry.pinned != pinned
+        {
+            entry.pinned = pinned;
+            self.store(&saved);
+        }
+        Ok(())
+    }
+
+    /// A new note in the window `label` got its file at its first save: the
+    /// window now reopens with it at the next start.
     ///
     /// # Errors
     /// Only when the lock is poisoned (a bug).
     pub fn named(&self, label: &str, note: &str) -> CommandResult<()> {
-        if let Some(pin) = self.open()?.iter_mut().find(|pin| pin.label == label) {
-            pin.note.get_or_insert_with(|| note.to_string());
+        let mut pinned = false;
+        if let Some(window) = self.open()?.iter_mut().find(|window| window.label == label) {
+            window.note.get_or_insert_with(|| note.to_string());
+            pinned = window.pinned;
         }
-        self.remember(note)
+        self.remember(note, pinned)
     }
 
-    /// The user closed the window `label` (Ctrl+P, its button, its X): its
-    /// note no longer reopens at start. The window is destroyed next.
+    /// The user closed the window `label` (Ctrl+W, its X): its note no
+    /// longer reopens at start. The window is destroyed next.
     ///
     /// # Errors
     /// Only when the lock is poisoned (a bug).
-    pub fn unpin(&self, label: &str) -> CommandResult<()> {
+    pub fn forget(&self, label: &str) -> CommandResult<()> {
         let Some(note) = self.note_of(label).ok().flatten() else {
             return Ok(());
         };
         let mut saved = self.saved()?;
-        saved.retain(|pin| pin.note != note);
+        saved.retain(|entry| entry.note != note);
         self.store(&saved);
         Ok(())
     }
@@ -241,10 +291,10 @@ impl Pins {
             width: size.width,
             height: size.height,
         };
-        if let Some(pin) = saved.iter_mut().find(|pin| pin.note == note)
-            && pin.geometry != Some(geometry)
+        if let Some(entry) = saved.iter_mut().find(|entry| entry.note == note)
+            && entry.geometry != Some(geometry)
         {
-            pin.geometry = Some(geometry);
+            entry.geometry = Some(geometry);
             self.store(&saved);
         }
     }
@@ -252,12 +302,13 @@ impl Pins {
 
 /// The saved list in `text`; an entry that is not a note file name, or
 /// repeats one, is left out, and a damaged file counts as empty.
-fn parse(text: &str) -> Vec<SavedPin> {
-    let all: Vec<SavedPin> = serde_json::from_str(text).unwrap_or_default();
-    let mut kept: Vec<SavedPin> = Vec::new();
-    for pin in all {
-        if tuck_core::notes::is_note_name(&pin.note) && !kept.iter().any(|k| k.note == pin.note) {
-            kept.push(pin);
+fn parse(text: &str) -> Vec<SavedNote> {
+    let all: Vec<SavedNote> = serde_json::from_str(text).unwrap_or_default();
+    let mut kept: Vec<SavedNote> = Vec::new();
+    for entry in all {
+        if tuck_core::notes::is_note_name(&entry.note) && !kept.iter().any(|k| k.note == entry.note)
+        {
+            kept.push(entry);
         }
     }
     kept
@@ -275,8 +326,8 @@ fn on_screen(geometry: Geometry, monitors: &[(i32, i32, u32, u32)]) -> bool {
     })
 }
 
-/// Pins `note` (`None`: a new, empty note): opens it in its own window, or
-/// brings its window to the front when it is already pinned. The popup hides,
+/// Opens `note` (`None`: a new, empty note) in its own window, unpinned, or
+/// brings its window to the front when it has one. The popup hides,
 /// as when the user moves on to another window.
 ///
 /// On Windows a window must not be created from a synchronous command (it
@@ -285,7 +336,7 @@ fn on_screen(geometry: Geometry, monitors: &[(i32, i32, u32, u32)]) -> bool {
 /// # Errors
 /// `InvalidInput` when `note` is not a note file name; when the window cannot
 /// be created.
-pub fn pin(app: &AppHandle, note: Option<&str>) -> CommandResult<()> {
+pub fn open(app: &AppHandle, note: Option<&str>) -> CommandResult<()> {
     if let Some(name) = &note
         && !tuck_core::notes::is_note_name(name)
     {
@@ -294,9 +345,9 @@ pub fn pin(app: &AppHandle, note: Option<&str>) -> CommandResult<()> {
             format!("{name:?} is not a note file name"),
         ));
     }
-    let pins = app.state::<Pins>();
+    let windows = app.state::<NoteWindows>();
     popup::hide(app);
-    let label = match pins.reserve(note)? {
+    let label = match windows.reserve(note, false)? {
         Reserved::Open(label) => {
             if let Some(window) = app.get_webview_window(&label) {
                 window.unminimize().map_err(window_error)?;
@@ -308,53 +359,100 @@ pub fn pin(app: &AppHandle, note: Option<&str>) -> CommandResult<()> {
         Reserved::New(label) => label,
     };
     if let Some(name) = note {
-        pins.remember(name)?;
+        windows.remember(name, false)?;
     }
-    open_window(app, &label, None, true)
+    open_window(app, &label, None, false, true)
 }
 
-/// Reopens the notes pinned when tuck last ran, where they were, without
-/// taking the focus. A note whose file is gone is dropped from the list.
+/// Reopens the note windows from when tuck last ran, where they were and
+/// pinned if they were, without taking the focus. A note whose file is gone is dropped from the list.
 pub fn restore(app: &AppHandle) {
-    let pins = app.state::<Pins>();
+    let windows = app.state::<NoteWindows>();
     let Ok(dir) = app.state::<AppState>().notes_path() else {
         return;
     };
-    let Ok(mut saved) = pins.saved() else {
+    let Ok(mut saved) = windows.saved() else {
         return;
     };
     let before = saved.len();
-    saved.retain(|pin| dir.join(&pin.note).is_file());
+    saved.retain(|entry| dir.join(&entry.note).is_file());
     if saved.len() != before {
-        pins.store(&saved);
+        windows.store(&saved);
     }
     let reopen = saved.clone();
     drop(saved);
-    for pin in reopen {
-        let opened = match pins.reserve(Some(&pin.note)) {
-            Ok(Reserved::New(label)) => open_window(app, &label, pin.geometry, false),
+    for entry in reopen {
+        let opened = match windows.reserve(Some(&entry.note), entry.pinned) {
+            Ok(Reserved::New(label)) => {
+                open_window(app, &label, entry.geometry, entry.pinned, false)
+            }
             Ok(Reserved::Open(_)) => Ok(()),
             Err(error) => Err(error),
         };
         if let Err(error) = opened {
-            crate::log::error(&format!("cannot reopen a pinned note: {}", error.message));
+            crate::log::error(&format!("cannot reopen a note window: {}", error.message));
         }
     }
 }
 
-/// Creates the note window `label` (see `Pins::reserve`), at `geometry`
+/// Pins the note window on top of other apps, or makes it an ordinary window
+/// again. It keeps its place, and no window gains or loses the focus.
+///
+/// # Errors
+/// `NotFound` when `window` is not an open note window; when Windows refuses.
+pub fn set_pinned(window: &WebviewWindow, pinned: bool) -> CommandResult<()> {
+    let windows = window.state::<NoteWindows>();
+    // Only note windows: the popup is always on top by itself.
+    windows.note_of(window.label())?;
+    // A maximized window on top would hide every other app.
+    if pinned && window.is_maximized().map_err(window_error)? {
+        window.unmaximize().map_err(window_error)?;
+    }
+    // Unpinning is recorded first: it can resize a window that is being
+    // maximized, which would come back here through `resized`.
+    if !pinned {
+        windows.record_pinned(window.label(), false)?;
+    }
+    window.set_always_on_top(pinned).map_err(window_error)?;
+    if pinned {
+        windows.record_pinned(window.label(), true)?;
+    }
+    Ok(())
+}
+
+/// The note window changed size: maximizing a pinned one unpins it (see
+/// `set_pinned`).
+pub fn resized(window: &WebviewWindow) {
+    let pinned = window
+        .state::<NoteWindows>()
+        .is_pinned(window.label())
+        .unwrap_or(false);
+    if !pinned || !window.is_maximized().unwrap_or(false) {
+        return;
+    }
+    match set_pinned(window, false) {
+        Ok(()) => {
+            let _ = window.emit_to(window.label(), UNPINNED, ());
+        }
+        Err(error) => crate::log::error(&format!("cannot unpin a note: {}", error.message)),
+    }
+}
+
+/// Creates the note window `label` (see `NoteWindows::reserve`), at `geometry`
 /// when it is on screen, else centred.
 fn open_window(
     app: &AppHandle,
     label: &str,
     geometry: Option<Geometry>,
+    pinned: bool,
     focused: bool,
 ) -> CommandResult<()> {
     // Hidden until placed, so it does not appear centred and then jump.
     let built = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("tuck note")
         .inner_size(520.0, 600.0)
-        .min_inner_size(320.0, 240.0)
+        .min_inner_size(240.0, 160.0)
+        .always_on_top(pinned)
         .center()
         .focused(focused)
         .visible(false)
@@ -385,17 +483,17 @@ fn open_window(
     if focused {
         window.set_focus().map_err(window_error)?;
     }
-    let _ = app.emit(PINS_CHANGED, ());
+    let _ = app.emit(WINDOWS_CHANGED, ());
     Ok(())
 }
 
 /// The window `label` was destroyed, by the user or by quitting: it is no
-/// longer open. The saved list is left as it is (see `Pins`).
+/// longer open. The saved list is left as it is (see `NoteWindows`).
 pub fn closed(app: &AppHandle, label: &str) {
-    if let Ok(mut open) = app.state::<Pins>().open() {
-        open.retain(|pin| pin.label != label);
+    if let Ok(mut open) = app.state::<NoteWindows>().open() {
+        open.retain(|entry| entry.label != label);
     }
-    let _ = app.emit(PINS_CHANGED, ());
+    let _ = app.emit(WINDOWS_CHANGED, ());
 }
 
 #[allow(clippy::needless_pass_by_value)] // used with map_err
@@ -413,12 +511,12 @@ mod tests {
             {"note": "2026-12-08-143205.md", "geometry": {"x": 10, "y": 20, "width": 520, "height": 600}},
             {"note": "../outside.md"},
             {"note": "2026-12-08-143205.md"},
-            {"note": "2026-12-09-090000.md"}
+            {"note": "2026-12-09-090000.md", "pinned": true}
         ]"#;
-        let pins = parse(text);
-        assert_eq!(pins.len(), 2);
+        let notes = parse(text);
+        assert_eq!(notes.len(), 2);
         assert_eq!(
-            pins[0].geometry,
+            notes[0].geometry,
             Some(Geometry {
                 x: 10,
                 y: 20,
@@ -426,9 +524,65 @@ mod tests {
                 height: 600
             })
         );
-        assert_eq!(pins[1].note, "2026-12-09-090000.md");
-        assert_eq!(pins[1].geometry, None);
+        assert_eq!(notes[1].note, "2026-12-09-090000.md");
+        assert_eq!(notes[1].geometry, None);
+        assert!(
+            !notes[0].pinned,
+            "from before 0.9.0: it comes back as an ordinary window"
+        );
+        assert!(notes[1].pinned);
         assert!(parse("not json").is_empty());
+    }
+
+    /// The state in a fresh temp folder, and the folder.
+    fn windows(name: &str) -> (NoteWindows, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("tuck-windows-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        (NoteWindows::load(&dir), dir)
+    }
+
+    fn reserve(windows: &NoteWindows, note: Option<&str>) -> String {
+        match windows.reserve(note, false).unwrap() {
+            Reserved::New(label) => label,
+            Reserved::Open(label) => panic!("{label} is open already"),
+        }
+    }
+
+    /// The notes that reopen at the next start, and whether each is pinned.
+    fn next_start(dir: &Path) -> Vec<(String, bool)> {
+        let saved = NoteWindows::load(dir).saved.into_inner().unwrap();
+        saved.into_iter().map(|s| (s.note, s.pinned)).collect()
+    }
+
+    #[test]
+    fn pinning_is_kept_for_the_next_start_until_the_window_closes() {
+        let note = "2026-12-08-143205.md";
+        let (windows, dir) = windows("pinning");
+        let label = reserve(&windows, Some(note));
+        windows.remember(note, false).unwrap();
+        assert!(!windows.is_pinned(&label).unwrap());
+        windows.record_pinned(&label, true).unwrap();
+        assert!(windows.is_pinned(&label).unwrap());
+        assert_eq!(next_start(&dir), [(note.to_string(), true)]);
+        // Unpinning keeps the window; only closing it ends the reopening.
+        windows.record_pinned(&label, false).unwrap();
+        assert_eq!(next_start(&dir), [(note.to_string(), false)]);
+        windows.forget(&label).unwrap();
+        assert!(next_start(&dir).is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_new_note_pinned_before_its_first_save_is_saved_as_pinned() {
+        let note = "2026-12-08-143205.md";
+        let (windows, dir) = windows("new-note");
+        let label = reserve(&windows, None);
+        windows.record_pinned(&label, true).unwrap();
+        assert!(next_start(&dir).is_empty(), "no file yet");
+        windows.named(&label, note).unwrap();
+        assert_eq!(next_start(&dir), [(note.to_string(), true)]);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

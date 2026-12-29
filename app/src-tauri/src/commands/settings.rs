@@ -576,15 +576,15 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 #[tauri::command]
 pub fn set_notes_path(
     state: State<'_, AppState>,
-    pins: State<'_, crate::note_window::Pins>,
+    windows: State<'_, crate::note_window::NoteWindows>,
     path: &str,
 ) -> CommandResult<()> {
     let path = PathBuf::from(path.trim());
     let invalid = |message: &str| CommandError::new(ErrorCode::InvalidInput, message);
     // A note window saves to the folder in use, by name: moving the folder
     // under it would write its note into the new folder.
-    if pins.any()? {
-        return Err(invalid("close the pinned note windows first"));
+    if windows.any()? {
+        return Err(invalid("close the note windows first"));
     }
     if !path.is_absolute() {
         return Err(invalid(

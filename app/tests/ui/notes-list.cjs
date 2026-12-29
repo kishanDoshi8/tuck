@@ -90,7 +90,7 @@ const cursorAtEnd = (editor) => editor.page().evaluate(() => {
   const rows = () => page.locator(".note-list li .note-row-title").allInnerTexts();
   const active = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
 
-  check("editor legend: New note, All notes, Shortcuts", (await legend()) === "Ctrl N New note Ctrl L All notes Ctrl P Pin Ctrl / Shortcuts");
+  check("editor legend: New note, All notes, Shortcuts", (await legend()) === "Ctrl N New note Ctrl L All notes Ctrl D Open in window Ctrl / Shortcuts");
   await page.keyboard.type(" now");
   await page.keyboard.press("Control+l");
   await page.locator(".note-list").waitFor();

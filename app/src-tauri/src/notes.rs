@@ -70,7 +70,7 @@ impl WriteOutcome {
 }
 
 /// The most recently edited note in `dir` that is not in `skip`, if there
-/// is one. The popup skips pinned notes: they are edited in their windows.
+/// is one. The popup skips notes open in a window: they are edited there.
 ///
 /// # Errors
 /// When the folder exists but cannot be read.
@@ -93,8 +93,8 @@ pub struct NoteSummary {
     snippet: String,
     /// Milliseconds since 1970, for "2 hours ago".
     modified_ms: u64,
-    /// Open in its own window (pinned), so the popup does not edit it.
-    pinned: bool,
+    /// Open in its own window, so the popup does not edit it.
+    in_window: bool,
 }
 
 /// The notes in `dir` that match `filter` (see `tuck_core::notes::match_note`),
@@ -103,7 +103,7 @@ pub struct NoteSummary {
 ///
 /// # Errors
 /// When the folder exists but cannot be read.
-pub fn list(dir: &Path, filter: &str, pinned: &[String]) -> CommandResult<Vec<NoteSummary>> {
+pub fn list(dir: &Path, filter: &str, in_window: &[String]) -> CommandResult<Vec<NoteSummary>> {
     let mut found = Vec::new();
     for (name, meta) in note_files(dir)? {
         let text = if meta.len() <= READABLE_BYTES {
@@ -134,7 +134,7 @@ pub fn list(dir: &Path, filter: &str, pinned: &[String]) -> CommandResult<Vec<No
         found.push((
             matched,
             NoteSummary {
-                pinned: pinned.contains(&name),
+                in_window: in_window.contains(&name),
                 name,
                 title,
                 snippet,
@@ -433,22 +433,22 @@ mod tests {
         let second = save_new(&dir, "another");
         assert_eq!(second.name.as_deref(), Some("2026-12-08-143205 2.md"));
         assert!(latest(&dir, &[]).unwrap().is_some());
-        // Pinned notes are skipped by the popup and marked in the list.
-        let pinned = [String::from("2026-12-08-143205 2.md")];
+        // Notes open in a window are skipped by the popup and marked in the list.
+        let in_window = [String::from("2026-12-08-143205 2.md")];
         assert_eq!(
-            latest(&dir, &pinned).unwrap().as_deref(),
+            latest(&dir, &in_window).unwrap().as_deref(),
             Some("2026-12-08-143205.md")
         );
-        let listed = list(&dir, "", &pinned).unwrap();
+        let listed = list(&dir, "", &in_window).unwrap();
         assert!(
             listed
                 .iter()
-                .any(|note| note.pinned && note.name == pinned[0])
+                .any(|note| note.in_window && note.name == in_window[0])
         );
         assert!(
             listed
                 .iter()
-                .any(|note| !note.pinned && note.name != pinned[0])
+                .any(|note| !note.in_window && note.name != in_window[0])
         );
         let _ = fs::remove_dir_all(&dir);
     }

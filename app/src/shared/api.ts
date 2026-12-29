@@ -455,6 +455,8 @@ interface NotesStart {
   synced: boolean;
   /** The last edited note; null when there are none yet. */
   note: NoteContent | null;
+  /** This note window is pinned on top of other apps. */
+  pinned: boolean;
 }
 
 interface NoteSaved {
@@ -465,17 +467,19 @@ interface NoteSaved {
   keptOther: string | null;
 }
 
-/** The popup's Notes view: the last edited note that is not pinned. */
+/** The popup's Notes view: the last edited note not open in a window. */
 export const openNotes = () => invoke<NotesStart>("open_notes");
-/** A note window: its pinned note, or null for a new note. */
-export const openPinnedNote = () => invoke<NotesStart>("open_pinned_note");
+/** A note window: its note, or null for a new note. */
+export const openWindowNote = () => invoke<NotesStart>("open_window_note");
 /**
  * Opens a note in its own window (null: a new note), or brings its window
- * to the front if it is pinned already. Hides the popup.
+ * to the front if it has one. Hides the popup.
  */
-export const pinNote = (name: string | null) => invoke<void>("pin_note", { name });
+export const openNoteWindow = (name: string | null) => invoke<void>("open_note_window", { name });
 /** A note window is being closed by the user: its note no longer reopens at start. */
-export const unpinNote = () => invoke<void>("unpin_note");
+export const forgetNoteWindow = () => invoke<void>("forget_note_window");
+/** Keeps this note window on top of other apps, or stops doing so. */
+export const setNotePinned = (pinned: boolean) => invoke<void>("set_note_pinned", { pinned });
 export const readNote = (name: string) => invoke<NoteContent>("read_note", { name });
 export const writeNote = (args: {
   name: string | null;
@@ -494,7 +498,7 @@ export interface NoteSummary {
   snippet: string;
   modifiedMs: number;
   /** Open in its own window; the popup does not edit it. */
-  pinned: boolean;
+  inWindow: boolean;
 }
 
 /** Notes matching every word of `filter`, title matches first, then newest. */

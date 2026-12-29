@@ -45,7 +45,9 @@ export const VIEW_SHORTCUTS: Record<Mode, ShortcutRow[]> = {
   notes: [
     { keys: ["Ctrl", "N"], label: "New note" },
     { keys: ["Ctrl", "L"], label: "All notes; again to go back" },
-    { keys: ["Ctrl", "P"], label: "Pin: open the note in its own window" },
+    { keys: ["Ctrl", "D"], label: "Open the note in its own window" },
+    { keys: ["Ctrl", "P"], label: "In that window: pin it on top of other apps" },
+    { keys: ["Ctrl", "W"], label: "In that window: close it" },
     { keys: ["↵"], label: "Open the note (in the list)" },
     { keys: ["Del"], label: "Delete the note, after asking (in the list)" },
     { keys: ["@"], label: "Put a vault key in the note (or [[)" },

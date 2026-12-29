@@ -9,12 +9,12 @@ use std::sync::MutexGuard;
 use std::time::SystemTime;
 
 use serde::Serialize;
-use tauri::{AppHandle, State, Window};
+use tauri::{AppHandle, State, WebviewWindow, Window};
 
 use tuck_core::notes::secret_in_paste;
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
-use crate::note_window::{self, Pins};
+use crate::note_window::{self, NoteWindows};
 use crate::notes::{self, FileFormat, NoteContent, NoteSummary, Stamp, WriteOutcome};
 use crate::state::AppState;
 
@@ -27,51 +27,69 @@ pub struct NotesStart {
     synced: bool,
     /// The last edited note; `None` when there are no notes yet.
     note: Option<NoteContent>,
+    /// The note window is pinned on top of other apps; never the popup.
+    pinned: bool,
 }
 
-/// The popup's notes view opens on the last edited note that is not pinned:
-/// a pinned note is edited in its own window only, so two places never save
+/// The popup's notes view opens on the last edited note that is not open
+/// in a window: such a note is edited there only, so two places never save
 /// the same file.
 #[tauri::command]
-pub fn open_notes(state: State<'_, AppState>, pins: State<'_, Pins>) -> CommandResult<NotesStart> {
+pub fn open_notes(
+    state: State<'_, AppState>,
+    windows: State<'_, NoteWindows>,
+) -> CommandResult<NotesStart> {
     let _io = notes_io(&state)?;
     let dir = state.notes_path()?;
-    let note = notes::latest(&dir, &pins.notes()?)?;
-    start(&dir, note.as_deref())
+    let note = notes::latest(&dir, &windows.notes()?)?;
+    start(&dir, note.as_deref(), false)
 }
 
-/// What a note window shows: its pinned note, or a new note.
+/// What a note window shows: its note, or a new one.
 #[tauri::command]
-pub fn open_pinned_note(
+pub fn open_window_note(
     window: Window,
     state: State<'_, AppState>,
-    pins: State<'_, Pins>,
+    windows: State<'_, NoteWindows>,
 ) -> CommandResult<NotesStart> {
-    let note = pins.note_of(window.label())?;
+    let note = windows.note_of(window.label())?;
     let _io = notes_io(&state)?;
-    start(&state.notes_path()?, note.as_deref())
+    start(
+        &state.notes_path()?,
+        note.as_deref(),
+        windows.is_pinned(window.label())?,
+    )
 }
 
-/// Pins a note (`None`: a new one), opening it in its own window or bringing
-/// its window to the front. Async because creating a window from a
+/// Opens a note (`None`: a new one) in its own window, or brings its window
+/// to the front. Async because creating a window from a
 /// synchronous command deadlocks on Windows.
 #[tauri::command]
-pub async fn pin_note(app: AppHandle, name: Option<String>) -> CommandResult<()> {
-    note_window::pin(&app, name.as_deref())
+pub async fn open_note_window(app: AppHandle, name: Option<String>) -> CommandResult<()> {
+    note_window::open(&app, name.as_deref())
 }
 
 /// The user closes a note window: its note no longer reopens at start. The
 /// frontend saves the note first and destroys the window after.
 #[tauri::command]
-pub fn unpin_note(window: Window, pins: State<'_, Pins>) -> CommandResult<()> {
-    pins.unpin(window.label())
+pub fn forget_note_window(window: Window, windows: State<'_, NoteWindows>) -> CommandResult<()> {
+    windows.forget(window.label())
 }
 
-fn start(dir: &std::path::Path, note: Option<&str>) -> CommandResult<NotesStart> {
+/// Pins the calling note window on top of other apps, or unpins it. A
+/// synchronous command, so it runs on the main thread like the window events
+/// and a maximized window is restored before the pin is recorded.
+#[tauri::command]
+pub fn set_note_pinned(window: WebviewWindow, pinned: bool) -> CommandResult<()> {
+    note_window::set_pinned(&window, pinned)
+}
+
+fn start(dir: &std::path::Path, note: Option<&str>, pinned: bool) -> CommandResult<NotesStart> {
     Ok(NotesStart {
         folder: dir.display().to_string(),
         synced: notes::is_in_onedrive(dir),
         note: note.map(|name| notes::read(dir, name)).transpose()?,
+        pinned,
     })
 }
 
@@ -86,25 +104,25 @@ pub fn read_note(state: State<'_, AppState>, name: &str) -> CommandResult<NoteCo
 #[tauri::command]
 pub fn list_notes(
     state: State<'_, AppState>,
-    pins: State<'_, Pins>,
+    windows: State<'_, NoteWindows>,
     filter: &str,
 ) -> CommandResult<Vec<NoteSummary>> {
     let _io = notes_io(&state)?;
-    notes::list(&state.notes_path()?, filter, &pins.notes()?)
+    notes::list(&state.notes_path()?, filter, &windows.notes()?)
 }
 
-/// Moves a note to the `deleted` folder; returns its name there. A pinned
-/// note is refused: its window would save it back.
+/// Moves a note to the `deleted` folder; returns its name there. A note
+/// open in a window is refused: the window would save it back.
 #[tauri::command]
 pub fn delete_note(
     state: State<'_, AppState>,
-    pins: State<'_, Pins>,
+    windows: State<'_, NoteWindows>,
     name: &str,
 ) -> CommandResult<String> {
-    if pins.notes()?.iter().any(|pinned| pinned == name) {
+    if windows.notes()?.iter().any(|open| open == name) {
         return Err(CommandError::new(
             ErrorCode::InvalidInput,
-            "the note is pinned: close its window first",
+            "the note is open in a window: close it first",
         ));
     }
     let _io = notes_io(&state)?;
@@ -159,13 +177,13 @@ pub fn check_paste(state: State<'_, AppState>, text: &str) -> Option<PastedSecre
 }
 
 /// Saves a note (see `notes::write`); `name` is `None` for a new note. A new
-/// note in a note window keeps its window: the window now pins that file.
+/// note in a note window keeps its window: it reopens with that file.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn write_note(
     window: Window,
     state: State<'_, AppState>,
-    pins: State<'_, Pins>,
+    windows: State<'_, NoteWindows>,
     name: Option<String>,
     text: String,
     format: FileFormat,
@@ -186,7 +204,7 @@ pub fn write_note(
         && name.is_none()
         && note_window::is_note_window(window.label())
     {
-        pins.named(window.label(), saved)?;
+        windows.named(window.label(), saved)?;
     }
     Ok(outcome)
 }

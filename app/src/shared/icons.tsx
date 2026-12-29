@@ -89,7 +89,18 @@ export function NoteIcon() {
   );
 }
 
-/** Pinning a note: it opens in its own window. */
+/** Opening a note in its own window: an arrow leaving a box. */
+export function OpenWindowIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" />
+      <path d="M15 3h6v6" />
+      <path d="M21 3 11 13" />
+    </svg>
+  );
+}
+
+/** Pinning a note window on top of other apps. */
 export function PinIcon() {
   return (
     <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -108,17 +119,6 @@ export function FormatIcon() {
       <path d="M10 17h9" />
       <path d="M5.5 11h.01" />
       <path d="M5.5 17h.01" />
-    </svg>
-  );
-}
-
-/** Unpinning: the pin, struck through. */
-export function UnpinIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z" />
-      <path d="M12 14v6" />
-      <path d="m4 4 16 16" />
     </svg>
   );
 }

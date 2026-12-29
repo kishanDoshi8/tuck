@@ -80,7 +80,7 @@ fn main() -> anyhow::Result<()> {
             let has_hotkey_error = !errors.is_empty();
             let config_path = config::file_path(&config_dir);
             app.manage(AppState::new(config, config_path, errors));
-            app.manage(note_window::Pins::load(&config_dir));
+            app.manage(note_window::NoteWindows::load(&config_dir));
             if let Some(error) = config_error {
                 app.state::<AppState>().warn(error);
             }
@@ -99,7 +99,7 @@ fn main() -> anyhow::Result<()> {
                 || !app.state::<AppState>().warnings().is_empty();
             let handle = app.handle().clone();
             first.listen(move || popup::show(&handle, Mode::Find, None));
-            // Notes pinned when tuck last ran come back, also at sign-in,
+            // The note windows from when tuck last ran come back, also at sign-in,
             // like sticky notes; they do not take the focus.
             note_window::restore(app.handle());
             if show_now {
@@ -157,9 +157,10 @@ fn main() -> anyhow::Result<()> {
             commands::settings::open_log_folder,
             commands::settings::restart,
             commands::notes::open_notes,
-            commands::notes::open_pinned_note,
-            commands::notes::pin_note,
-            commands::notes::unpin_note,
+            commands::notes::open_window_note,
+            commands::notes::open_note_window,
+            commands::notes::forget_note_window,
+            commands::notes::set_note_pinned,
             commands::notes::read_note,
             commands::notes::write_note,
             commands::notes::list_notes,
@@ -182,15 +183,21 @@ fn main() -> anyhow::Result<()> {
 
 /// What each kind of window does when it loses focus or closes.
 fn on_window_event(window: &Window, event: &WindowEvent) {
-    // Note windows are ordinary windows; closing one unpins its note (the
-    // frontend saves it and unpins first, see NotesView).
+    // Note windows are ordinary windows; closing one ends its reopening at
+    // start (the frontend saves the note first, see NotesView).
     if note_window::is_note_window(window.label()) {
         match event {
             WindowEvent::Destroyed => note_window::closed(window.app_handle(), window.label()),
+            // Maximizing a pinned note unpins it.
+            WindowEvent::Resized(_) => {
+                if let Some(window) = window.get_webview_window(window.label()) {
+                    note_window::resized(&window);
+                }
+            }
             // Where the window is, for the next start.
             WindowEvent::Focused(false) => {
                 if let Some(window) = window.get_webview_window(window.label()) {
-                    window.state::<note_window::Pins>().left(&window);
+                    window.state::<note_window::NoteWindows>().left(&window);
                 }
             }
             _ => {}
