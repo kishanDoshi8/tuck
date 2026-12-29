@@ -27,6 +27,8 @@ things).
 
 - Notes: when a note could not be saved, opening it in its own window dropped
   the unsaved text from the popup. It now stays there with the error.
+- Host names with a port, like `smtp.example.com:587`, were sometimes taken for
+  tokens and masked. They are plain text now.
 
 ## [0.8.1] - 2026-12-27
 
