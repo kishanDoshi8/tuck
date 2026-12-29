@@ -35,6 +35,10 @@ npx playwright install chromium
 npm run test:ui          # or: npm run test:ui -- notes pin --shots shots
 ```
 
+`npm run demo` records `docs/demo.gif`, the demo at the top of the README, the same
+way (`app/tests/demo`). Set `DEMO_CHANNEL=msedge` to use the installed Edge instead
+of Playwright's Chromium.
+
 Tests that touch the real system (clipboard, Windows Hello, session events) are
 ignored by default; run them by hand on Windows with
 `cargo test -p tuck-app -- --ignored`.

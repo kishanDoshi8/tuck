@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- The stage for the README demo: an editor with a settings file, the real
+     popup in a frame over it, and a caption bar. Driven by record.mjs. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>tuck demo</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body { width: 960px; height: 600px; overflow: hidden; background: #11110f; color: #d4d4d4;
+        font: 15px "Segoe UI", system-ui, sans-serif; }
+      #editor { position: absolute; inset: 20px 40px 92px; border: 1px solid #333; border-radius: 10px;
+        background: #181818; overflow: hidden; }
+      #title { height: 34px; padding: 8px 14px; background: #202020; color: #9a9a9a; font-size: 12px; }
+      #code { padding: 16px 0; font: 16px/28px "Cascadia Mono", Consolas, monospace; white-space: pre; }
+      #code div { padding-left: 20px; }
+      #code div.on { background: #242424; }
+      #code i { font-style: normal; color: #6f7a68; }
+      #code b { font-weight: 400; color: #8fb8d8; }
+      #code .new { color: #d9a548; }
+      #code .on::after { content: ""; display: inline-block; width: 2px; height: 20px; margin-left: 1px;
+        vertical-align: -4px; background: #ededed; }
+      #dim { position: absolute; inset: 0; background: #0006; }
+      iframe { position: absolute; left: 160px; top: 40px; width: 640px; height: 440px; border: 1px solid #4a4a4a;
+        border-radius: 8px; box-shadow: 0 18px 50px #000c; background: #1f1f1f; }
+      #caption { position: absolute; inset: auto 0 0; height: 92px; display: flex; align-items: center;
+        justify-content: center; gap: 8px; font-size: 24px; font-weight: 600; color: #ededed; }
+      kbd { padding: 5px 12px 7px; border: 1px solid #6b5630; border-bottom-width: 3px; border-radius: 7px;
+        background: #2a241a; color: #e8b85c; font: 600 19px "Segoe UI", sans-serif; }
+      #caption span { margin-left: 10px; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="editor">
+      <div id="title">checkout / local settings</div>
+      <div id="code"></div>
+    </div>
+    <div id="dim" hidden></div>
+    <div id="caption"></div>
+    <script>
+      const values = { DB_ADDRESS: "", STRIPE_SECRET_KEY: "" };
+      const el = (id) => document.getElementById(id);
+      function draw(cursor, fresh) {
+        const line = (name, value) =>
+          `<div class="${name === cursor ? "on" : ""}"><b>${name}</b>=<span class="${name === fresh ? "new" : ""}">${value}</span></div>`;
+        el("code").innerHTML = "<div><i># checkout service, local settings</i></div>" +
+          line("PORT", "8080") + line("LOG_LEVEL", "debug") + line("STRIPE_SECRET_KEY", values.STRIPE_SECRET_KEY) +
+          line("DB_ADDRESS", values.DB_ADDRESS) + line("DB_NAME", "shop");
+      }
+      window.scene = {
+        cursor: (name) => draw(name),
+        paste: (name, value) => { values[name] = value; draw(name, name); },
+        caption: (keys, text) => {
+          el("caption").innerHTML = keys.map((key) => `<kbd>${key}</kbd>`).join("") + `<span>${text}</span>`;
+        },
+        open: () => new Promise((done) => {
+          const frame = document.createElement("iframe");
+          frame.onload = () => { frame.contentWindow.focus(); done(); };
+          frame.src = "/";
+          document.body.append(frame);
+          el("dim").hidden = false;
+        }),
+        close: () => { document.querySelector("iframe").remove(); el("dim").hidden = true; },
+      };
+    </script>
+  </body>
+</html>

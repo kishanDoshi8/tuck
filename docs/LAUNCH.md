@@ -15,8 +15,11 @@ words as the README and the Store listing. The rules of
 - [ ] The release you announce is live in the Microsoft Store (the link every
       post leads with). The GitHub installer is not code-signed, so SmartScreen
       warns on it; posts point to the Store first.
-- [ ] A new 30-second video (see "Video") near the top of the README and on
-      tuck.kishandoshi.me, and a short GIF of it for places that do not play video.
+- [x] A short GIF of search and paste at the top of the README (`docs/demo.gif`,
+      recorded with `npm run demo`), also for places that do not play video.
+- [ ] `winget install 9NL0SSQDCN3H --source msstore`, as the README says, installs
+      tuck on a clean machine.
+- [ ] A new 30-second video (see "Video") on tuck.kishandoshi.me and for the posts.
 - [ ] The GitHub repository's About: description, website
       `https://tuck.kishandoshi.me`, and topics (`windows`, `rust`, `tauri`,
       `keepass`, `productivity`, `clipboard`, `developer-tools`).
