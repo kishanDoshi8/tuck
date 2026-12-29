@@ -268,6 +268,8 @@ export const undoableDelete = () => invoke<UndoableDelete | null>("undoable_dele
 export const undoDelete = () => invoke<string>("undo_delete");
 
 export type UnlockPreset = "convenient" | "balanced" | "strict";
+/** "system" is light or dark as Windows is set. */
+export type Theme = "system" | "light" | "dark";
 
 export interface Settings {
   hotkey: string;
@@ -280,6 +282,7 @@ export interface Settings {
   readSelection: boolean;
   notesFormatting: boolean;
   enterPastes: boolean;
+  theme: Theme;
   startWithWindows: boolean;
   /** Used from the next start. */
   vaultPath: string;
@@ -307,6 +310,8 @@ export const setUnlockPreset = (preset: UnlockPreset) =>
 export const setShowKeyTips = (show: boolean) => invoke<void>("set_show_key_tips", { show });
 export const setReadSelection = (on: boolean) => invoke<void>("set_read_selection", { on });
 export const setEnterPastes = (on: boolean) => invoke<void>("set_enter_pastes", { on });
+/** Changes every window at once; styles follow through prefers-color-scheme. */
+export const setTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 export const forgetSearchHistory = () => invoke<void>("forget_search_history");
 export const setClipboardClear = (seconds: number) => invoke<void>("set_clipboard_clear", { seconds });
 

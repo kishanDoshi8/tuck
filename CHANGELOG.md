@@ -7,6 +7,11 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Settings: choose a light or dark theme, or keep following Windows (the
+  default). It changes every window at once.
+
 ## [0.8.1] - 2026-12-27
 
 ### Added

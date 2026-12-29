@@ -1,6 +1,6 @@
 //! App settings that are needed before the vault is unlocked (docs/SPEC.md,
 //! "Where settings live"): vault location, notes folder, hotkeys, unlock
-//! preset, key tips and start with Windows. Everything about the
+//! preset, theme, key tips and start with Windows. Everything about the
 //! data itself is stored inside the vault instead.
 
 use std::fs;
@@ -30,6 +30,30 @@ const DEFAULT_NOTES_HOTKEY: &str = "Ctrl+Alt+N";
 /// The notes folder in the default vault folder (Documents\tuck).
 const DEFAULT_NOTES_FOLDER: &str = "notes";
 
+/// The colors of every window (docs/SPEC.md, "Management window").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// Light or dark, as Windows is set, and changing with it.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// The theme for `AppHandle::set_theme`, where `None` follows Windows.
+    /// The frontend's `prefers-color-scheme` follows it, and so do the title
+    /// bars and windows opened later.
+    pub fn for_windows(self) -> Option<tauri::Theme> {
+        match self {
+            Self::System => None,
+            Self::Light => Some(tauri::Theme::Light),
+            Self::Dark => Some(tauri::Theme::Dark),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -57,6 +81,8 @@ pub struct Config {
     /// Enter in Search pastes into the window the popup came from and
     /// Shift+Enter copies, instead of the other way round.
     pub enter_pastes: bool,
+    /// Light, dark or the same as Windows.
+    pub theme: Theme,
 }
 
 impl Default for Config {
@@ -76,6 +102,7 @@ impl Default for Config {
             notes_formatting: true,
             start_with_windows: true,
             enter_pastes: false,
+            theme: Theme::default(),
         }
     }
 }
@@ -194,6 +221,21 @@ mod tests {
         assert_eq!(file["notes_hotkey"], DEFAULT_NOTES_HOTKEY);
         assert_eq!(file["unlock_preset"], "balanced");
         assert_eq!(file["unknown"], 1);
+    }
+
+    #[test]
+    fn the_theme_follows_windows_unless_chosen() {
+        let theme = |text: &str| serde_json::from_str::<Config>(text).unwrap().theme;
+        assert_eq!(theme("{}").for_windows(), None);
+        assert_eq!(theme(r#"{ "theme": "system" }"#).for_windows(), None);
+        assert_eq!(
+            theme(r#"{ "theme": "light" }"#).for_windows(),
+            Some(tauri::Theme::Light)
+        );
+        assert_eq!(
+            theme(r#"{ "theme": "dark" }"#).for_windows(),
+            Some(tauri::Theme::Dark)
+        );
     }
 
     #[test]

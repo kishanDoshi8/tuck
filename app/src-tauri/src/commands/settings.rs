@@ -16,7 +16,7 @@ use tuck_core::abbrev::{Abbreviation, AbbreviationSettings, RowProblem};
 use tuck_core::store::{StoreError, Vault};
 use tuck_core::tables;
 
-use crate::config::set_setting;
+use crate::config::{Theme, set_setting};
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::hotkeys;
 use crate::lock::Preset;
@@ -37,6 +37,7 @@ pub struct Settings {
     read_selection: bool,
     notes_formatting: bool,
     enter_pastes: bool,
+    theme: Theme,
     start_with_windows: bool,
     /// The vault path in config.json, used from the next start.
     vault_path: String,
@@ -94,6 +95,10 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
         read_selection: state.read_selection.load(Ordering::Relaxed),
         notes_formatting: state.notes_formatting.load(Ordering::Relaxed),
         enter_pastes: state.enter_pastes.load(Ordering::Relaxed),
+        theme: *state
+            .theme
+            .lock()
+            .map_err(|_| CommandError::internal("settings lock poisoned"))?,
         start_with_windows: state.start_with_windows.load(Ordering::Relaxed),
         vault_path: next_vault_path.display().to_string(),
         notes_path: state.notes_path()?.display().to_string(),
@@ -192,6 +197,23 @@ pub fn set_notes_formatting(state: State<'_, AppState>, on: bool) -> CommandResu
 pub fn set_enter_pastes(state: State<'_, AppState>, on: bool) -> CommandResult<()> {
     set_setting(&state.config_path, "enter_pastes", on.into())?;
     state.enter_pastes.store(on, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Makes every window light, dark or the same as Windows, at once and in
+/// config.json.
+#[tauri::command]
+pub fn set_theme(app: AppHandle, state: State<'_, AppState>, theme: Theme) -> CommandResult<()> {
+    set_setting(
+        &state.config_path,
+        "theme",
+        serde_json::to_value(theme).map_err(|e| CommandError::internal(e.to_string()))?,
+    )?;
+    *state
+        .theme
+        .lock()
+        .map_err(|_| CommandError::internal("settings lock poisoned"))? = theme;
+    app.set_theme(theme.for_windows());
     Ok(())
 }
 
