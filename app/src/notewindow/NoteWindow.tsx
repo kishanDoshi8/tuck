@@ -6,7 +6,7 @@ import { UnlockView } from "../shared/UnlockView";
 import { NotesView } from "../popup/NotesView";
 
 /**
- * A pinned note in its own window (docs/SPEC.md, "Notes", Pinning): the
+ * A note in its own window (docs/SPEC.md, "Notes", Note windows): the
  * Notes editor for one note, in a window that shows in Alt+Tab and the
  * taskbar. Like Notes in the popup it works while the vault is locked; moving
  * a pasted secret to the vault shows the unlock form here, then goes back.

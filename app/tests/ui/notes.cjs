@@ -85,7 +85,7 @@ const cursorAtEnd = (editor) => editor.page().evaluate(() => {
     check("cursor at the end", await cursorAtEnd(editor));
     check("title from the first line", (await page.locator(".note-title").innerText()) === "Deploy plan");
     check("says not encrypted", (await page.locator(".notes-view .badge").innerText()) === "Not encrypted");
-    check("legend: New note, All notes, Shortcuts", (await legend()).replace(/\s+/g, " ").trim() === "Ctrl N New note Ctrl L All notes Ctrl P Pin Ctrl / Shortcuts");
+    check("legend: New note, All notes, Shortcuts", (await legend()).replace(/\s+/g, " ").trim() === "Ctrl N New note Ctrl L All notes Ctrl D Open in window Ctrl / Shortcuts");
 
     await page.keyboard.type("echo fake");
     check("no save while typing", (await writes()).length === 0);

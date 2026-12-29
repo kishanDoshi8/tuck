@@ -124,8 +124,9 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
 - Type `/` at the start of a line for a menu of headings, lists, checklists,
   quotes, code blocks, tables and dividers. A heading right above a checklist shows
   how many of its boxes are ticked (2/4). Ctrl+click a web link to open it in your browser.
-- Ctrl+P pins a note in its own window, in Alt+Tab and the taskbar. Pinned notes
-  reopen where they were when tuck starts.
+- Ctrl+D opens a note in its own window, in Alt+Tab and the taskbar. Ctrl+P there
+  pins it on top of other apps, like a sticky note, and Ctrl+W closes it. Open
+  windows come back where they were when tuck starts.
 
 ### Managing the vault
 
@@ -170,7 +171,7 @@ All values shown are fake.
 
 ![A password pasted into a note: a bar says it looks like a secret and offers to move it to the vault](docs/screenshots/05-secret-in-note.png)
 
-![A pinned note in its own window, listing host IP addresses](docs/screenshots/06-pinned-note.png)
+![A note in its own window, listing host IP addresses](docs/screenshots/06-pinned-note.png)
 
 ![Filtering by type: "ip:" lists only IP addresses](docs/screenshots/07-filter.png)
 
@@ -223,7 +224,7 @@ gh attestation verify (Get-Item .\tuck_*_x64-setup.exe) --repo kishanDoshi8/tuck
 | Vault (new installs) | `Documents\tuck\vault.kdbx`, plus `vault.backup-1.kdbx` … `-5` |
 | Notes | `Documents\tuck\notes`, one `.md` file per note; deleted notes go to `notes\deleted` |
 | Settings | `config.json` in `%APPDATA%\dev.tuck.app` (also editable in Manage, Settings) |
-| Pinned notes | `pinned-notes.json`, next to `config.json` |
+| Notes open in a window | `pinned-notes.json`, next to `config.json` |
 | Error log | `%LOCALAPPDATA%\dev.tuck.app\logs` (Manage, Settings, Open log folder) |
 
 The Store version keeps settings and the log in its package folder

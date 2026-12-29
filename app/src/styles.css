@@ -935,9 +935,9 @@ body,
   white-space: nowrap;
 }
 
-/* A pinned note in the notes list: quiet, in the same type as the time next
+/* A note open in a window, in the notes list: quiet, in the same type as the time next
    to it, so the two line up. */
-.note-row-pin {
+.note-row-window {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -946,14 +946,14 @@ body,
   white-space: nowrap;
 }
 
-/* Keeps "pinned" apart from the time after it. */
-.note-row-pin::after {
+/* Keeps "in window" apart from the time after it. */
+.note-row-window::after {
   content: "·";
   margin-left: 4px;
   color: var(--faint);
 }
 
-.note-row-pin .icon {
+.note-row-window .icon {
   width: 12px;
   height: 12px;
   stroke: currentColor;
@@ -1071,6 +1071,8 @@ body,
   position: fixed;
   z-index: 10;
   width: 300px;
+  /* A note window can be narrower. */
+  max-width: calc(100vw - 16px);
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -1110,6 +1112,24 @@ body,
 /* The notes formatting button: brass while formatting is on. */
 .icon-button.on .icon {
   stroke: var(--accent);
+}
+
+/* A pinned note window: filled in, so it is clear why it stays on top. */
+.icon-button.pinned {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.icon-button.pinned .icon {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+/* A note window as small as a sticky note: the title keeps the room. Notes
+   say they are not encrypted in the popup and in a wider window. */
+@media (max-width: 380px) {
+  .note-window .note-bar .badge-warn {
+    display: none;
+  }
 }
 
 /* Markdown formatting in notes (markdown.ts). The text stays the file's

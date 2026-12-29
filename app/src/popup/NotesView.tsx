@@ -9,13 +9,14 @@ import {
   copy,
   errorCode,
   errorText,
+  forgetNoteWindow,
   openNotes,
-  openPinnedNote,
-  pinNote,
+  openNoteWindow,
+  openWindowNote,
   readNote,
   search,
+  setNotePinned,
   setNotesFormatting,
-  unpinNote,
   saveItem,
   typeLabel,
   utcOffsetSeconds,
@@ -27,10 +28,10 @@ import {
   type PastedSecret,
 } from "../shared/api";
 import { Hint, ShortcutsHint } from "../shared/Kbd";
-import { FormatIcon, NoteIcon, PinIcon, UnpinIcon } from "../shared/icons";
+import { FormatIcon, NoteIcon, OpenWindowIcon, PinIcon } from "../shared/icons";
 import { NoteEditor, type NoteEditorHandle } from "./NoteEditor";
 import { chipText, type ChipTrigger } from "./keyChips";
-import { NoteList } from "./NoteList";
+import { NoteList, PIN_HINT } from "./NoteList";
 import { slashMatches, type SlashCommand, type SlashTrigger } from "./slash";
 import { editedLabel, wordCount, wordsLabel } from "./noteStats";
 
@@ -68,9 +69,9 @@ const MAX_PICKS = 8;
 
 interface Props {
   /**
-   * Where the note is edited: the popup's Notes view, or a note window (a
-   * pinned note, docs/SPEC.md "Notes", Pinning). A note window edits its one
-   * note: no list, no new note; Ctrl+P unpins and closes it.
+   * Where the note is edited: the popup's Notes view, or a note window
+   * (docs/SPEC.md "Notes", Note windows). A note window edits its one note:
+   * no list, no new note; Ctrl+P pins it on top, Ctrl+W closes it.
    */
   place?: "popup" | "window";
   /** On screen and in charge of the keyboard (see Popup). */
@@ -110,6 +111,8 @@ export function NotesView(props: Props) {
   // at once (and Settings or another window changes through the app).
   const [formatting, setFormatting] = useState(props.formatting);
   useEffect(() => setFormatting(props.formatting), [props.formatting]);
+  // A note window: it stays on top of other apps.
+  const [pinned, setPinned] = useState(false);
   // Ctrl+L: the list of all notes shows in place of the editor.
   const [listing, setListing] = useState(false);
   // The secrets nudge: the pasted secret, and the key field when moving it.
@@ -326,11 +329,12 @@ export function NotesView(props: Props) {
 
   useEffect(() => {
     mounted.current = true;
-    (inWindow ? openPinnedNote() : openNotes()).then(
+    (inWindow ? openWindowNote() : openNotes()).then(
       (start) => {
         if (!mounted.current) return;
         setFolder(start.folder);
         setSynced(start.synced);
+        setPinned(start.pinned);
         show(start.note);
         setLoaded(true);
       },
@@ -355,12 +359,15 @@ export function NotesView(props: Props) {
     // Closed by the user: the note no longer reopens when tuck starts.
     const closing = getCurrentWindow().onCloseRequested(async () => {
       await flush(true);
-      await unpinNote().catch(() => {});
+      await forgetNoteWindow().catch(() => {});
     });
+    // Maximizing a pinned window unpins it.
+    const unpinned = getCurrentWindow().listen("note-unpinned", () => setPinned(false));
     const onBlur = () => void flush();
     window.addEventListener("blur", onBlur);
     return () => {
       void closing.then((stop) => stop());
+      void unpinned.then((stop) => stop());
       window.removeEventListener("blur", onBlur);
     };
   }, [inWindow, flush]);
@@ -549,17 +556,22 @@ export function NotesView(props: Props) {
   }
 
   /**
-   * Ctrl+P in the popup: saves the note, then opens it in its own window
-   * (pins it). The popup hides and starts on another note next time, so the
-   * file is edited in one place only.
+   * Ctrl+D in the popup: saves the note, then opens it in its own window.
+   * The popup hides and starts on another note next time, so the file is
+   * edited in one place only.
    */
-  async function pin(name: string | null = doc.current.name) {
-    // A pasted secret waits for an answer first; pinning must not save it.
-    if (nudge) return;
+  async function openWindow(name: string | null = doc.current.name) {
+    // A pasted secret waits for an answer first (or is still being checked);
+    // opening the window must not save it, nor drop it with the text.
+    if (held.current) return;
     const current = name === doc.current.name;
-    if (current) await flush();
+    if (current) {
+      await flush();
+      // Not saved (the error shows): the window would open without the text.
+      if (dirty.current) return;
+    }
     try {
-      await pinNote(current ? doc.current.name : name);
+      await openNoteWindow(current ? doc.current.name : name);
       if (current && mounted.current) {
         show(null);
         cursorPlaced.current = false;
@@ -570,12 +582,42 @@ export function NotesView(props: Props) {
     }
   }
 
-  /** Ctrl+P in a note window: saves the note and closes the window. */
-  async function unpin() {
+  /** Ctrl+P in a note window: on top of other apps, or an ordinary window. */
+  async function togglePinned() {
+    try {
+      await setNotePinned(!pinned);
+      if (mounted.current) setPinned(!pinned);
+    } catch (e) {
+      if (mounted.current) setError(errorText(e));
+    }
+  }
+
+  /** Ctrl+W in a note window: saves the note and closes the window. */
+  async function closeWindow() {
     await flush(true);
-    await unpinNote().catch(() => {});
+    // Not saved: the error shows and the text stays. The X closes anyway.
+    if (dirty.current) return;
+    await forgetNoteWindow().catch(() => {});
     await getCurrentWindow().destroy();
   }
+
+  // A note window's own shortcuts work wherever the focus is: the note, the
+  // key field of the secrets nudge, or the unlock form.
+  useEffect(() => {
+    if (!inWindow) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "p" && key !== "w") return;
+      event.preventDefault();
+      // Held down, the key repeats: pin once, not on and off.
+      if (event.repeat) return;
+      if (key === "p") void togglePinned();
+      else void closeWindow();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   function toggleFormatting() {
     const next = !formatting;
@@ -635,10 +677,12 @@ export function NotesView(props: Props) {
       // Keeps the secret in the note; a second Esc closes the popup.
       event.preventDefault();
       keepInNote();
-    } else if (ctrlOnly && event.key.toLowerCase() === "p") {
+    } else if (!inWindow && ctrlOnly && event.key.toLowerCase() === "d") {
       event.preventDefault();
-      if (inWindow) void unpin();
-      else pin().catch(() => {});
+      openWindow().catch(() => {});
+    } else if (!inWindow && ctrlOnly && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      setMessage(PIN_HINT);
     } else if (!inWindow && ctrlOnly && event.key.toLowerCase() === "n") {
       // A note window edits its one note: no new note, no list.
       event.preventDefault();
@@ -682,7 +726,7 @@ export function NotesView(props: Props) {
           current={doc.current.name}
           onOpen={(name) => void openNote(name)}
           onBack={() => setListing(false)}
-          onPin={(name) => pin(name)}
+          onOpenWindow={(name) => openWindow(name)}
           onNew={newNote}
           onDeleted={onDeleted}
           onShowShortcuts={onShowShortcuts ?? (() => {})}
@@ -716,17 +760,30 @@ export function NotesView(props: Props) {
         >
           <FormatIcon />
         </button>
-        <button
-          type="button"
-          className="icon-button"
-          // Keep keyboard focus in the note.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => (inWindow ? void unpin() : void pin().catch(() => {}))}
-          title={inWindow ? "Unpin: close this window (Ctrl+P)" : "Pin: open in its own window (Ctrl+P)"}
-          aria-label={inWindow ? "Unpin the note" : "Pin the note"}
-        >
-          {inWindow ? <UnpinIcon /> : <PinIcon />}
-        </button>
+        {inWindow ? (
+          <button
+            type="button"
+            className={pinned ? "icon-button pinned" : "icon-button"}
+            // Keep keyboard focus in the note.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void togglePinned()}
+            title={pinned ? "Unpin: stop keeping it on top (Ctrl+P)" : "Pin on top of other apps (Ctrl+P)"}
+            aria-label={pinned ? "Unpin" : "Pin on top"}
+          >
+            <PinIcon />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="icon-button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void openWindow().catch(() => {})}
+            title="Open in window (Ctrl+D)"
+            aria-label="Open in window"
+          >
+            <OpenWindowIcon />
+          </button>
+        )}
       </div>
       <NoteEditor
         ref={editorRef}
@@ -823,12 +880,15 @@ export function NotesView(props: Props) {
             <Hint keys={["Esc"]} label="Keep in the note" />
           </>
         ) : inWindow ? (
-          <Hint keys={["Ctrl", "P"]} label="Unpin and close" />
+          <>
+            <Hint keys={["Ctrl", "P"]} label={pinned ? "Unpin" : "Pin on top"} />
+            <Hint keys={["Ctrl", "W"]} label="Close" />
+          </>
         ) : (
           <>
             <Hint keys={["Ctrl", "N"]} label="New note" />
             <Hint keys={["Ctrl", "L"]} label="All notes" />
-            <Hint keys={["Ctrl", "P"]} label="Pin" />
+            <Hint keys={["Ctrl", "D"]} label="Open in window" />
           </>
         )}
         {onShowShortcuts && <ShortcutsHint onClick={onShowShortcuts} />}

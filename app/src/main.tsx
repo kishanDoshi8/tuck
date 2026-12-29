@@ -8,7 +8,7 @@ import "./styles.css";
 disableBrowserShortcuts();
 
 // One frontend for every window; the window's label (set in Rust) says
-// which: "popup", "manage", or "note-1", "note-2", ... for pinned notes. The
+// which: "popup", "manage", or "note-1", "note-2", ... for note windows. The
 // popup is always loaded, so it is in the main bundle; the other windows load
 // their own code, and the popup does not keep theirs in memory.
 async function windowApp(label: string): Promise<ReactNode> {

@@ -11,6 +11,22 @@ things).
 
 - Settings: choose a light or dark theme, or keep following Windows (the
   default). It changes every window at once.
+- Notes: a note in its own window can be pinned on top of other apps, like a
+  sticky note, with Ctrl+P or the pin button in its header. The other apps work
+  as usual. Maximizing the window unpins it.
+
+### Changed
+
+- Notes: opening a note in its own window, called pinning until now, is
+  **Ctrl+D** or the "Open in window" button. In the window, Ctrl+P no longer
+  closes it: it pins the note on top, and **Ctrl+W** closes it. Notes pinned in
+  earlier versions come back as ordinary windows.
+- Notes: a note window can be made as small as 240×160.
+
+### Fixed
+
+- Notes: when a note could not be saved, opening it in its own window dropped
+  the unsaved text from the popup. It now stays there with the error.
 
 ## [0.8.1] - 2026-12-27
 

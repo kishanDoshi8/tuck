@@ -57,7 +57,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
                       secret values only through reveal (see Security rules)
     popup/            the popup: Popup.tsx switches between the Search, Save and Notes
                       views, and shows the unlock form when needed
-    notewindow/       a pinned note in its own window (reuses the popup's NotesView)
+    notewindow/       a note in its own window (reuses the popup's NotesView)
     manage/           the management window: tree, details, quick add, settings
     shared/           code for every window: api.ts (typed commands), key hints, icons
   tests/ui/           browser tests: each file stubs the Tauri bridge with fake data

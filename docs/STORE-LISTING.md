@@ -37,7 +37,7 @@ NOTES FOR THE ROUGH STUFF
 • Headings, checklists and code blocks are formatted as you type, and the files stay plain Markdown.
 • Type @ to put a vault key in a note; click it to copy the value.
 • Paste a password into a note and tuck offers to move it into the encrypted vault.
-• Pin a note in its own window, beside your work.
+• Open a note in its own window, and pin it on top of your other apps like a sticky note.
 
 SECRETS STAY SECRET
 • Everything you save goes into one encrypted file on your PC, in the open KeePass (KDBX 4) format, with rolling backups.
@@ -63,7 +63,7 @@ Quick notes that save as you type, as plain Markdown files
 Notes formatted as you type: headings, checklists, code blocks with a Copy button
 Put a vault key in a note with @ and copy it with a click
 Pasted passwords in notes move to the encrypted vault
-Pin a note in its own window
+Open a note in its own window and pin it on top of other apps
 Secrets encrypted in a standard KeePass (KDBX 4) file
 Kept out of Windows clipboard history and cloud clipboard
 Locks with Windows by default; unlocks with Windows Hello

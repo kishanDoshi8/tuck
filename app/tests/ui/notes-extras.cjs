@@ -10,10 +10,10 @@ const stub = () => {
   const day = 24 * 3600_000;
   // One note per group: today, yesterday, 3 days ago, 40 days ago.
   window.__notes = [
-    { name: "a.md", title: "Today note", snippet: "a", modifiedMs: now - 60_000, pinned: false },
-    { name: "b.md", title: "Yesterday note", snippet: "b", modifiedMs: midnight.getTime() - day / 2, pinned: false },
-    { name: "c.md", title: "Week note", snippet: "c", modifiedMs: midnight.getTime() - 3 * day, pinned: false },
-    { name: "d.md", title: "Old note", snippet: "d", modifiedMs: now - 40 * day, pinned: false },
+    { name: "a.md", title: "Today note", snippet: "a", modifiedMs: now - 60_000, inWindow: false },
+    { name: "b.md", title: "Yesterday note", snippet: "b", modifiedMs: midnight.getTime() - day / 2, inWindow: false },
+    { name: "c.md", title: "Week note", snippet: "c", modifiedMs: midnight.getTime() - 3 * day, inWindow: false },
+    { name: "d.md", title: "Old note", snippet: "d", modifiedMs: now - 40 * day, inWindow: false },
   ];
   let id = 0;
   window.__TAURI_INTERNALS__ = {
