@@ -25,11 +25,11 @@ And three for the posts themselves:
 - [ ] The release you announce is live in the Microsoft Store (the link most
       posts lead with). The GitHub installer is not code-signed, so SmartScreen
       warns on it; posts point to the Store first.
-- [x] A short GIF of search and paste at the top of the README (`docs/demo.gif`,
+- [x] A short GIF of saving, finding and pasting at the top of the README (`docs/demo.gif`,
       recorded with `npm run demo`).
 - [ ] `winget install 9NL0SSQDCN3H --source msstore`, as the README says, installs
       tuck on a clean machine.
-- [ ] A 30-second video (see "Video"), as an MP4 to upload into each post.
+- [x] A 34-second video (see "Video"), as an MP4 to upload into each post.
 - [ ] The GitHub repository's About: website `https://tuck.kishandoshi.me`, and
       topics (`windows`, `rust`, `tauri`, `keepass`, `productivity`,
       `clipboard`, `developer-tools`). The website and topics are still empty.
@@ -86,23 +86,21 @@ or are not confirmed at all.
 
 ## Video
 
-30 seconds, no voice, captions burned in, recorded on Windows at 1920×1080 with a
-clean desktop and the dark theme. Fake data only: the items in
-[screenshots/SHOTS.md](screenshots/SHOTS.md).
+34 seconds, 1920×1080, music and no voice, captions burned in. One story: a
+teammate sends the staging database password, you select it and save it with
+Ctrl+Alt+J; three weeks later a login form asks for it, and Ctrl+Alt+K, `stag db`
+and Shift+Enter paste it.
 
-| Seconds | On screen | Caption |
-|---|---|---|
-| 0–4 | A terminal or editor; select `kubectl rollout restart deployment/api -n prod` | Found a command you'll need again? |
-| 4–9 | Ctrl+Alt+J, type `k8s.prod.restart_api`, Enter | Ctrl+Alt+J and a name. Saved. |
-| 9–15 | Back in a terminal; Ctrl+Alt+K, type `k8s rest`, Shift+Enter: it is pasted | Weeks later: Ctrl+Alt+K, a few letters, pasted. |
-| 15–20 | Ctrl+Alt+K, type `postgers pw`: Close matches finds `postgres.local.password` (masked) | Typos still find it. Secrets stay masked. |
-| 20–25 | Copy a value in an editor, save it with Ctrl+Alt+J, press Win+V: the copy is gone from the history | Saved values leave clipboard history too. |
-| 25–30 | The tuck logo and "Free on the Microsoft Store" | Encrypted, local, open source. |
+- **The file:** `tuck/img/tuck.mp4` in
+  [kishanDoshi8/kishanDoshi8](https://github.com/kishanDoshi8/kishanDoshi8), the
+  one playing on [tuck.kishandoshi.me](https://tuck.kishandoshi.me). Its source is
+  in `tuck-video/` there, along with the Store trailer.
+- **The GIF:** `docs/demo.gif` tells the same story in 22 seconds, for places
+  that take no video.
 
-Export an MP4 and upload it into each post: Reddit, X and LinkedIn play it in
-place, and a link to a video elsewhere is one more click. The first two seconds
-have to show something happening, because the feed plays it without sound. Until
-the video exists, `docs/demo.gif` (14 seconds, search and paste) can stand in.
+Upload the MP4 into each post: Reddit, X and LinkedIn play it in place, and a
+link to a video elsewhere is one more click. Feeds play it without sound, and
+the captions carry the story.
 
 ## Answers for the comments
 

@@ -1,7 +1,8 @@
-// Records docs/demo.gif, the search-and-paste demo at the top of the README:
-// the real popup in Chromium, with the Tauri bridge stubbed, over a mock editor.
-// All data is fake. results.json holds tuck-core's own search results for every
-// query typed here, so changing a query or an item means computing them again.
+// Records docs/demo.gif, the demo at the top of the README: a password from a
+// chat is saved, and three weeks later found and pasted. The real popup in
+// Chromium, with the Tauri bridge stubbed, over a mock chat and login form.
+// All data is fake. results.json holds tuck-core's own answers for everything
+// typed here, so changing a key or a query means computing them again.
 //
 //   npm run demo                      write docs/demo.gif
 //   npm run demo -- --frames dir      also save each frame as a PNG
@@ -31,14 +32,21 @@ const stub = (results) => {
       switch (cmd) {
         case "status":
           return { state: "unlocked", vaultPath: "C:\\fake\\vault-file", hotkey: "Ctrl+Alt+K", saveHotkey: "Ctrl+Alt+J",
-            notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: "find", showKeyTips: false,
+            notesHotkey: "Ctrl+Alt+N", hotkeyError: null, warnings: [], mode: window.top.popupMode, showKeyTips: false,
             notesFormatting: true, enterPastes: false, quickUnlock: false };
         case "plugin:event|listen": return args.handler;
         case "search": {
-          const found = results[args.query];
+          const found = results.search[args.query];
           if (!found) throw new Error(`No recorded results for "${args.query}"`);
           return found;
         }
+        case "start_value": return { text: "fake-password-789", source: "selection" };
+        case "check_save": {
+          const found = results.save[args.input];
+          if (!found) throw new Error(`No recorded check for "${args.input}"`);
+          return found;
+        }
+        case "save_item": window.top.__saved = args.input; return { key: args.input, clipboardNote: null };
         case "paste_value": window.top.__pasted = args.key; return null;
         default: return null;
       }
@@ -64,45 +72,76 @@ try {
   const scene = (name, ...args) => page.evaluate(([n, a]) => window.scene[n](...a), [name, args]);
   const popup = page.frameLocator("iframe");
 
-  /** One round: open the popup, type the query, paste the first result. */
-  async function find({ line, query, caption, key, value }) {
-    await scene("caption", ["Ctrl", "Alt", "K"], "from any app");
-    await hold(700);
-    await scene("open");
-    const box = popup.getByLabel("Search", { exact: true });
-    await box.waitFor();
-    await popup.locator(".results li").first().waitFor();
-    await box.focus();
-    await hold(700);
-    await scene("caption", [], caption);
-    for (const letter of query) {
-      await page.keyboard.type(letter);
-      await page.waitForTimeout(60); // the stubbed search and one render
-      await hold(130);
-    }
-    const top = (await popup.locator(".results li.selected .row-main").innerText()).split("\n")[0];
-    if (!top.startsWith(key)) throw new Error(`Expected ${key} first, got ${top}`);
-    await hold(900);
-    await scene("caption", ["Shift", "Enter"], "to paste it");
-    await hold(900);
-    await page.keyboard.press("Shift+Enter");
-    await page.waitForFunction((wanted) => window.__pasted === wanted, key);
-    await scene("close");
-    await scene("paste", line, value);
-    await scene("caption", [], "Pasted.");
+  /** Presses the hotkey in the caption, then waits for the popup's input. */
+  async function open(mode, before, letter, label) {
+    const caption = [...before, ["Ctrl"], ["Alt"], [letter]];
+    await scene("caption", caption);
     await hold(1100);
+    await scene("caption", caption, true);
+    await hold(350);
+    await scene("open", mode);
+    const box = label ? popup.getByLabel(label, { exact: true }) : popup.locator(".palette input").first();
+    await box.waitFor();
+    await box.focus();
+    await page.waitForTimeout(150); // the stubbed first answer and one render
   }
 
-  await scene("cursor", "STRIPE_SECRET_KEY");
-  await scene("caption", [], "Need that test key again?");
-  await hold(1300);
-  await find({ line: "STRIPE_SECRET_KEY", query: "stripe sec", caption: "A few letters find it",
-    key: "stripe.test.secret_key", value: "fake-stripe-test-key-123" });
-  await scene("cursor", "DB_ADDRESS");
-  await find({ line: "DB_ADDRESS", query: "host pg", caption: "Words in any order",
-    key: "postgres.local.host", value: "192.0.2.10:5432" });
-  await scene("caption", [], "One hotkey to save. One to find.");
+  /** Types `text`, one frame per letter except those in `skip`. */
+  async function type(text, ms, skip = []) {
+    for (const [index, letter] of [...text].entries()) {
+      await page.keyboard.type(letter);
+      await page.waitForTimeout(60); // the stubbed answer and one render
+      if (!skip.includes(index)) await hold(ms);
+    }
+  }
+
+  await scene("caption", ["You'll need this again in three weeks."]);
+  await hold(2600);
+  for (const letters of [4, 9, 13, 17]) {
+    await scene("select", letters);
+    await hold(90);
+  }
+  await open("save", ["Select it. Press"], "J");
+  await scene("caption", ["Give it a name."]);
+  await hold(800);
+  // A dot, and "db_pass", show for one letter what the next letter takes back
+  // (an unfinished name, a masked value); at this speed that only flickers.
+  await type("acme.staging.db_password", 100, [4, 12, 19]);
+  await hold(1000);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__saved === "acme.staging.db_password");
+  await scene("close");
+  await scene("select", 0);
+  await scene("caption", ["Saved. Back to work."]);
+  await hold(1500);
+
+  await scene("caption", []);
+  await scene("show", "later");
+  await hold(1500);
+
+  await scene("show", "login");
+  await scene("caption", ["Now, which chat was that in?"]);
   await hold(2000);
+  await open("find", ["Press"], "K", "Search");
+  await popup.locator(".results li").first().waitFor();
+  await scene("caption", ["Type what you remember."]);
+  await hold(900);
+  await type("stag db", 190);
+  const top = (await popup.locator(".results li.selected .row-main").innerText()).split("\n")[0];
+  if (!top.startsWith("acme.staging.db_password")) throw new Error(`Expected the saved item first, got ${top}`);
+  await hold(700);
+  await scene("caption", [["Shift"], ["Enter"], "pastes it."]);
+  await hold(1200);
+  await scene("caption", [["Shift"], ["Enter"], "pastes it."], true);
+  await hold(300);
+  await page.keyboard.press("Shift+Enter");
+  await page.waitForFunction(() => window.__pasted === "acme.staging.db_password");
+  await scene("close");
+  await scene("paste");
+  await hold(700);
+  await scene("connected");
+  await scene("caption", ["You're in."]);
+  await hold(2200);
 
   const gif = encodeGif(frames);
   writeFileSync(target, gif);

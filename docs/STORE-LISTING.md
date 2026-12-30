@@ -110,3 +110,16 @@ Fixed: host names with a port were sometimes masked as tokens.
 ```
 Stop messaging yourself passwords. A hotkey vault and quick notes for developers on Windows. Secrets encrypted, nothing leaves your PC.
 ```
+
+## Trailer
+
+Made in `tuck-video/` of
+[kishanDoshi8/kishanDoshi8](https://github.com/kishanDoshi8/kishanDoshi8) (its
+README has the commands), not kept in this repository:
+
+| Partner Center field | File |
+|---|---|
+| Trailer | `tuck-store.mp4`: the launch video with its captions nearer the middle, because the Store may crop the top and bottom |
+| Trailer title | Stop messaging yourself passwords |
+| Trailer thumbnail | `tuck-store-thumbnail.png` |
+| 16:9 super hero art | `tuck-hero.png`: no name or text on it, as the Store requires. Without it the trailer is not shown at the top of the listing. |
