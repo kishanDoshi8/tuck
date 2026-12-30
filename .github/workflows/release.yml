@@ -7,7 +7,7 @@ name: Release
 # It also builds the Microsoft Store package (MSIX) from the same tuck.exe and
 # keeps it as a workflow artifact, not a release file: it is unsigned until
 # the Store signs it, so Windows would refuse to install the download. Upload
-# it in Partner Center by hand (docs/RELEASING-STORE.md).
+# it in Partner Center by hand.
 #
 # Two jobs, so the code that runs during the build (npm install scripts,
 # Cargo build scripts and proc macros of every dependency) never holds a
@@ -102,10 +102,10 @@ jobs:
           done
           if [ "$set_count" -eq 4 ]; then exit 0; fi
           if [ "$set_count" -gt 0 ]; then
-            echo "::error::repository variables not set:$missing (set all four or none; docs/RELEASING-STORE.md)"
+            echo "::error::repository variables not set:$missing (set all four or none, from Product identity in Partner Center)"
             exit 1
           fi
-          echo "::warning::no Store identity variables: the Store package has test placeholders and cannot be uploaded (docs/RELEASING-STORE.md)"
+          echo "::warning::no Store identity variables: the Store package has test placeholders and cannot be uploaded"
 
       # No build cache here: a release is built from a clean checkout so
       # nothing from other workflow runs can end up in the installer.

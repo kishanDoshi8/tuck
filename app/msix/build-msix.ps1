@@ -1,7 +1,7 @@
 # Packs the release build of tuck into an MSIX package for the Microsoft
 # Store. The package is not signed: the Store signs it with Microsoft's
 # certificate after the upload. To try it before submitting, register the
-# unpacked layout in Developer Mode (see docs/RELEASING-STORE.md).
+# unpacked layout in Developer Mode.
 #
 # Run after `npx tauri build` (from any folder):
 #   pwsh app/msix/build-msix.ps1 -Version 1.2.3 -OutDir target/msix

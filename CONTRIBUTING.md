@@ -96,7 +96,8 @@ needs editing.
    ticked. It does everything a tagged release does except the permanent steps:
    it builds both packages, checks the release files and prints the release
    notes, but attests nothing and creates no release. Install the `installer`
-   artifact and go through [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
+   artifact and go through the manual release checklist, which the maintainer
+   keeps privately.
 3. **Tag the commit you rehearsed:** `git tag vX.Y.Z <commit>` and
    `git push origin vX.Y.Z`. The release workflow stops before building if the
    tag does not match the version or the CHANGELOG has no section for it. It
@@ -105,8 +106,7 @@ needs editing.
    artifact.
 4. **Publish.** Review the draft (installer, `SHA256SUMS.txt`,
    `THIRD-PARTY-NOTICES.txt`) and publish it.
-5. **Store**, final versions only: submit the Store package in Partner Center
-   ([docs/RELEASING-STORE.md](docs/RELEASING-STORE.md)).
+5. **Store**, final versions only: submit the Store package in Partner Center.
 
 ### Rules
 
