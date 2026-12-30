@@ -9,7 +9,7 @@ credentials, IDs, commands and links developers need rarely but urgently, plus
 plain notes: one hotkey to save, one to find, months later. User-facing
 pitch (README, Store): "Stop messaging yourself passwords." User-facing text
 names no other companies' products; describe them by kind (messaging apps, note
-apps, password managers). See docs/STORE-LISTING.md and docs/LAUNCH.md.
+apps, password managers).
 
 - **Save:** select or copy a value, press a hotkey, type a dotted key like `stripe.test.secret_key`
   (modifiers: `*` / `!` secret on/off before or after the key, `@2h` / `@2027-03-31`
@@ -71,8 +71,7 @@ app/                  Tauri 2 desktop app; React + TypeScript frontend
     files: plain Markdown outside the vault, ADR 0005)
     platform/         OS integration (auto-paste, selected text, file dialogs, session lock, Windows
                       Hello, start with Windows, single instance); all unsafe code
-docs/                 SPEC.md, decisions/ (ADRs), RELEASING-STORE.md, RELEASE-CHECKLIST.md,
-                      STORE-LISTING.md, LAUNCH.md (announcement drafts)
+docs/                 SPEC.md, decisions/ (ADRs), screenshots/, demo.gif
 .claude/              settings, hooks, skills for Claude Code
 ```
 
@@ -154,6 +153,11 @@ When a design decision changes, update [docs/SPEC.md](docs/SPEC.md) in the same
 change, and keep the examples in README.md, the module docs and the tests consistent
 with it. If code and spec disagree, point it out rather than silently picking one. For significant decisions, add an ADR in `docs/decisions/NNNN-title.md`
 (copy the format of 0001).
+
+The release checklist, Store listing and submission steps, launch plan and screenshot
+shot list are in the maintainer's private `tuck-internal` repository. When a
+user-visible change affects them, update them there, or say what needs updating if you
+cannot reach it.
 
 ## Claude Code hooks (`.claude/settings.json`)
 

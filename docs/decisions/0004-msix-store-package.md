@@ -51,7 +51,7 @@ none of which work in a sandboxed app. What changes inside a package:
 
 The workflow keeps the unsigned `.msix` as a workflow artifact, not a release file,
 since Windows refuses to install an unsigned package; it is uploaded in Partner
-Center by hand (docs/RELEASING-STORE.md).
+Center by hand.
 
 ## Alternatives considered
 
@@ -78,4 +78,4 @@ Center by hand (docs/RELEASING-STORE.md).
 - WebView2 is not bundled or bootstrapped by the package. Windows 11 always has it
   and Windows 10 normally does; the NSIS installer remains for machines without it.
 - The packaged startup task, log folder and Windows Hello must be tested by hand on
-  Windows before the first submission (docs/RELEASING-STORE.md lists the checks).
+  Windows before the first submission.
