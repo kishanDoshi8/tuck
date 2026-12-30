@@ -6,7 +6,9 @@ Save keys, IPs, commands and quick notes with one hotkey, and find any of them w
 a few letters, from whatever app you're in. Secrets are encrypted,
 and nothing leaves your PC.
 
-![Demo: in a settings file, Ctrl+Alt+K opens tuck, "stripe sec" finds stripe.test.secret_key and Shift+Enter pastes it; then "host pg" finds and pastes postgres.local.host](docs/demo.gif)
+![Demo: a password from a chat is selected and saved with Ctrl+Alt+J as acme.staging.db_password; three weeks later, Ctrl+Alt+K and "stag db" find it and Shift+Enter pastes it into a login form](docs/demo.gif)
+
+[Watch the full video, with sound](https://tuck.kishandoshi.me)
 
 **[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9nl0ssqdcn3h)**, or
 install the same app from a terminal:
