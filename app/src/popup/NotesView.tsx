@@ -5,6 +5,8 @@ import {
   copyText,
   checkSave,
   openLink,
+  openNoteImage,
+  saveNoteImage,
   clearTime,
   copy,
   errorCode,
@@ -449,6 +451,35 @@ export function NotesView(props: Props) {
   }
 
   /** Ctrl+click on a link: the app opens web links in the default browser. */
+  /** A pasted image: saved in the attachments folder, then its line written
+   * where it was pasted (docs/SPEC.md, "Notes", Images). */
+  function onPasteImage(image: Blob, at: number) {
+    if (readOnly) return;
+    setError("");
+    const target = doc.current;
+    image
+      .arrayBuffer()
+      .then((bytes) => saveNoteImage(new Uint8Array(bytes)))
+      .then(
+        (name) => {
+          if (!mounted.current || doc.current !== target) return;
+          editorRef.current?.insertLine(at, `![](attachments/${name})`);
+          // Said every time: images are plain files, unlike vault values.
+          setMessage("Image saved in the notes folder (not encrypted, like notes).");
+        },
+        (e: unknown) => {
+          if (mounted.current) setError(errorText(e));
+        },
+      );
+  }
+
+  function onOpenImage(name: string) {
+    setError("");
+    openNoteImage(name).catch((e: unknown) => {
+      if (mounted.current) setError(errorText(e));
+    });
+  }
+
   function onOpenLink(url: string) {
     setError("");
     openLink(url).then(
@@ -792,6 +823,8 @@ export function NotesView(props: Props) {
         onChange={onChange}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
+        onPasteImage={onPasteImage}
+        onOpenImage={onOpenImage}
         onOpenChip={(key) => void openChip(key)}
         onTrigger={onTrigger}
         onSlash={onSlash}

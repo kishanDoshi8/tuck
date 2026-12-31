@@ -7,6 +7,7 @@ import { noteLinks } from "./links";
 import { markdownEditing, markdownFormatting, startBlock } from "./markdown";
 import { slashTrigger, type SlashTrigger } from "./slash";
 import { markdownTables } from "./tables";
+import { noteImages } from "./images";
 
 /** What the notes view can do with the editor. */
 export interface NoteEditorHandle {
@@ -23,6 +24,9 @@ export interface NoteEditorHandle {
   coordsAt(pos: number): { left: number; top: number; bottom: number } | null;
   /** Writes the block a slash command starts in place of `/word` (see slash.ts). */
   startBlock(id: string, from: number, to: number): void;
+  /** Puts `line` on a line of its own at `at` (splitting the line there if
+   * needed) and the cursor on the line after it. */
+  insertLine(at: number, line: string): void;
 }
 
 interface Props {
@@ -43,6 +47,11 @@ interface Props {
   onKeyDown: (event: KeyboardEvent) => void;
   /** Pasted text and where it goes, before it is inserted. */
   onPaste: (text: string, at: number) => void;
+  /** An image pasted with no text (a screenshot), and where it goes. The
+   * editor inserts nothing; the notes view saves it and writes its line. */
+  onPasteImage: (image: Blob, at: number) => void;
+  /** Ctrl+click on an image in the note. */
+  onOpenImage: (name: string) => void;
   /** A key chip was clicked. */
   onOpenChip: (key: string) => void;
   /** The key being typed after `@` or `[[` changed (null: none). */
@@ -69,14 +78,41 @@ interface Props {
  */
 export function NoteEditor(props: Props) {
   const { ref, docKey, text, readOnly, formatting, placeholder } = props;
-  const { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash } = props;
+  const { onChange, onKeyDown, onPaste, onPasteImage, onOpenImage, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash } =
+    props;
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   // The latest callbacks, read by the editor, which is built once.
-  const handlers = useRef({ onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash });
-  handlers.current = { onChange, onKeyDown, onPaste, onOpenChip, onTrigger, onCopyCode, onOpenLink, onSlash };
-  const formatted = useRef([markdownFormatting((code) => handlers.current.onCopyCode(code)), markdownTables()]);
+  const handlers = useRef({
+    onChange,
+    onKeyDown,
+    onPaste,
+    onPasteImage,
+    onOpenImage,
+    onOpenChip,
+    onTrigger,
+    onCopyCode,
+    onOpenLink,
+    onSlash,
+  });
+  handlers.current = {
+    onChange,
+    onKeyDown,
+    onPaste,
+    onPasteImage,
+    onOpenImage,
+    onOpenChip,
+    onTrigger,
+    onCopyCode,
+    onOpenLink,
+    onSlash,
+  };
+  const formatted = useRef([
+    markdownFormatting((code) => handlers.current.onCopyCode(code)),
+    markdownTables(),
+    noteImages((name) => handlers.current.onOpenImage(name)),
+  ]);
 
   const configured = (): Extension => [
     EditorState.readOnly.of(readOnly),
@@ -97,6 +133,15 @@ export function NoteEditor(props: Props) {
             },
             paste: (event, editor) => {
               const pasted = event.clipboardData?.getData("text") ?? "";
+              // Only an image with no text is pasted as an image (a
+              // screenshot, a copied picture). Text copied with pictures in
+              // it, from a web page say, pastes as its text.
+              const image = pasted === "" ? imageIn(event.clipboardData) : null;
+              if (image) {
+                event.preventDefault();
+                if (!editor.state.readOnly) handlers.current.onPasteImage(image, editor.state.selection.main.from);
+                return true;
+              }
               handlers.current.onPaste(pasted, editor.state.selection.main.from);
               return false;
             },
@@ -183,10 +228,39 @@ export function NoteEditor(props: Props) {
       startBlock: (id, from, to) => {
         if (view.current) startBlock(view.current, id, from, to);
       },
+      insertLine: (at, inserted) => {
+        const editor = view.current;
+        if (!editor) return;
+        const { doc } = editor.state;
+        const pos = Math.min(at, doc.length);
+        const line = doc.lineAt(pos);
+        const before = doc.sliceString(line.from, pos).trim() === "" ? "" : "\n";
+        const after = doc.sliceString(pos, line.to).trim() === "" && line.number < doc.lines ? "" : "\n";
+        // An empty rest of the line is replaced, so no blank line is left over.
+        const to = after === "" ? line.to : pos;
+        const text = `${before}${inserted}${after}`;
+        // With the rest of the line replaced, the line's own line break follows.
+        const cursor = pos + text.length + (after === "" ? 1 : 0);
+        editor.dispatch({
+          changes: { from: pos, to, insert: text },
+          selection: { anchor: cursor },
+          userEvent: "input.paste",
+          scrollIntoView: true,
+        });
+      },
     }),
     [],
   );
 
   // Formatted notes are set in the UI font (styles.css); plain Markdown stays mono.
   return <div ref={parent} className={formatting ? "note-editor note-formatted" : "note-editor"} />;
+}
+
+/** The first image file on the clipboard, if any. */
+function imageIn(data: DataTransfer | null): File | null {
+  if (!data) return null;
+  for (const item of Array.from(data.items)) {
+    if (item.kind === "file" && item.type.startsWith("image/")) return item.getAsFile();
+  }
+  return null;
 }

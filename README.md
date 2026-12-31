@@ -123,6 +123,8 @@ shortcut. The full grammar is in [docs/SPEC.md](docs/SPEC.md#saving).
   Enter continues a list and Tab makes a sub point. Code blocks get a Copy
   button, keep their indent and fit pasted code to it; Ctrl+Shift+F lays out
   JSON. One click turns the formatting off; the files stay plain Markdown.
+- Paste a screenshot and it shows in the note, saved as a file next to your
+  notes. Images from the web are never loaded.
 - Type `/` at the start of a line for a menu of headings, lists, checklists,
   quotes, code blocks, tables and dividers. A heading right above a checklist shows
   how many of its boxes are ticked (2/4). Ctrl+click a web link to open it in your browser.

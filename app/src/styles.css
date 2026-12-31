@@ -1763,3 +1763,46 @@ body,
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Images pasted into notes (images.ts): the picture at its own size, never
+   wider than the note, with a soft frame; a click shows its Markdown line. */
+.note-editor .md-image {
+  margin: 6px 0;
+  padding: 0;
+  cursor: text;
+  line-height: 0;
+}
+.note-editor .md-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.note-editor .md-image.loading {
+  min-height: 48px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+.note-editor .md-image.loading img {
+  visibility: hidden;
+}
+.note-editor .md-image figcaption {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.note-editor .md-image-missing {
+  display: inline-block;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+.note-editor .ctrl-held .md-image img {
+  cursor: pointer;
+}

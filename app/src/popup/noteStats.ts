@@ -1,5 +1,6 @@
 // The line under a note's title (docs/SPEC.md, "Notes", Header): when it was
 // last edited and how many words it has.
+import { imageLine } from "./images";
 import { fromNow } from "../shared/format";
 
 /** Markdown marks at the start of a line: headings, quotes, list markers
@@ -14,6 +15,8 @@ const LINE_MARKS = /^[ \t]*(?:#{1,6} |> ?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\
 export function wordCount(text: string): number {
   let count = 0;
   for (const line of text.split("\n")) {
+    // An image's Markdown is not words the note says.
+    if (imageLine(line)) continue;
     for (const word of line.replace(LINE_MARKS, "").split(/\s+/)) {
       if (/[\p{L}\p{N}]/u.test(word)) count += 1;
     }

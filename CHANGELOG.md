@@ -7,6 +7,14 @@ things).
 
 ## [Unreleased]
 
+### Added
+
+- Notes: paste a screenshot or a copied picture and it shows in the note. It
+  is saved as a file in the notes folder's `attachments` folder (not
+  encrypted, like notes) and the note keeps a Markdown line pointing to it.
+  Click the image to edit that line, or Ctrl+click to open the image in your
+  image viewer. Images from the web are never loaded.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

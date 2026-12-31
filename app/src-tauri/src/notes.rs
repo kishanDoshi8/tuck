@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tuck_core::notes::{self as rules, EDITABLE_BYTES, READABLE_BYTES};
+use tuck_core::notes::{
+    self as rules, ATTACHMENTS_FOLDER, EDITABLE_BYTES, IMAGE_BYTES, READABLE_BYTES,
+};
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
 
@@ -166,11 +168,149 @@ pub fn delete(dir: &Path, name: &str) -> CommandResult<String> {
             format!("{name} is no longer in the notes folder"),
         ));
     }
+    // Its images, read before the note moves (see below).
+    let images = fs::read(&from)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .map(|text| rules::image_refs(&text))
+        .unwrap_or_default();
     let deleted = dir.join(DELETED_FOLDER);
     fs::create_dir_all(&deleted).map_err(|e| io_error("cannot create", &deleted, &e))?;
     let target = first_free(&deleted, |n| rules::numbered(name, n));
     fs::rename(&from, deleted.join(&target)).map_err(|e| io_error("cannot delete", &from, &e))?;
+    move_unused_images(dir, &images);
     Ok(target)
+}
+
+/// Moves the images of a deleted note that no other note mentions to
+/// `deleted/attachments`, next to the note, so the attachments folder does
+/// not keep pictures nothing shows. Best effort: the note is deleted
+/// already, and an image left behind is harmless.
+fn move_unused_images(dir: &Path, images: &[String]) {
+    if images.is_empty() {
+        return;
+    }
+    let Ok(notes) = note_files(dir) else {
+        return;
+    };
+    let mut used: Vec<String> = Vec::new();
+    for (name, meta) in notes {
+        if meta.len() > READABLE_BYTES {
+            // Not read, so its images count as used.
+            return;
+        }
+        if let Some(text) = fs::read(dir.join(&name))
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+        {
+            used.extend(rules::image_refs(&text));
+        }
+    }
+    let from_dir = dir.join(ATTACHMENTS_FOLDER);
+    let to_dir = dir.join(DELETED_FOLDER).join(ATTACHMENTS_FOLDER);
+    for image in images.iter().filter(|image| !used.contains(image)) {
+        let from = from_dir.join(image);
+        if !from.is_file() || fs::create_dir_all(&to_dir).is_err() {
+            continue;
+        }
+        let target = first_free(&to_dir, |n| numbered_image(image, n));
+        let _ = fs::rename(&from, to_dir.join(target));
+    }
+}
+
+/// `name`, or with `-n` before its extension from 2 on (`a-2.png`).
+fn numbered_image(name: &str, n: u32) -> String {
+    match (n, name.rsplit_once('.')) {
+        (0 | 1, _) | (_, None) => name.to_string(),
+        (_, Some((stem, extension))) => format!("{stem}-{n}.{extension}"),
+    }
+}
+
+/// Saves a pasted image in the attachments folder (ADR 0014) and returns
+/// its file name there. The bytes must be a PNG, JPEG, GIF or WebP image of
+/// at most `IMAGE_BYTES`; the name is tuck's own, from the time.
+///
+/// # Errors
+/// `InvalidInput` for anything else, `Internal` when it cannot be written.
+pub fn save_image(
+    dir: &Path,
+    bytes: &[u8],
+    now: SystemTime,
+    utc_offset_seconds: i32,
+) -> CommandResult<String> {
+    if bytes.len() > IMAGE_BYTES {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            format!(
+                "the image is larger than {} MB",
+                IMAGE_BYTES / (1024 * 1024)
+            ),
+        ));
+    }
+    let extension = rules::image_extension(bytes).ok_or_else(|| {
+        CommandError::new(
+            ErrorCode::InvalidInput,
+            "only PNG, JPEG, GIF and WebP images can be pasted",
+        )
+    })?;
+    let folder = dir.join(ATTACHMENTS_FOLDER);
+    fs::create_dir_all(&folder).map_err(|e| io_error("cannot create", &folder, &e))?;
+    let seconds = now
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let name = first_free(&folder, |n| {
+        rules::image_name(seconds, utc_offset_seconds, extension, n)
+    });
+    let path = folder.join(&name);
+    write_replacing(&path, bytes).map_err(|e| io_error("cannot save", &path, &e))?;
+    Ok(name)
+}
+
+/// The path of image `name` in the attachments folder, refusing names that
+/// could leave it.
+///
+/// # Errors
+/// `InvalidInput` for a bad name, `NotFound` when there is no such image.
+pub fn image_path(dir: &Path, name: &str) -> CommandResult<PathBuf> {
+    if !rules::is_image_name(name) {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            format!("{name:?} is not an image file name"),
+        ));
+    }
+    let path = dir.join(ATTACHMENTS_FOLDER).join(name);
+    if !path.is_file() {
+        return Err(CommandError::new(
+            ErrorCode::NotFound,
+            format!("{name} is not in the attachments folder"),
+        ));
+    }
+    Ok(path)
+}
+
+/// The bytes of image `name`, to show in a note. Only images tuck can show
+/// (by their bytes) and of at most `IMAGE_BYTES` are read.
+///
+/// # Errors
+/// `InvalidInput` for a bad name, a file too large or not an image,
+/// `NotFound` when it is gone, `Internal` when it cannot be read.
+pub fn read_image(dir: &Path, name: &str) -> CommandResult<Vec<u8>> {
+    let path = image_path(dir, name)?;
+    let meta = fs::metadata(&path).map_err(|e| io_error("cannot read", &path, &e))?;
+    if meta.len() > IMAGE_BYTES as u64 {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            format!("{name} is larger than {} MB", IMAGE_BYTES / (1024 * 1024)),
+        ));
+    }
+    let bytes = fs::read(&path).map_err(|e| io_error("cannot read", &path, &e))?;
+    if rules::image_extension(&bytes).is_none() {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            format!("{name} is not an image tuck can show"),
+        ));
+    }
+    Ok(bytes)
 }
 
 /// The note files directly in `dir` (not in `deleted`), with their metadata.
@@ -583,6 +723,76 @@ mod tests {
         assert_eq!(
             delete(&dir, "../old.md").unwrap_err().code,
             ErrorCode::InvalidInput
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake image data";
+
+    #[test]
+    fn pasted_images_are_saved_in_the_attachments_folder() {
+        let dir = temp_dir("images");
+        let first = save_image(&dir, PNG, now(), 0).unwrap();
+        let second = save_image(&dir, PNG, now(), 0).unwrap();
+        assert_eq!(first, "2026-12-08-143205.png");
+        assert_eq!(second, "2026-12-08-143205-2.png");
+        assert_eq!(read_image(&dir, &first).unwrap(), PNG);
+        // Not an image, too large, or a name that leaves the folder.
+        assert_eq!(
+            save_image(&dir, b"MZ not an image", now(), 0)
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidInput
+        );
+        let large = [PNG, &vec![0; IMAGE_BYTES]].concat();
+        assert_eq!(
+            save_image(&dir, &large, now(), 0).unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
+        assert_eq!(
+            read_image(&dir, "../a.png").unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
+        assert_eq!(
+            read_image(&dir, "missing.png").unwrap_err().code,
+            ErrorCode::NotFound
+        );
+        // A file put there by hand that is not an image is not shown.
+        fs::write(dir.join(ATTACHMENTS_FOLDER).join("fake.png"), b"text").unwrap();
+        assert_eq!(
+            read_image(&dir, "fake.png").unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn deleting_a_note_moves_only_its_unused_images() {
+        let dir = temp_dir("delete-images");
+        let mine = save_image(&dir, PNG, now(), 0).unwrap();
+        let shared = save_image(&dir, PNG, now(), 0).unwrap();
+        let note = save_new(
+            &dir,
+            &format!("# A\n![](attachments/{mine})\n![](attachments/{shared})"),
+        );
+        let other_name = format!("other{}", rules::EXTENSION);
+        fs::write(
+            dir.join(&other_name),
+            format!("# B\nsee ![](attachments/{shared})"),
+        )
+        .unwrap();
+        delete(&dir, note.name().unwrap()).unwrap();
+        let attachments = dir.join(ATTACHMENTS_FOLDER);
+        assert!(!attachments.join(&mine).exists());
+        assert!(
+            dir.join(DELETED_FOLDER)
+                .join(ATTACHMENTS_FOLDER)
+                .join(&mine)
+                .is_file()
+        );
+        assert!(
+            attachments.join(&shared).is_file(),
+            "another note still shows it"
         );
         let _ = fs::remove_dir_all(&dir);
     }

@@ -149,6 +149,56 @@ pub fn open_link(link: &str) -> CommandResult<()> {
         .map_err(|e| CommandError::new(ErrorCode::Unavailable, format!("{e:#}")))
 }
 
+/// Saves an image pasted into a note in the attachments folder and returns
+/// its file name (docs/SPEC.md, "Notes", Images; ADR 0014). The request body
+/// is the image's bytes, so they are not sent as JSON; the `utc-offset`
+/// header carries the local time's offset in seconds, for the name.
+/// Works while the vault is locked, like every note.
+#[tauri::command]
+pub fn save_note_image(
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> CommandResult<String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            "the image must be sent as bytes",
+        ));
+    };
+    let utc_offset_seconds = request
+        .headers()
+        .get("utc-offset")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<i32>().ok())
+        .unwrap_or(0);
+    let _io = notes_io(&state)?;
+    notes::save_image(
+        &state.notes_path()?,
+        bytes,
+        SystemTime::now(),
+        utc_offset_seconds,
+    )
+}
+
+/// The bytes of an image in the attachments folder, to show in a note. Sent
+/// as a raw response, which the page turns into a `blob:` URL.
+#[tauri::command]
+pub fn read_note_image(
+    state: State<'_, AppState>,
+    name: &str,
+) -> CommandResult<tauri::ipc::Response> {
+    let bytes = notes::read_image(&state.notes_path()?, name)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Opens an image of a note in the default image viewer (Ctrl+click).
+#[tauri::command]
+pub fn open_note_image(state: State<'_, AppState>, name: &str) -> CommandResult<()> {
+    let path = notes::image_path(&state.notes_path()?, name)?;
+    crate::platform::open::file(&path)
+        .map_err(|e| CommandError::new(ErrorCode::Unavailable, format!("{e:#}")))
+}
+
 /// A secret found in pasted text (see `check_paste`).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

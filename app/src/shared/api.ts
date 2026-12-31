@@ -518,6 +518,20 @@ export interface PastedSecret {
  * later: it is note text, not a vault value). */
 export const copyText = (text: string) => invoke<void>("copy_text", { text });
 
+/**
+ * Saves an image pasted into a note in the notes folder's attachments
+ * folder; returns its file name there (ADR 0014). The bytes go as the raw
+ * request body, not as JSON.
+ */
+export const saveNoteImage = (bytes: Uint8Array) =>
+  invoke<string>("save_note_image", bytes, { headers: { "utc-offset": String(utcOffsetSeconds(null)) } });
+
+/** The bytes of an image in the attachments folder, to show in a note. */
+export const readNoteImage = (name: string) => invoke<ArrayBuffer>("read_note_image", { name });
+
+/** Opens an image of a note in the default image viewer. */
+export const openNoteImage = (name: string) => invoke<void>("open_note_image", { name });
+
 /** Opens a web link from a note in the default browser (http and https only). */
 export const openLink = (link: string) => invoke<void>("open_link", { link });
 export const checkPaste = (text: string) => invoke<PastedSecret | null>("check_paste", { text });

@@ -1,7 +1,7 @@
 //! Notes (docs/SPEC.md, "Notes"): plain Markdown files kept outside the
 //! vault. This module holds the rules that need no file system: note file
-//! names, titles, line endings, the list filter and the check for secrets
-//! pasted into a note. Reading and writing the
+//! names, titles, line endings, the list filter, the check for secrets
+//! pasted into a note, and the rules for images pasted into notes. Reading and writing the
 //! files is the app's job.
 
 use crate::abbrev::Abbreviations;
@@ -82,11 +82,116 @@ pub fn is_note_name(name: &str) -> bool {
 }
 
 /// The note's title: its first line with text, without Markdown heading
-/// marks, shortened. Empty for a note without text.
+/// marks, shortened. Image lines are skipped. Empty for a note without text.
 pub fn title(text: &str) -> String {
-    let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && image_line(line).is_none());
     let line = line.unwrap_or("").trim_start_matches('#').trim();
     line.chars().take(TITLE_CHARS).collect()
+}
+
+/// The folder inside the notes folder where pasted images are kept (ADR
+/// 0014). Notes refer to them as `![](attachments/NAME)`.
+pub const ATTACHMENTS_FOLDER: &str = "attachments";
+
+/// The largest image a note takes or shows, in bytes.
+pub const IMAGE_BYTES: usize = 10 * 1024 * 1024;
+
+/// The image types notes show, by file extension.
+const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
+
+/// The file extension for an image, from its first bytes: `png`, `jpg`,
+/// `gif` or `webp`, or `None` for anything else. The bytes decide, not a
+/// name or a type the clipboard claims, so nothing else is saved as an image.
+pub fn image_extension(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        Some("webp")
+    } else {
+        None
+    }
+}
+
+/// The file name for an image pasted at `unix_seconds`, in local time, like
+/// a note's: `2026-12-31-143205.png`; the `n`th (from 2) with a number,
+/// `2026-12-31-143205-2.png`. No spaces, so the Markdown needs no escaping.
+pub fn image_name(unix_seconds: i64, utc_offset_seconds: i32, extension: &str, n: u32) -> String {
+    let note = file_name(unix_seconds, utc_offset_seconds);
+    let base = stem(&note);
+    if n < 2 {
+        format!("{base}.{extension}")
+    } else {
+        format!("{base}-{n}.{extension}")
+    }
+}
+
+/// Whether `name` is an image file name notes can refer to: ASCII letters,
+/// digits, `-`, `_` and `.`, one of the image extensions in lower case, and
+/// nothing that could leave the attachments folder (no separators, no `..`,
+/// no leading dot).
+pub fn is_image_name(name: &str) -> bool {
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && name.len() <= NAME_BYTES
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && IMAGE_EXTENSIONS.contains(&extension)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// An image on a line of its own: `![alt](attachments/NAME)`, spaces
+/// around allowed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageLine<'a> {
+    /// The text between the brackets; may be empty.
+    pub alt: &'a str,
+    /// The file name in the attachments folder.
+    pub name: &'a str,
+}
+
+/// The image `line` shows, when the whole line is an image in the
+/// attachments folder. Images anywhere else (a web address, another
+/// folder) are not shown, so a note never makes a connection or reads a file
+/// outside its folder.
+pub fn image_line(line: &str) -> Option<ImageLine<'_>> {
+    let rest = line.trim().strip_prefix("![")?;
+    let (alt, rest) = rest.split_once("](")?;
+    let target = rest.strip_suffix(')')?;
+    let name = target.strip_prefix(ATTACHMENTS_FOLDER)?.strip_prefix('/')?;
+    if alt.contains(']') || !is_image_name(name) {
+        return None;
+    }
+    Some(ImageLine { alt, name })
+}
+
+/// Every image file `text` refers to as `](attachments/NAME)`, wherever it
+/// is on a line, so an image is never treated as unused while a note
+/// mentions it (deleting a note moves only images no other note uses).
+pub fn image_refs(text: &str) -> Vec<String> {
+    let marker = format!("]({ATTACHMENTS_FOLDER}/");
+    let mut names: Vec<String> = Vec::new();
+    for (at, _) in text.match_indices(&marker) {
+        let rest = &text[at + marker.len()..];
+        let Some(end) = rest.find(')') else {
+            continue;
+        };
+        let name = &rest[..end];
+        if is_image_name(name) && !names.iter().any(|known| known == name) {
+            names.push(name.to_string());
+        }
+    }
+    names
 }
 
 /// Longest link a note opens, in bytes; longer ones are not links people type.
@@ -171,10 +276,14 @@ pub fn match_note(title: &str, text: &str, filter: &str) -> Option<NoteMatch> {
 
 /// One line of the note to show under its title in the list: the first line
 /// after the title that contains a word of `filter`, or else the first line
-/// with text after the title. Shortened like the title.
+/// with text after the title. Image lines are skipped. Shortened like the
+/// title.
 pub fn snippet(text: &str, filter: &str) -> String {
     let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
-    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && image_line(line).is_none());
     // The first line with text is the title.
     lines.next();
     let rest: Vec<&str> = lines.collect();
@@ -234,6 +343,95 @@ fn stem(name: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn images_are_recognised_by_their_bytes() {
+        assert_eq!(image_extension(b"\x89PNG\r\n\x1a\nrest"), Some("png"));
+        assert_eq!(image_extension(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("jpg"));
+        assert_eq!(image_extension(b"GIF89a..."), Some("gif"));
+        assert_eq!(
+            image_extension(b"RIFF\x10\x00\x00\x00WEBPVP8 "),
+            Some("webp")
+        );
+        // A name or a claimed type does not count: only the bytes.
+        assert_eq!(image_extension(b"MZ\x90\x00 not an image"), None);
+        assert_eq!(
+            image_extension(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            None
+        );
+        assert_eq!(image_extension(b"RIFF\x10\x00\x00\x00WAVE"), None);
+        assert_eq!(image_extension(b""), None);
+    }
+
+    #[test]
+    fn image_names_follow_note_names_without_spaces() {
+        let at = 1_796_740_325;
+        assert_eq!(image_name(at, 0, "png", 1), "2026-12-08-143205.png");
+        assert_eq!(image_name(at, 3600, "jpg", 2), "2026-12-08-153205-2.jpg");
+        assert!(is_image_name(&image_name(at, 0, "webp", 7)));
+    }
+
+    #[test]
+    fn image_names_cannot_leave_the_folder() {
+        assert!(is_image_name("2026-12-08-143205.png"));
+        assert!(is_image_name("diagram_v2.gif"));
+        assert!(!is_image_name("../secret.png"));
+        assert!(!is_image_name("a/b.png"));
+        assert!(!is_image_name("a\\b.png"));
+        assert!(!is_image_name(".hidden.png"));
+        assert!(!is_image_name("a..png"));
+        assert!(!is_image_name("C:x.png"));
+        assert!(!is_image_name("with space.png"));
+        assert!(!is_image_name("photo.PNG"));
+        assert!(!is_image_name("run.exe"));
+        assert!(!is_image_name("drawing.svg"));
+        assert!(!is_image_name(".png"));
+        assert!(!is_image_name("png"));
+    }
+
+    #[test]
+    fn image_lines_are_whole_lines_in_the_attachments_folder() {
+        assert_eq!(
+            image_line("![](attachments/2026-12-08-143205.png)"),
+            Some(ImageLine {
+                alt: "",
+                name: "2026-12-08-143205.png"
+            })
+        );
+        assert_eq!(
+            image_line("  ![Login screen](attachments/a-2.jpg)  "),
+            Some(ImageLine {
+                alt: "Login screen",
+                name: "a-2.jpg"
+            })
+        );
+        // Web addresses, other folders and text around the image are not shown.
+        assert_eq!(image_line("![](https://example.com/a.png)"), None);
+        assert_eq!(image_line("![](other/a.png)"), None);
+        assert_eq!(image_line("![](attachments/../a.png)"), None);
+        assert_eq!(image_line("see ![](attachments/a.png)"), None);
+        assert_eq!(image_line("![](attachments/a.png) more"), None);
+        assert_eq!(image_line("[link](attachments/a.png)"), None);
+    }
+
+    #[test]
+    fn image_refs_find_every_mention_once() {
+        let text = "![](attachments/a.png)\nsee ![x](attachments/b.jpg) and [file](attachments/a.png)\n![](attachments/../c.png)";
+        assert_eq!(
+            image_refs(text),
+            vec!["a.png".to_string(), "b.jpg".to_string()]
+        );
+        assert!(image_refs("no images").is_empty());
+    }
+
+    #[test]
+    fn titles_and_snippets_skip_image_lines() {
+        let text =
+            "![](attachments/a.png)\n# Login bug\n![shot](attachments/b.png)\nSteps to repeat";
+        assert_eq!(title(text), "Login bug");
+        assert_eq!(snippet(text, ""), "Steps to repeat");
+        assert_eq!(title("![](attachments/a.png)"), "");
+    }
 
     #[test]
     fn web_links_are_http_and_https_only() {
